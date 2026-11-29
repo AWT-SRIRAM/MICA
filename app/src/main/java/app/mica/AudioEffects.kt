@@ -129,7 +129,7 @@ data class AudioEffectSettings(
         fun load(context: Context): AudioEffectSettings {
             val p = Store.prefs(context)
             val name = p.getString("effect_preset", "Original") ?: "Original"
-            val bands = p.getString("effect_bands", "")!!.split(',').map { it.toFloatOrNull()?.takeIf(Float::isFinite) ?: 0f }
+            val bands = (p.getString("effect_bands", "") ?: "").split(',').map { it.toFloatOrNull()?.takeIf(Float::isFinite) ?: 0f }
             val reverb = p.getString("effect_reverb", "None") ?: "None"
             return AudioEffectSettings(
                 preset = name.takeIf { it in presets || it == "Custom" } ?: "Original",

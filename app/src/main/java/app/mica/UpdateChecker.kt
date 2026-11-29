@@ -12,12 +12,15 @@ data class UpdateInfo(
     val releaseTitle: String,
     val changelog: String,
     val downloadUrl: String,
-    val releasePageUrl: String
+    val releasePageUrl: String,
+    val checkSucceeded: Boolean = true,
+    val errorMessage: String = "",
 )
 
 object UpdateChecker {
 
     private const val GITHUB_RELEASES_URL = "https://api.github.com/repos/AWT-SRIRAM/MICA/releases/latest"
+    private const val GITHUB_ALL_RELEASES_URL = "https://api.github.com/repos/AWT-SRIRAM/MICA/releases?per_page=1"
 
     fun isNewerVersion(remoteTag: String, currentVer: String): Boolean {
         val cleanRemote = remoteTag.trim().removePrefix("v").removePrefix("V")
@@ -38,19 +41,50 @@ object UpdateChecker {
         return false
     }
 
+    private fun fetchReleaseJson(urlStr: String): Pair<Int, JSONObject?> {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 7000
+            readTimeout = 7000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "MICA-Android")
+            setRequestProperty("Accept", "application/vnd.github.v3+json")
+        }
+        val code = conn.responseCode
+        if (code != 200) {
+            conn.disconnect()
+            return code to null
+        }
+        val body = conn.inputStream.bufferedReader().use { it.readText() }
+        conn.disconnect()
+        val trimmed = body.trim()
+        val obj = when {
+            trimmed.startsWith("{") -> JSONObject(trimmed)
+            trimmed.startsWith("[") -> org.json.JSONArray(trimmed).optJSONObject(0)
+            else -> null
+        }
+        return code to obj
+    }
+
     suspend fun check(currentVer: String = BuildConfig.VERSION_NAME): UpdateInfo? = withContext(Dispatchers.IO) {
         runCatching {
-            val conn = (URL(GITHUB_RELEASES_URL).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 7000
-                readTimeout = 7000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "MS-PLAYER-Android")
-                setRequestProperty("Accept", "application/vnd.github.v3+json")
+            var (code, json) = fetchReleaseJson(GITHUB_RELEASES_URL)
+            if (json == null && code == 404) {
+                val fallback = fetchReleaseJson(GITHUB_ALL_RELEASES_URL)
+                code = fallback.first
+                json = fallback.second
             }
-
-            if (conn.responseCode != 200) return@withContext null
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val json = JSONObject(body)
+            if (json == null) {
+                return@withContext UpdateInfo(
+                    isAvailable = false,
+                    latestVersion = "",
+                    releaseTitle = "",
+                    changelog = "",
+                    downloadUrl = "",
+                    releasePageUrl = "https://github.com/AWT-SRIRAM/MICA/releases",
+                    checkSucceeded = false,
+                    errorMessage = if (code == 404) "No releases published on GitHub yet." else "GitHub returned HTTP $code.",
+                )
+            }
 
             val tagName = json.optString("tag_name", "").trim()
             val releaseTitle = json.optString("name", tagName).trim()
@@ -65,7 +99,6 @@ object UpdateChecker {
                     val name = asset.optString("name", "").lowercase()
                     if (name.endsWith(".apk")) {
                         apkDownloadUrl = asset.optString("browser_download_url", "")
-                        // Prefer arm64 if multiple
                         if (name.contains("arm64")) break
                     }
                 }
@@ -75,12 +108,24 @@ object UpdateChecker {
             val hasUpdate = isNewerVersion(tagName, currentVer)
             UpdateInfo(
                 isAvailable = hasUpdate,
-                latestVersion = tagName.removePrefix("v"),
+                latestVersion = tagName.removePrefix("v").removePrefix("V"),
                 releaseTitle = releaseTitle,
                 changelog = changelog,
                 downloadUrl = apkDownloadUrl,
-                releasePageUrl = htmlUrl
+                releasePageUrl = htmlUrl,
+                checkSucceeded = true,
             )
-        }.getOrNull()
+        }.getOrElse { err ->
+            UpdateInfo(
+                isAvailable = false,
+                latestVersion = "",
+                releaseTitle = "",
+                changelog = "",
+                downloadUrl = "",
+                releasePageUrl = "https://github.com/AWT-SRIRAM/MICA/releases",
+                checkSucceeded = false,
+                errorMessage = "Network error: ${err.message ?: "Unable to connect"}",
+            )
+        }
     }
 }

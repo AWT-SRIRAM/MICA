@@ -580,9 +580,10 @@ class PlaybackService : MediaBrowserServiceCompat() {
     }
     fun markAB() {
         val time = player.time.coerceAtLeast(0)
+        val a = repeatA
         when {
-            repeatA == null -> repeatA = time
-            repeatB == null && time > repeatA!! + 500 -> repeatB = time
+            a == null -> repeatA = time
+            repeatB == null && time > a + 500 -> repeatB = time
             else -> { repeatA = null; repeatB = null }
         }
         abPoints.value = repeatA to repeatB
@@ -1801,6 +1802,35 @@ class PlaybackService : MediaBrowserServiceCompat() {
                         queue = mutable
                         queueItems.value = queue
                     }
+                } else if (!activeItem.audio && activeItem.uri.startsWith("resolve://ytvideo/")) {
+                    state.value = PlayerState(item = activeItem, buffering = true, decoder = decoderMode)
+                    timeline.value = PlaybackTimeline(0L, activeItem.duration, false)
+                    val payload = activeItem.uri.removePrefix("resolve://ytvideo/")
+                    val parts = payload.split("::")
+                    val vid = parts.getOrNull(0)?.trim().orEmpty().ifBlank { activeItem.sourceVideoId }
+                    val resolvedVid = if (vid.isNotBlank()) withContext(Dispatchers.IO) { YtMusicClient.resolveVideoStreamUrlWithUa(vid) } else null
+                    if (resolvedVid == null || resolvedVid.url.isBlank()) {
+                        if (currentIdx + 1 < queue.size) {
+                            index = currentIdx + 1
+                            retried = false
+                            openCurrent(null, autoPlay = autoPlay)
+                        } else {
+                            state.value = PlayerState(item = activeItem, error = "Unable to stream this video right now.")
+                            stopForeground(STOP_FOREGROUND_DETACH)
+                        }
+                        return@launch
+                    }
+                    activeItem = activeItem.copy(
+                        uri = resolvedVid.url,
+                        sourceVideoId = vid,
+                        streamUserAgent = resolvedVid.userAgent,
+                    )
+                    val mutable = queue.toMutableList()
+                    if (currentIdx in mutable.indices) {
+                        mutable[currentIdx] = activeItem
+                        queue = mutable
+                        queueItems.value = queue
+                    }
                 }
                 val saved =
                     if (restore && Store.prefs(this@PlaybackService).getBoolean("resume", true) && !activeItem.audio)
@@ -1827,10 +1857,11 @@ class PlaybackService : MediaBrowserServiceCompat() {
                         Media(vlc, directFile.absolutePath)
                     } else if (uri.scheme == "content") {
                         try {
-                            activeDescriptor =
+                            val desc =
                                 contentResolver.openFileDescriptor(uri, "r")
                                     ?: throw IllegalStateException("File unavailable")
-                            Media(vlc, activeDescriptor!!.fileDescriptor)
+                            activeDescriptor = desc
+                            Media(vlc, desc.fileDescriptor)
                         } catch (sec: SecurityException) {
                             if (android.os.Build.VERSION.SDK_INT >= 30 && !android.os.Environment.isExternalStorageManager()) {
                                 requiresAllFilesPermission.value = true
@@ -1840,8 +1871,13 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     } else Media(vlc, uri)
                     media.setHWDecoderEnabled(decoderMode != "Software", decoderMode == "Hardware")
                     if (PlaybackRules.isStreamUrl(activeItem.uri)) {
-                        val cachingMs = if (activeItem.folder == "MICA Jam Room") 800 else 6000
+                        val cachingMs = when {
+                            activeItem.folder == "MICA Jam Room" -> 600
+                            activeItem.audio -> 500
+                            else -> 850
+                        }
                         media.addOption(":network-caching=$cachingMs")
+                        media.addOption(":live-caching=800")
                         media.addOption(":clock-jitter=0")
                         media.addOption(":clock-synchro=0")
                         media.addOption(":http-reconnect=1")

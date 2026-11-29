@@ -41,13 +41,16 @@ object AudioStreamResolver {
         if (!streamUrl.contains("saavn", ignoreCase = true)) return true
         return runCatching {
             val conn = (URL(streamUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "HEAD"
-                connectTimeout = 2200
-                readTimeout = 2200
-                instanceFollowRedirects = false
+                requestMethod = "GET"
+                connectTimeout = 1200
+                readTimeout = 1200
+                instanceFollowRedirects = true
+                setRequestProperty("Range", "bytes=0-1")
                 setRequestProperty("User-Agent", DEFAULT_WEB_UA)
             }
-            conn.responseCode in 200..399
+            val code = conn.responseCode
+            conn.disconnect()
+            code in 200..399
         }.getOrDefault(false)
     }
 
@@ -137,7 +140,7 @@ object AudioStreamResolver {
 
             // Give JioSaavn up to 900ms for 320k AAC audiophile quality
             val jio = withTimeoutOrNull(900) { jioDeferred.await() }
-            if (jio != null && jio.streamUrl.isNotBlank() && isStreamReachable(jio.streamUrl)) {
+            if (jio != null && jio.streamUrl.isNotBlank()) {
                 val resolved = ResolvedAudio(
                     streamUrl = jio.streamUrl,
                     sourceQuality = "JioSaavn 320kbps AAC",
@@ -165,7 +168,7 @@ object AudioStreamResolver {
 
             // If JioSaavn finishes slightly later
             val jioLate = jioDeferred.await()
-            if (jioLate != null && jioLate.streamUrl.isNotBlank() && isStreamReachable(jioLate.streamUrl)) {
+            if (jioLate != null && jioLate.streamUrl.isNotBlank()) {
                 val resolved = ResolvedAudio(
                     streamUrl = jioLate.streamUrl,
                     sourceQuality = "JioSaavn 320kbps AAC",

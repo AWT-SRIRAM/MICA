@@ -965,7 +965,7 @@ fun OnlineMusicScreen(
             }
 
             // 4. Theme-Aware & Personalized Category Chips
-            items(categories) { cat ->
+            items(categories, key = { it }) { cat ->
                 val isSelected = activeCategory == cat && searchQuery.isBlank() && selectedPlaylist == null
                 val chipSrc = remember { MutableInteractionSource() }
                 Box(
@@ -1431,7 +1431,7 @@ fun OnlineMusicScreen(
                             contentPadding = PaddingValues(horizontal = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            items(YtMusicClient.getPopularArtists()) { artist ->
+                            items(YtMusicClient.getPopularArtists(), key = { it.name }) { artist ->
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier
@@ -1479,7 +1479,7 @@ fun OnlineMusicScreen(
                             contentPadding = PaddingValues(horizontal = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            items(YtMusicClient.getCuratedPlaylists()) { playlist ->
+                            items(YtMusicClient.getCuratedPlaylists(), key = { it.listId + it.title }) { playlist ->
                                 Column(
                                     modifier = Modifier
                                         .width(136.dp)
@@ -1549,7 +1549,7 @@ fun OnlineMusicScreen(
                             contentPadding = PaddingValues(horizontal = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            items(YtMusicClient.getPopularAlbums()) { album ->
+                            items(YtMusicClient.getPopularAlbums(), key = { it.title + it.artist }) { album ->
                                 Column(
                                     modifier = Modifier
                                         .width(130.dp)

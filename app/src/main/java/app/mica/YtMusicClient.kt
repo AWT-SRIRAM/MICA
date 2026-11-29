@@ -650,6 +650,93 @@ object YtMusicClient {
         tracks
     }
 
+    data class YtPlaylistImportResult(
+        val title: String,
+        val thumbUrl: String,
+        val tracks: List<YtTrack>,
+    )
+
+    /**
+     * Imports any YouTube or YouTube Music playlist URL (including standard Video playlists)
+     * by extracting the `list=` ID and querying Piped / InnerTube APIs.
+     */
+    suspend fun importPlaylistUrl(rawUrl: String): YtPlaylistImportResult? = withContext(Dispatchers.IO) {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isBlank()) return@withContext null
+        val listId = Regex("""[?&]list=([A-Za-z0-9_-]+)""").find(trimmed)?.groupValues?.get(1)
+            ?: Regex("""^(?:VL)?((?:PL|OLAK|RDCLAK|UU|LL|FL)[A-Za-z0-9_-]+)$""").find(trimmed)?.groupValues?.get(1)
+            ?: return@withContext null
+
+        // 1. Try Piped instances first (supports both standard YouTube Video playlists & Music playlists)
+        val pipedBases = listOf(
+            "https://pipedapi.adminforge.de",
+            "https://piped-api.lunar.icu",
+            "https://api.piped.yt",
+            "https://cf.piped.video",
+        )
+        for (base in pipedBases) {
+            runCatching {
+                val conn = (URL("$base/playlists/$listId").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 4000
+                    readTimeout = 5000
+                    setRequestProperty("User-Agent", USER_AGENT_WEB)
+                }
+                if (conn.responseCode in 200..299) {
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    val json = JSONObject(body)
+                    val plTitle = json.optString("name", "").trim().ifBlank { "YouTube Playlist" }
+                    val plThumb = json.optString("thumbnailUrl", "").trim()
+                    val streams = json.optJSONArray("relatedStreams")
+                    val items = mutableListOf<YtTrack>()
+                    if (streams != null) {
+                        for (i in 0 until streams.length()) {
+                            val obj = streams.optJSONObject(i) ?: continue
+                            val itemUrl = obj.optString("url", "")
+                            val vid = Regex("""[?&]v=([A-Za-z0-9_-]{11})""").find(itemUrl)?.groupValues?.get(1)
+                                ?: itemUrl.substringAfterLast("/").takeIf { it.length == 11 }
+                                ?: continue
+                            val t = obj.optString("title", "").trim().ifBlank { continue }
+                            val uploader = obj.optString("uploaderName", "").trim().ifBlank { "YouTube" }
+                            val durSec = obj.optLong("duration", 0L)
+                            val durText = if (durSec > 0) String.format("%d:%02d", durSec / 60, durSec % 60) else ""
+                            val thumb = obj.optString("thumbnail", "").trim().ifBlank {
+                                "https://i.ytimg.com/vi/$vid/hqdefault.jpg"
+                            }
+                            items.add(
+                                YtTrack(
+                                    videoId = vid,
+                                    title = t,
+                                    artist = uploader,
+                                    durationText = durText,
+                                    thumbUrl = boostThumbResolution(thumb, vid),
+                                    directStreamUrl = "",
+                                )
+                            )
+                        }
+                    }
+                    if (items.isNotEmpty()) {
+                        return@withContext YtPlaylistImportResult(
+                            title = plTitle,
+                            thumbUrl = plThumb.ifBlank { items.first().thumbUrl },
+                            tracks = items,
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. Fallback to YouTube Music InnerTube browse endpoint
+        val ytTracks = fetchPlaylistTracks(listId)
+        if (ytTracks.isNotEmpty()) {
+            return@withContext YtPlaylistImportResult(
+                title = "YouTube Playlist",
+                thumbUrl = ytTracks.first().thumbUrl,
+                tracks = ytTracks,
+            )
+        }
+        null
+    }
+
     /**
      * Resolves Tamil and English top trending hits.
      */

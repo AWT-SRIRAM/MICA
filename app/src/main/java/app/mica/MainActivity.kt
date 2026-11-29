@@ -485,7 +485,7 @@ class MainActivity : ComponentActivity() {
     }
 
     fun applyRefreshRateSettings() {
-        val highRefresh = Store.prefs(this).getBoolean("enable_high_refresh_rate", false)
+        val highRefresh = Store.prefs(this).getBoolean("enable_high_refresh_rate", true)
         if (highRefresh) {
             enableHighRefreshRate()
         } else {
@@ -1580,8 +1580,8 @@ private fun LibraryHome(
             }
         }
     }
-    val hidden = Store.prefs(activity).getStringSet("hidden", emptySet()).orEmpty()
-    val raw =
+    val hidden = remember(tab, refresh) { Store.prefs(activity).getStringSet("hidden", emptySet()).orEmpty() }
+    val raw = remember(tab, folder, activePlaylist, activity.audios, activity.videos, history, playlistContent, hidden) {
         when (tab) {
             "Audio" -> activity.audios.filter { !it.folder.contains("MSPlayer", ignoreCase = true) && !it.uri.contains("MSPlayer", ignoreCase = true) && !it.folder.contains("Mica", ignoreCase = true) && !it.uri.contains("Mica", ignoreCase = true) && !it.uri.startsWith(AudioDownloadManager.getDownloadDir().absolutePath) }
             "History" -> history.map { saved ->
@@ -1612,20 +1612,23 @@ private fun LibraryHome(
                     it.folder !in hidden && (folder == null || it.folder == folder)
                 }
         }
-    val filtered =
+    }
+    val filtered = remember(raw, search) {
         raw.filter {
             search.isBlank() || it.title.contains(search, true) || it.folder.contains(search, true)
         }
-    val items =
+    }
+    val items = remember(filtered, sort) {
         when (sort) {
             "Date" -> filtered.sortedByDescending { it.added }
             "Size" -> filtered.sortedByDescending { it.size }
             "Duration" -> filtered.sortedByDescending { it.duration }
             else -> filtered.sortedBy { it.title.lowercase() }
         }
+    }
     fun play(item: MediaItem, playQueue: List<MediaItem> = items) {
         val now = android.os.SystemClock.uptimeMillis()
-        if (now - lastFolderNavTime >= 650L) {
+        if (now - lastFolderNavTime >= 220L) {
             val current = service?.state?.value?.item
             if (item.audio && current?.uri == item.uri) {
                 activity.showPlayer = true
@@ -1844,12 +1847,12 @@ private fun LibraryHome(
                                 (initialState.third != null && targetState.third == null)
                             when {
                                 drillingIn ->
-                                    (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(240))) togetherWith
-                                        (slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { -it / 3 } + fadeOut(tween(200)))
+                                    (slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(180))) togetherWith
+                                        (slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { -it / 3 } + fadeOut(tween(140)))
                                 drillingOut ->
-                                    (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { -it / 3 } + fadeIn(tween(240))) togetherWith
-                                        (slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(200)))
-                                else -> fadeIn(tween(200)) togetherWith fadeOut(tween(160))
+                                    (slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { -it / 3 } + fadeIn(tween(180))) togetherWith
+                                        (slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(140)))
+                                else -> fadeIn(tween(110)) togetherWith fadeOut(tween(90))
                             }
                         },
                         label = "libraryContentTransition",
@@ -2017,9 +2020,9 @@ private fun LibraryHome(
                                 )
                             }
                             curTab == "Folders" && curFolder == null && !searching -> {
-                                val allValidVideos = activity.videos.filter { it.folder !in hidden }
-                                val groups = allValidVideos.groupBy { it.folder }.map { MediaFolder(it.key, it.value) }
-                                val folders =
+                                val folders = remember(activity.videos, hidden, sort) {
+                                    val allValidVideos = activity.videos.filter { it.folder !in hidden }
+                                    val groups = allValidVideos.groupBy { it.folder }.map { MediaFolder(it.key, it.value) }
                                     when (sort) {
                                         "Size" -> groups.sortedByDescending { it.size }
                                         "Date" ->
@@ -2030,6 +2033,7 @@ private fun LibraryHome(
                                             groups.sortedByDescending { it.items.sumOf { i -> i.duration } }
                                         else -> groups.sortedBy { it.name.lowercase() }
                                     }
+                                }
                                 val isScanningLib by Library.isScanning.collectAsState()
                                 if (folders.isEmpty()) {
                                     if (activity.scanning || isScanningLib) {
@@ -2658,7 +2662,7 @@ private fun LibraryHome(
                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            state.item!!.title,
+                            state.item?.title ?: "Unknown",
                             color = palette.textPrimary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -2677,7 +2681,7 @@ private fun LibraryHome(
                         }
                     }
                     Text(
-                        state.item!!.artist.ifBlank { "Mica One" },
+                        state.item?.artist?.ifBlank { "Mica One" } ?: "Mica One",
                         color = palette.textSecondary,
                         fontSize = 12.sp,
                         maxLines = 1,
@@ -2888,8 +2892,7 @@ private fun LibraryHome(
             dismissButton = { TextButton(onClick = { folderAction = null }) { Text("Cancel", color = palette.textSecondary) } },
         )
     }
-    if (detail != null) {
-        val item = detail!!
+    detail?.let { item ->
         val detailedInfo by produceState<MediaDetailedInfo?>(initialValue = null, item.uri) {
             value = Library.inspectDetailed(activity, activity.service?.vlc, item)
         }
@@ -4129,7 +4132,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
             }
             item(key = "display_performance") {
                 var highRefreshRate by remember(epoch) {
-                    mutableStateOf(prefs.getBoolean("enable_high_refresh_rate", false))
+                    mutableStateOf(prefs.getBoolean("enable_high_refresh_rate", true))
                 }
                 SettingsGlassCard(palette) {
                     Text(
@@ -4525,7 +4528,11 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
             onDismissRequest = { showUpdateDialog = false },
             title = {
                 Text(
-                    if (info?.isAvailable == true) "Update Available" else "MICA is up to date",
+                    when {
+                        info?.isAvailable == true -> "Update Available"
+                        info?.checkSucceeded == true -> "MICA is up to date"
+                        else -> "Unable to Check Updates"
+                    },
                     color = palette.textPrimary,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 17.sp,
@@ -4533,14 +4540,25 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (info?.isAvailable == true) {
-                        Text("A new release (${info.latestVersion}) is available on GitHub.", color = palette.textSecondary, fontSize = 13.5.sp)
-                        if (info.changelog.isNotBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(info.changelog.take(300), color = palette.textSecondary.copy(alpha = 0.8f), fontSize = 12.sp)
+                    when {
+                        info?.isAvailable == true -> {
+                            Text("A new release (${info.latestVersion}) is available on GitHub.", color = palette.textSecondary, fontSize = 13.5.sp)
+                            if (info.changelog.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(info.changelog.take(300), color = palette.textSecondary.copy(alpha = 0.8f), fontSize = 12.sp)
+                            }
                         }
-                    } else {
-                        Text("MICA v${BuildConfig.VERSION_NAME} is the latest version.", color = palette.textSecondary, fontSize = 13.5.sp)
+                        info?.checkSucceeded == true -> {
+                            Text("MICA v${BuildConfig.VERSION_NAME} is the latest version (GitHub latest: v${info.latestVersion}).", color = palette.textSecondary, fontSize = 13.5.sp)
+                        }
+                        else -> {
+                            Text(
+                                info?.errorMessage?.ifBlank { "Could not reach GitHub Releases right now." }
+                                    ?: "Could not reach GitHub Releases right now. Check your internet connection or try again later.",
+                                color = palette.textSecondary,
+                                fontSize = 13.5.sp,
+                            )
+                        }
                     }
                 }
             },
@@ -5734,39 +5752,42 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                val ccSrc = remember { MutableInteractionSource() }
-                                val isCcActive = subtitleResizeMode
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isCcActive) Color(0xFF00A8FF).copy(alpha = 0.25f) else Color.Transparent)
-                                        .border(
-                                            1.5.dp,
-                                            if (isCcActive) Color(0xFF00A8FF) else Color.White.copy(alpha = 0.85f),
-                                            RoundedCornerShape(8.dp)
+                                val hasSubtitles = state.subtitles.any { it.first >= 0 } || state.subtitleTrack >= 0
+                                if (hasSubtitles) {
+                                    val ccSrc = remember { MutableInteractionSource() }
+                                    val isCcActive = subtitleResizeMode
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (isCcActive) Color(0xFF00A8FF).copy(alpha = 0.25f) else Color.Transparent)
+                                            .border(
+                                                1.5.dp,
+                                                if (isCcActive) Color(0xFF00A8FF) else Color.White.copy(alpha = 0.85f),
+                                                RoundedCornerShape(8.dp)
+                                            )
+                                            .clickable(
+                                                interactionSource = ccSrc,
+                                                indication = ripple(bounded = true, color = Color.White)
+                                            ) {
+                                                touch()
+                                                subtitleResizeMode = !subtitleResizeMode
+                                                if (subtitleResizeMode) {
+                                                    hint(PlayerFeedback.Message("Subtitle Resize ON • Drag screen up/down"))
+                                                } else {
+                                                    hint(PlayerFeedback.Message("Subtitle Resize OFF"))
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            "CC",
+                                            color = if (isCcActive) Color(0xFF00A8FF) else Color.White,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            letterSpacing = 0.5.sp
                                         )
-                                        .clickable(
-                                            interactionSource = ccSrc,
-                                            indication = ripple(bounded = true, color = Color.White)
-                                        ) {
-                                            touch()
-                                            subtitleResizeMode = !subtitleResizeMode
-                                            if (subtitleResizeMode) {
-                                                hint(PlayerFeedback.Message("Subtitle Resize ON • Drag screen up/down"))
-                                            } else {
-                                                hint(PlayerFeedback.Message("Subtitle Resize OFF"))
-                                            }
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        "CC",
-                                        color = if (isCcActive) Color(0xFF00A8FF) else Color.White,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 0.5.sp
-                                    )
+                                    }
                                 }
                                 val aspectSrc = remember { MutableInteractionSource() }
                                 IconButton(
@@ -6174,7 +6195,7 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
             onDismissRequest = {
                 closePlayerMenu()
             },
-            title = { Text(menu!!, fontSize = 18.sp, fontWeight = FontWeight.SemiBold) },
+            title = { Text(menu ?: "Options", fontSize = 18.sp, fontWeight = FontWeight.SemiBold) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     when (menu) {

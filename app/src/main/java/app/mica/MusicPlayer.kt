@@ -627,21 +627,19 @@ fun MusicPlayerScreen(
                             .border(1.2.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.35f), Color.White.copy(alpha = 0.08f))), artShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (artwork != null) {
+                        artwork?.let { bmp ->
                             Image(
-                                artwork!!.asImageBitmap(),
+                                bmp.asImageBitmap(),
                                 "Album Cover",
                                 Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop,
                             )
-                        } else {
-                            Icon(
-                                Icons.Rounded.MusicNote,
-                                null,
-                                tint = Color.White.copy(alpha = 0.40f),
-                                modifier = Modifier.size(90.dp)
-                            )
-                        }
+                        } ?: Icon(
+                            Icons.Rounded.MusicNote,
+                            null,
+                            tint = Color.White.copy(alpha = 0.40f),
+                            modifier = Modifier.size(90.dp)
+                        )
                     }
                 }
             }

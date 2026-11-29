@@ -141,7 +141,7 @@ fun YourLibraryScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(filters) { filter ->
+            items(filters, key = { it }) { filter ->
                 val isSelected = (selectedSection == null && activeFilter == filter) || (selectedSection == filter)
                 val chipSrc = remember { MutableInteractionSource() }
                 val chipBg = when {
@@ -310,7 +310,7 @@ fun YourLibraryScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(Icons.Rounded.Add, null, tint = palette.accent, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Import Spotify", color = palette.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("Import Playlist", color = palette.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
@@ -387,13 +387,18 @@ fun YourLibraryScreen(
     }
 
     if (showImportSpotifyDialog) {
+        val isYtLink = importSpotifyUrl.contains("youtube.com", ignoreCase = true) ||
+            importSpotifyUrl.contains("youtu.be", ignoreCase = true) ||
+            importSpotifyUrl.contains("list=", ignoreCase = true)
+        val isYtMusicLink = importSpotifyUrl.contains("music.youtube.com", ignoreCase = true)
+        var importAsVideo by remember(importSpotifyUrl) { mutableStateOf(isYtLink && !isYtMusicLink) }
         AlertDialog(
             onDismissRequest = { if (!isImportingSpotify) showImportSpotifyDialog = false },
-            title = { Text("Import Spotify", color = palette.textPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("Import Playlist", color = palette.textPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Column(Modifier.fillMaxWidth()) {
                     Text(
-                        "Paste a Spotify playlist or album link to import it into your library.",
+                        "Paste a Spotify, YouTube, or YouTube Music playlist link to import it into your library.",
                         color = palette.textSecondary,
                         fontSize = 13.sp,
                     )
@@ -401,7 +406,7 @@ fun YourLibraryScreen(
                     OutlinedTextField(
                         value = importSpotifyUrl,
                         onValueChange = { importSpotifyUrl = it; importError = null },
-                        placeholder = { Text("https://open.spotify.com/playlist/...", fontSize = 12.5.sp, color = palette.textSecondary.copy(alpha = 0.6f)) },
+                        placeholder = { Text("https://youtube.com/playlist?list=... or Spotify link", fontSize = 12.5.sp, color = palette.textSecondary.copy(alpha = 0.6f)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -412,6 +417,24 @@ fun YourLibraryScreen(
                         ),
                         shape = RoundedCornerShape(12.dp)
                     )
+                    if (isYtLink) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            FilterChip(
+                                selected = importAsVideo,
+                                onClick = { importAsVideo = true },
+                                label = { Text("Video Playlist", fontSize = 12.sp) },
+                            )
+                            FilterChip(
+                                selected = !importAsVideo,
+                                onClick = { importAsVideo = false },
+                                label = { Text("Audio / Music", fontSize = 12.sp) },
+                            )
+                        }
+                    }
                     if (importError != null) {
                         Spacer(Modifier.height(6.dp))
                         Text(importError ?: "", color = Color(0xFFE53935), fontSize = 12.sp)
@@ -421,7 +444,7 @@ fun YourLibraryScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = palette.accent, strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text("Fetching playlist tracks...", color = palette.textSecondary, fontSize = 12.sp)
+                            Text("Fetching playlist items...", color = palette.textSecondary, fontSize = 12.sp)
                         }
                     }
                 }
@@ -431,12 +454,53 @@ fun YourLibraryScreen(
                     onClick = {
                         val url = importSpotifyUrl.trim()
                         if (url.isBlank()) {
-                            importError = "Please enter a valid Spotify link"
+                            importError = "Please enter a valid Spotify or YouTube link"
                             return@TextButton
                         }
                         isImportingSpotify = true
                         importError = null
                         scope.launch(Dispatchers.IO) {
+                            if (url.contains("youtube.com", ignoreCase = true) || url.contains("youtu.be", ignoreCase = true) || url.contains("list=", ignoreCase = true)) {
+                                val ytRes = YtMusicClient.importPlaylistUrl(url)
+                                if (ytRes == null || ytRes.tracks.isEmpty()) {
+                                    withContext(Dispatchers.Main) {
+                                        isImportingSpotify = false
+                                        importError = "Could not load YouTube playlist. Check the link."
+                                    }
+                                    return@launch
+                                }
+                                val dao = Store.db(context).dao()
+                                val now = System.currentTimeMillis()
+                                if (ytRes.thumbUrl.isNotBlank()) {
+                                    Store.prefs(context).edit().putString("playlist_cover_${ytRes.title}", ytRes.thumbUrl).apply()
+                                    TrackArtworkStore.downloadAndCacheCover(context, "playlist://${ytRes.title}", ytRes.title, "YouTube Playlist", ytRes.thumbUrl)
+                                }
+                                ytRes.tracks.forEach { tr ->
+                                    val lazyUri = if (importAsVideo) {
+                                        "resolve://ytvideo/${tr.videoId}::${tr.title}::${tr.artist}"
+                                    } else {
+                                        "yt_${tr.videoId}"
+                                    }
+                                    dao.add(PlaylistEntry().apply {
+                                        playlist = ytRes.title
+                                        uri = lazyUri
+                                        this.title = "${tr.title} • ${tr.artist}"
+                                        added = now
+                                    })
+                                    if (tr.thumbUrl.isNotBlank()) {
+                                        TrackArtworkStore.saveMeta(context, lazyUri, tr.title, tr.artist, tr.thumbUrl)
+                                    }
+                                }
+                                Library.bumpThumbnailRevision()
+                                val updatedPlaylists = dao.playlists().filter { it != "Favorites" }
+                                withContext(Dispatchers.Main) {
+                                    playlists = updatedPlaylists
+                                    isImportingSpotify = false
+                                    showImportSpotifyDialog = false
+                                    android.widget.Toast.makeText(context, "Imported ${ytRes.tracks.size} items into \"${ytRes.title}\"", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                                return@launch
+                            }
                             val result = SpotifyClient.importUrl(url)
                             if (result == null || result.tracks.isEmpty()) {
                                 withContext(Dispatchers.Main) {

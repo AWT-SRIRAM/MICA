@@ -854,6 +854,27 @@ object Library {
         withContext(Dispatchers.IO) {
             val uriStr = uri.toString()
             if (uri.scheme == "resolve" || uriStr.startsWith("resolve://") || uriStr.startsWith("yt_") || uriStr.startsWith("saavn_")) {
+                if (uriStr.startsWith("resolve://ytvideo/")) {
+                    val tokens = uriStr.removePrefix("resolve://ytvideo/").split("::")
+                    val vid = tokens.getOrNull(0)?.trim().orEmpty()
+                    val title = tokens.getOrNull(1)?.trim().orEmpty().ifBlank { "YouTube Video" }
+                    val channel = tokens.getOrNull(2)?.trim().orEmpty().ifBlank { "YouTube" }
+                    val artMeta = TrackArtworkStore.findMeta(context, uriStr, title)
+                    val thumb = artMeta?.localCoverPath?.takeIf { it.isNotBlank() && java.io.File(it).exists() }?.let { "file://$it" }
+                        ?: artMeta?.thumbUrl.orEmpty().ifBlank {
+                            if (vid.isNotBlank()) "https://i.ytimg.com/vi/$vid/hqdefault.jpg" else ""
+                        }
+                    return@withContext MediaItem(
+                        uri = uriStr,
+                        title = title,
+                        artist = channel,
+                        thumbUri = thumb,
+                        folder = "Playlists",
+                        size = 0L,
+                        audio = false,
+                        sourceVideoId = vid,
+                    )
+                }
                 var title = if (uriStr.startsWith("resolve://spotify/")) {
                     val raw = uriStr.removePrefix("resolve://spotify/")
                     val tokens = raw.split("::")
