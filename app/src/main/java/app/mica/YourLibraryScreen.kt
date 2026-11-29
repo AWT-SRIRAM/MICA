@@ -66,6 +66,9 @@ fun YourLibraryScreen(
     var localAudios by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var showImportSpotifyDialog by remember { mutableStateOf(false) }
     var importSpotifyUrl by remember { mutableStateOf("") }
+    var customPlaylistName by remember { mutableStateOf("") }
+    var renamingPlaylist by remember { mutableStateOf<String?>(null) }
+    var renameText by remember { mutableStateOf("") }
     var isImportingSpotify by remember { mutableStateOf(false) }
     var importError by remember { mutableStateOf<String?>(null) }
     var showJamDialog by remember { mutableStateOf(false) }
@@ -302,6 +305,7 @@ fun YourLibraryScreen(
                                         .background(palette.accent.copy(alpha = 0.15f))
                                         .clickable {
                                             importSpotifyUrl = ""
+                                            customPlaylistName = ""
                                             importError = null
                                             showImportSpotifyDialog = true
                                         }
@@ -377,6 +381,10 @@ fun YourLibraryScreen(
                                 isLikedPin = false,
                                 palette = palette,
                                 glassEnabled = glassEnabled,
+                                onRename = {
+                                    renamingPlaylist = name
+                                    renameText = name
+                                },
                                 onClick = { onOpenPlaylist(name) }
                             )
                         }
@@ -455,6 +463,28 @@ fun YourLibraryScreen(
                         ),
                         shape = RoundedCornerShape(14.dp),
                     )
+                    OutlinedTextField(
+                        value = customPlaylistName,
+                        onValueChange = { customPlaylistName = it },
+                        placeholder = {
+                            Text(
+                                "Playlist name (optional — auto if blank)",
+                                fontSize = 13.sp,
+                                color = palette.textSecondary.copy(alpha = 0.55f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = palette.accent,
+                            unfocusedBorderColor = palette.textSecondary.copy(alpha = 0.28f),
+                            focusedTextColor = palette.textPrimary,
+                            unfocusedTextColor = palette.textPrimary,
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                    )
                     if (isYtLink) {
                         Row(
                             modifier = Modifier
@@ -521,11 +551,12 @@ fun YourLibraryScreen(
                                     }
                                     return@launch
                                 }
+                                val targetName = customPlaylistName.trim().ifBlank { ytRes.title }
                                 val dao = Store.db(context).dao()
                                 val now = System.currentTimeMillis()
                                 if (ytRes.thumbUrl.isNotBlank()) {
-                                    Store.prefs(context).edit().putString("playlist_cover_${ytRes.title}", ytRes.thumbUrl).apply()
-                                    TrackArtworkStore.downloadAndCacheCover(context, "playlist://${ytRes.title}", ytRes.title, "YouTube Playlist", ytRes.thumbUrl)
+                                    Store.prefs(context).edit().putString("playlist_cover_$targetName", ytRes.thumbUrl).apply()
+                                    TrackArtworkStore.downloadAndCacheCover(context, "playlist://$targetName", targetName, "YouTube Playlist", ytRes.thumbUrl)
                                 }
                                 ytRes.tracks.forEach { tr ->
                                     val lazyUri = if (importAsVideo) {
@@ -534,7 +565,7 @@ fun YourLibraryScreen(
                                         "yt_${tr.videoId}"
                                     }
                                     dao.add(PlaylistEntry().apply {
-                                        playlist = ytRes.title
+                                        playlist = targetName
                                         uri = lazyUri
                                         this.title = "${tr.title} • ${tr.artist}"
                                         added = now
@@ -549,7 +580,7 @@ fun YourLibraryScreen(
                                     playlists = updatedPlaylists
                                     isImportingSpotify = false
                                     showImportSpotifyDialog = false
-                                    android.widget.Toast.makeText(context, "Imported ${ytRes.tracks.size} items into \"${ytRes.title}\"", android.widget.Toast.LENGTH_SHORT).show()
+                                    android.widget.Toast.makeText(context, "Imported ${ytRes.tracks.size} items into \"$targetName\"", android.widget.Toast.LENGTH_SHORT).show()
                                 }
                                 return@launch
                             }
@@ -561,18 +592,19 @@ fun YourLibraryScreen(
                                 }
                                 return@launch
                             }
+                            val targetName = customPlaylistName.trim().ifBlank { result.title }
                             val dao = Store.db(context).dao()
                             val now = System.currentTimeMillis()
                             if (result.thumbUrl.isNotBlank()) {
-                                Store.prefs(context).edit().putString("playlist_cover_${result.title}", result.thumbUrl).apply()
-                                TrackArtworkStore.downloadAndCacheCover(context, "playlist://${result.title}", result.title, "Spotify Playlist", result.thumbUrl)
+                                Store.prefs(context).edit().putString("playlist_cover_$targetName", result.thumbUrl).apply()
+                                TrackArtworkStore.downloadAndCacheCover(context, "playlist://$targetName", targetName, "Spotify Playlist", result.thumbUrl)
                             }
                             result.tracks.forEach { tr ->
                                 val trId = tr.trackId
                                 val lazyUri = if (trId.isNotBlank()) "resolve://spotify/${trId}::${tr.title}::${tr.artist}" else "resolve://spotify/${tr.title}::${tr.artist}"
                                 val specificThumb = if (trId.isNotBlank()) "spotify_track://$trId" else tr.thumbUrl
                                 dao.add(PlaylistEntry().apply {
-                                    playlist = result.title
+                                    playlist = targetName
                                     uri = lazyUri
                                     this.title = "${tr.title} • ${tr.artist}"
                                     added = now
@@ -600,7 +632,7 @@ fun YourLibraryScreen(
                                 playlists = updatedPlaylists
                                 isImportingSpotify = false
                                 showImportSpotifyDialog = false
-                                android.widget.Toast.makeText(context, "Imported ${result.tracks.size} tracks into \"${result.title}\"", android.widget.Toast.LENGTH_SHORT).show()
+                                android.widget.Toast.makeText(context, "Imported ${result.tracks.size} tracks into \"$targetName\"", android.widget.Toast.LENGTH_SHORT).show()
                             }
                         }
                     },
@@ -622,6 +654,68 @@ fun YourLibraryScreen(
                 }
             },
             containerColor = palette.surface
+        )
+    }
+
+    renamingPlaylist?.let { oldName ->
+        AlertDialog(
+            modifier = Modifier.fillMaxWidth(0.92f),
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+            shape = RoundedCornerShape(22.dp),
+            onDismissRequest = { renamingPlaylist = null },
+            title = { Text("Rename Playlist", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+            text = {
+                OutlinedTextField(
+                    value = renameText,
+                    onValueChange = { renameText = it },
+                    placeholder = { Text("Playlist name", fontSize = 13.sp, color = palette.textSecondary.copy(alpha = 0.55f)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = palette.accent,
+                        unfocusedBorderColor = palette.textSecondary.copy(alpha = 0.28f),
+                        focusedTextColor = palette.textPrimary,
+                        unfocusedTextColor = palette.textPrimary,
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val newName = renameText.trim()
+                        if (newName.isBlank() || newName == oldName) {
+                            renamingPlaylist = null
+                            return@Button
+                        }
+                        scope.launch(Dispatchers.IO) {
+                            val dao = Store.db(context).dao()
+                            dao.renamePlaylist(oldName, newName)
+                            val prefs = Store.prefs(context)
+                            val oldCover = prefs.getString("playlist_cover_$oldName", null)
+                            if (!oldCover.isNullOrBlank()) {
+                                prefs.edit().remove("playlist_cover_$oldName").putString("playlist_cover_$newName", oldCover).apply()
+                                TrackArtworkStore.downloadAndCacheCover(context, "playlist://$newName", newName, "Playlist", oldCover)
+                            }
+                            val updated = dao.playlists().filter { it != "Favorites" }
+                            withContext(Dispatchers.Main) {
+                                playlists = updated
+                                renamingPlaylist = null
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color.White),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text("Save", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamingPlaylist = null }) {
+                    Text("Cancel", color = palette.textSecondary)
+                }
+            },
+            containerColor = palette.surface,
         )
     }
 
@@ -684,6 +778,7 @@ fun PlaylistRow(
     isLikedPin: Boolean,
     palette: AppPalette,
     glassEnabled: Boolean,
+    onRename: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -728,7 +823,8 @@ fun PlaylistRow(
     ) {
         Box(
             Modifier
-                .size(52.dp)
+                .size(54.dp)
+                .aspectRatio(1f)
                 .clip(RoundedCornerShape(12.dp))
                 .background(
                     if (isLikedPin) Brush.linearGradient(listOf(Color(0xFF5B21B6), Color(0xFF7C3AED)))
@@ -753,6 +849,11 @@ fun PlaylistRow(
             Text(title, color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(2.dp))
             Text(subtitle, color = palette.textSecondary, fontSize = 12.5.sp)
+        }
+        if (onRename != null) {
+            IconButton(onClick = onRename, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Rounded.Edit, "Rename playlist", tint = palette.textSecondary.copy(alpha = 0.7f), modifier = Modifier.size(17.dp))
+            }
         }
         Icon(Icons.Rounded.ChevronRight, null, tint = palette.textSecondary.copy(alpha = 0.6f))
     }

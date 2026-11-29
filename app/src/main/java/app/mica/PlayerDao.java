@@ -12,4 +12,5 @@ import java.util.List;
     @Query("SELECT * FROM playlist_entries WHERE playlist=:name ORDER BY added") List<PlaylistEntry> entries(String name);
     @Query("DELETE FROM playlist_entries WHERE playlist=:name AND uri=:uri") void remove(String name,String uri);
     @Query("DELETE FROM playlist_entries WHERE playlist=:name") void deletePlaylist(String name);
+    @Query("UPDATE playlist_entries SET playlist=:newName WHERE playlist=:oldName") void renamePlaylist(String oldName, String newName);
 }

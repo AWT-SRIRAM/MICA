@@ -537,9 +537,16 @@ object YtMusicClient {
     /**
      * Fetches tracks from a YouTube Music playlist or album browse endpoint.
      */
-    suspend fun fetchPlaylistTracks(browseId: String): List<YtTrack> = withContext(Dispatchers.IO) {
-        if (browseId.isBlank()) return@withContext emptyList()
+    suspend fun fetchPlaylistTracks(browseId: String): List<YtTrack> =
+        fetchPlaylistTitleAndTracks(browseId).second
+
+    /**
+     * Fetches both the real playlist title and tracks from a YouTube Music playlist or album browse endpoint.
+     */
+    suspend fun fetchPlaylistTitleAndTracks(browseId: String): Pair<String, List<YtTrack>> = withContext(Dispatchers.IO) {
+        if (browseId.isBlank()) return@withContext "" to emptyList()
         val tracks = mutableListOf<YtTrack>()
+        var resolvedTitle = ""
         try {
             val url = URL(YT_MUSIC_BROWSE)
             val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -573,6 +580,17 @@ object YtMusicClient {
                 val respText = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
                 val root = JSONObject(respText)
                 val twoCol = root.optJSONObject("contents")?.optJSONObject("twoColumnBrowseResultsRenderer")
+                val headerTitleRuns = twoCol?.optJSONObject("tabs")?.optJSONArray("tabs")?.optJSONObject(0)
+                    ?.optJSONObject("tabRenderer")?.optJSONObject("content")
+                    ?.optJSONObject("sectionListRenderer")?.optJSONArray("contents")?.optJSONObject(0)
+                    ?.optJSONObject("musicResponsiveHeaderRenderer")?.optJSONObject("title")?.optJSONArray("runs")
+                    ?: root.optJSONObject("header")?.optJSONObject("musicDetailHeaderRenderer")
+                        ?.optJSONObject("title")?.optJSONArray("runs")
+                if (headerTitleRuns != null) {
+                    resolvedTitle = (0 until headerTitleRuns.length()).joinToString("") {
+                        headerTitleRuns.optJSONObject(it)?.optString("text", "") ?: ""
+                    }.trim()
+                }
                 val sections = twoCol?.optJSONObject("secondaryContents")
                     ?.optJSONObject("sectionListRenderer")
                     ?.optJSONArray("contents")
@@ -647,7 +665,7 @@ object YtMusicClient {
         } catch (e: Exception) {
             Log.e("YtMusicClient", "fetchPlaylistTracks error: ${e.message}")
         }
-        tracks
+        resolvedTitle to tracks
     }
 
     data class YtPlaylistImportResult(
@@ -670,11 +688,11 @@ object YtMusicClient {
         // 1. Try direct YouTube playlist HTML extraction (works for both YT Music & Video playlists with zero auth)
         fetchPlaylistFromYouTubeHtml(listId)?.let { return@withContext it }
 
-        // 2. Try YouTube Music InnerTube browse endpoint
-        val ytTracks = fetchPlaylistTracks(listId)
+        // 2. Try YouTube Music InnerTube browse endpoint (extracting real header title too)
+        val (ytTitle, ytTracks) = fetchPlaylistTitleAndTracks(listId)
         if (ytTracks.isNotEmpty()) {
             return@withContext YtPlaylistImportResult(
-                title = "YouTube Playlist",
+                title = ytTitle.ifBlank { "YouTube Playlist ($listId)" },
                 thumbUrl = ytTracks.first().thumbUrl,
                 tracks = ytTracks,
             )
@@ -803,13 +821,14 @@ object YtMusicClient {
                     val thumb = if (thumbs != null && thumbs.length() > 0) {
                         thumbs.optJSONObject(thumbs.length() - 1)?.optString("url", "").orEmpty()
                     } else ""
+                    val cleanThumb = "https://i.ytimg.com/vi/$vid/mqdefault.jpg"
                     items.add(
                         YtTrack(
                             videoId = vid,
                             title = title.trim(),
                             artist = artist.trim(),
                             durationText = durText.trim(),
-                            thumbUrl = boostThumbResolution(thumb, vid),
+                            thumbUrl = if (thumb.contains("hqdefault")) cleanThumb else boostThumbResolution(thumb, vid),
                             directStreamUrl = "",
                         )
                     )
