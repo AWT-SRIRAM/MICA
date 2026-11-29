@@ -1330,76 +1330,25 @@ fun App(activity: MainActivity) {
         if (activity.activeBrowserUrl == null || activity.showPlayer) {
             SharedTransitionLayout {
                 AnimatedContent(
-                    targetState = screenMode,
+                    targetState = screenMode == AppScreenMode.VIDEO,
                     transitionSpec = {
-                        when {
-                            targetState != AppScreenMode.LIBRARY && initialState == AppScreenMode.LIBRARY ->
-                                (fadeIn(tween(150)) + scaleIn(initialScale = 0.96f, animationSpec = MotionSpec.MorphSpring)) togetherWith
-                                    fadeOut(tween(130))
-                            targetState == AppScreenMode.LIBRARY && initialState != AppScreenMode.LIBRARY ->
-                                fadeIn(tween(150)) togetherWith
-                                    (fadeOut(tween(130)) + scaleOut(targetScale = 0.96f))
-                            else ->
-                                fadeIn(tween(150)) togetherWith fadeOut(tween(130))
+                        if (targetState) {
+                            (fadeIn(tween(150)) + scaleIn(initialScale = 0.96f, animationSpec = MotionSpec.MorphSpring)) togetherWith
+                                fadeOut(tween(130))
+                        } else {
+                            fadeIn(tween(150)) togetherWith
+                                (fadeOut(tween(130)) + scaleOut(targetScale = 0.96f))
                         }
                     },
                     label = "appScreenTransition",
-                ) { mode ->
-                    when (mode) {
-                        AppScreenMode.VIDEO -> {
-                            val activeService = activity.service
-                            if (activeService != null && state.item != null) {
-                                PlayerScreen(activity, activeService, state)
-                            }
+                ) { isVideo ->
+                    if (isVideo) {
+                        val activeService = activity.service
+                        if (activeService != null && state.item != null) {
+                            PlayerScreen(activity, activeService, state)
                         }
-                        AppScreenMode.MUSIC -> {
-                            val activeService = activity.service
-                            if (activeService != null && state.item != null) {
-                                Box(Modifier.fillMaxSize()) {
-                                    // Underlying library screen visible during drag-down (Spotify Parity)
-                                    LibraryHome(
-                                        activity = activity,
-                                        service = service,
-                                        state = state,
-                                        tab = tab,
-                                        onTabChange = { tab = it },
-                                        folder = folder,
-                                        onFolderChange = { folder = it },
-                                        search = search,
-                                        onSearchChange = { search = it },
-                                        searching = searching,
-                                        onSearchingChange = { searching = it },
-                                        grid = grid,
-                                        onGridChange = { grid = it },
-                                        sort = sort,
-                                        onSortChange = { sort = it },
-                                        refresh = refresh,
-                                        onBumpRefresh = { refresh++ },
-                                        activePlaylist = activePlaylist,
-                                        onActivePlaylistChange = { activePlaylist = it },
-                                        streamDialog = streamDialog,
-                                        onStreamDialogChange = { streamDialog = it },
-                                        streamUrl = streamUrl,
-                                        onStreamUrlChange = { streamUrl = it },
-                                        recentStreams = recentStreams,
-                                        onRecentStreamsChange = { recentStreams = it },
-                                        sharedTransitionScope = this@SharedTransitionLayout,
-                                        animatedVisibilityScope = this@AnimatedContent,
-                                    )
-                                    // Dimming scrim behind sliding music player
-                                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.40f)))
-                                    // Full-screen Music Player sliding down
-                                    MusicPlayerScreen(
-                                        activity = activity,
-                                        service = activeService,
-                                        state = state,
-                                        sharedTransitionScope = this@SharedTransitionLayout,
-                                        animatedVisibilityScope = this@AnimatedContent,
-                                    )
-                                }
-                            }
-                        }
-                        AppScreenMode.LIBRARY -> {
+                    } else {
+                        Box(Modifier.fillMaxSize()) {
                             LibraryHome(
                                 activity = activity,
                                 service = service,
@@ -1429,6 +1378,32 @@ fun App(activity: MainActivity) {
                                 sharedTransitionScope = this@SharedTransitionLayout,
                                 animatedVisibilityScope = this@AnimatedContent,
                             )
+                            AnimatedVisibility(
+                                visible = screenMode == AppScreenMode.MUSIC,
+                                enter = slideInVertically(
+                                    initialOffsetY = { it },
+                                    animationSpec = spring(
+                                        stiffness = Spring.StiffnessMediumLow,
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                    ),
+                                ) + fadeIn(tween(160)),
+                                exit = slideOutVertically(
+                                    targetOffsetY = { it },
+                                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                ) + fadeOut(tween(180)),
+                                label = "musicPlayerOverlay",
+                            ) {
+                                val activeService = activity.service
+                                if (activeService != null && state.item != null) {
+                                    MusicPlayerScreen(
+                                        activity = activity,
+                                        service = activeService,
+                                        state = state,
+                                        sharedTransitionScope = this@SharedTransitionLayout,
+                                        animatedVisibilityScope = this@AnimatedVisibility,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1526,6 +1501,7 @@ private fun LibraryHome(
         }
     }
     var history by remember { mutableStateOf<List<SavedMedia>>(emptyList()) }
+    val historyUris = remember(history) { history.asSequence().map { it.uri }.toHashSet() }
     var playlists by remember { mutableStateOf<List<String>>(emptyList()) }
     var playlistContent by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var dismissedRecent by remember { mutableStateOf(Store.dismissedRecentAdded(activity)) }
@@ -1548,36 +1524,6 @@ private fun LibraryHome(
                             val cleanArtist = if (row.title.contains(" • ")) row.title.substringAfter(" • ") else openedItem.artist
                             openedItem.copy(title = cleanTitle, artist = cleanArtist, folder = plName)
                         }
-                        // Background scrubber: resolve authentic individual song covers for imported playlists
-                        val plCover = Store.prefs(activity).getString("playlist_cover_$plName", null)
-                        scope.launch(Dispatchers.IO) {
-                            var anyUpdated = false
-                            list.forEach { itm ->
-                                if (itm.uri.startsWith("resolve://spotify/")) {
-                                    val meta = TrackArtworkStore.findMeta(activity, itm.uri, itm.title)
-                                    val isPlCover = plCover != null && meta?.thumbUrl == plCover
-                                    val needsArt = meta?.localCoverPath.isNullOrBlank() ||
-                                            meta?.thumbUrl.isNullOrBlank() ||
-                                            isPlCover ||
-                                            meta?.thumbUrl?.startsWith("spotify_track://") == true
-                                    if (needsArt) {
-                                        val tokens = itm.uri.removePrefix("resolve://spotify/").split("::")
-                                        val trId = if (tokens.size >= 3 && tokens[0].length in 20..24) tokens[0] else ""
-                                        val resolved = if (trId.isNotBlank()) SpotifyClient.resolveTrackThumbnail(trId) else null
-                                        val individualThumb = resolved ?: runCatching {
-                                            JioSaavnClient.searchSongs("${itm.title} ${itm.artist}").firstOrNull { it.thumbUrl.isNotBlank() }?.thumbUrl
-                                                ?: YtMusicClient.searchSongs("${itm.title} ${itm.artist}").firstOrNull { it.thumbUrl.isNotBlank() }?.thumbUrl
-                                        }.getOrNull()
-                                        if (!individualThumb.isNullOrBlank()) {
-                                            TrackArtworkStore.saveMeta(activity, itm.uri, itm.title, itm.artist, individualThumb)
-                                            TrackArtworkStore.downloadAndCacheCover(activity, itm.uri, itm.title, itm.artist, individualThumb, forceOverwrite = true)
-                                            anyUpdated = true
-                                        }
-                                    }
-                                }
-                            }
-                            if (anyUpdated) Library.bumpThumbnailRevision()
-                        }
                         list
                     }
                     .orEmpty()
@@ -1586,6 +1532,45 @@ private fun LibraryHome(
                 playlists = p
                 playlistContent = entries
             }
+        }
+    }
+    LaunchedEffect(activePlaylist) {
+        val plName = activePlaylist ?: return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            val list = Store.db(activity).dao().entries(plName).map { row ->
+                val openedItem = Library.opened(activity, Uri.parse(row.uri))
+                val cleanTitle = if (row.title.contains(" • ")) row.title.substringBefore(" • ") else row.title
+                val cleanArtist = if (row.title.contains(" • ")) row.title.substringAfter(" • ") else openedItem.artist
+                openedItem.copy(title = cleanTitle, artist = cleanArtist, folder = plName)
+            }
+            val plCover = Store.prefs(activity).getString("playlist_cover_$plName", null)
+            var anyUpdated = false
+            for (itm in list) {
+                if (!kotlinx.coroutines.currentCoroutineContext().isActive) break
+                if (itm.uri.startsWith("resolve://spotify/")) {
+                    val meta = TrackArtworkStore.findMeta(activity, itm.uri, itm.title)
+                    val isPlCover = plCover != null && meta?.thumbUrl == plCover
+                    val needsArt = meta?.localCoverPath.isNullOrBlank() ||
+                            meta?.thumbUrl.isNullOrBlank() ||
+                            isPlCover ||
+                            meta?.thumbUrl?.startsWith("spotify_track://") == true
+                    if (needsArt) {
+                        val tokens = itm.uri.removePrefix("resolve://spotify/").split("::")
+                        val trId = if (tokens.size >= 3 && tokens[0].length in 20..24) tokens[0] else ""
+                        val resolved = if (trId.isNotBlank()) SpotifyClient.resolveTrackThumbnail(trId) else null
+                        val individualThumb = resolved ?: runCatching {
+                            JioSaavnClient.searchSongs("${itm.title} ${itm.artist}").firstOrNull { it.thumbUrl.isNotBlank() }?.thumbUrl
+                                ?: YtMusicClient.searchSongs("${itm.title} ${itm.artist}").firstOrNull { it.thumbUrl.isNotBlank() }?.thumbUrl
+                        }.getOrNull()
+                        if (!individualThumb.isNullOrBlank()) {
+                            TrackArtworkStore.saveMeta(activity, itm.uri, itm.title, itm.artist, individualThumb)
+                            TrackArtworkStore.downloadAndCacheCover(activity, itm.uri, itm.title, itm.artist, individualThumb, forceOverwrite = true)
+                            anyUpdated = true
+                        }
+                    }
+                }
+            }
+            if (anyUpdated) Library.bumpThumbnailRevision()
         }
     }
     BackHandler(folder != null || activePlaylist != null || searching || selected.isNotEmpty() || tab != "Folders" || tabHistory.isNotEmpty()) {
@@ -2569,7 +2554,7 @@ private fun LibraryHome(
                                     items(curItems, key = { it.uri }) { item ->
                                         MediaRow(
                                             item,
-                                            history.any { it.uri == item.uri },
+                                            item.uri in historyUris,
                                             item.uri in selected,
                                             {
                                                 val now = android.os.SystemClock.uptimeMillis()
@@ -2582,6 +2567,8 @@ private fun LibraryHome(
                                             { overflow(item, it) },
                                             curPlaylist != null,
                                             modifier = Modifier.animateItem(placementSpec = MotionSpec.ItemPlacementSpring),
+                                            showNewBadge = curPlaylist == null,
+                                            showMenu = curPlaylist == null,
                                         )
                                     }
                                 }
@@ -3839,6 +3826,8 @@ fun MediaRow(
     onAction: (String) -> Unit,
     remove: Boolean,
     modifier: Modifier = Modifier,
+    showNewBadge: Boolean = true,
+    showMenu: Boolean = true,
 ) {
     val activity = LocalActivity.current as? MainActivity
     val palette = LocalAppPalette.current
@@ -3964,7 +3953,7 @@ fun MediaRow(
                         color = palette.accent,
                         isAnimating = true,
                     )
-                } else if (!seen) {
+                } else if (!seen && showNewBadge) {
                     Spacer(Modifier.width(6.dp))
                     ModernNewBadge()
                 }
@@ -3977,7 +3966,7 @@ fun MediaRow(
                 if (item.size > 0) Badge(sizeText(item.size), palette.chipBackground, palette.chipText)
             }
         }
-        ItemMenu(onAction, remove)
+        if (showMenu) ItemMenu(onAction, remove)
     }
 }
 

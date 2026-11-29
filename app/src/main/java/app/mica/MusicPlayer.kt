@@ -267,7 +267,6 @@ fun MusicPlayerScreen(
     BackHandler { if (panel != null) panel = null else activity.exitPlayer() }
 
     val glassEnabled by rememberGlassEnabled()
-    val musicBackdrop = rememberLayerBackdrop()
     val dynamicPrimary by animateColorAsState(mood.primary, MotionSpec.ColorSpring, label = "moodP")
     val dynamicSecondary by animateColorAsState(mood.secondary, MotionSpec.ColorSpring, label = "moodS")
 
@@ -286,12 +285,27 @@ fun MusicPlayerScreen(
 
     val scrollState = rememberScrollState()
     val density = LocalDensity.current
-    val dismissThresholdPx = with(density) { 100.dp.toPx() }
+    val screenHeightPx = with(density) {
+        androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp.toPx().coerceAtLeast(600f)
+    }
+    val dismissThresholdPx = with(density) { 105.dp.toPx() }
     val minFlingPx = with(density) { 15.dp.toPx() }
+    var isDismissing by remember { mutableStateOf(false) }
 
-    val nestedScrollConnection = remember {
+    suspend fun dismissWithSlide() {
+        if (isDismissing) return
+        isDismissing = true
+        dragY.animateTo(
+            targetValue = screenHeightPx,
+            animationSpec = tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        )
+        activity.exitPlayer()
+    }
+
+    val nestedScrollConnection = remember(screenHeightPx) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (isDismissing) return Offset.Zero
                 val delta = available.y
                 if (delta > 0 && scrollState.value == 0) {
                     scope.launch { dragY.snapTo((dragY.value + delta).coerceAtLeast(0f)) }
@@ -306,6 +320,7 @@ fun MusicPlayerScreen(
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (isDismissing) return Offset.Zero
                 val delta = available.y
                 if (delta > 0 && scrollState.value == 0) {
                     scope.launch { dragY.snapTo((dragY.value + delta).coerceAtLeast(0f)) }
@@ -315,8 +330,9 @@ fun MusicPlayerScreen(
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
+                if (isDismissing) return Velocity.Zero
                 if (dragY.value > dismissThresholdPx || (available.y > 900f && dragY.value > minFlingPx)) {
-                    activity.exitPlayer()
+                    dismissWithSlide()
                     return available
                 } else if (dragY.value > 0f) {
                     dragY.animateTo(0f, MotionSpec.PressSpring)
@@ -326,8 +342,9 @@ fun MusicPlayerScreen(
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (isDismissing) return Velocity.Zero
                 if (dragY.value > dismissThresholdPx || (available.y > 900f && dragY.value > minFlingPx)) {
-                    activity.exitPlayer()
+                    dismissWithSlide()
                 } else if (dragY.value > 0f) {
                     dragY.animateTo(0f, MotionSpec.PressSpring)
                 }
@@ -336,29 +353,53 @@ fun MusicPlayerScreen(
         }
     }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .offset { IntOffset(0, dragY.value.roundToInt()) }
-            .background(playerBackgroundBrush)
-            .nestedScroll(nestedScrollConnection)
-            .pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragEnd = {
-                        scope.launch {
-                            if (dragY.value > dismissThresholdPx) activity.exitPlayer()
-                            else dragY.animateTo(0f, MotionSpec.PressSpring)
-                        }
-                    },
-                    onDragCancel = { scope.launch { dragY.animateTo(0f, MotionSpec.PressSpring) } },
-                    onVerticalDrag = { _, dragAmount ->
-                        if ((dragAmount > 0f && scrollState.value == 0) || dragY.value > 0f) {
-                            scope.launch { dragY.snapTo((dragY.value + dragAmount).coerceAtLeast(0f)) }
-                        }
-                    },
-                )
-            }
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        // Dynamic dimming scrim that fades smoothly with dragY
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val progress = (dragY.value / screenHeightPx).coerceIn(0f, 1f)
+                    alpha = (1f - progress) * 0.45f
+                }
+                .background(Color.Black)
+        )
+
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val currentY = dragY.value
+                    val progress = (currentY / screenHeightPx).coerceIn(0f, 1f)
+                    translationY = currentY
+                    val s = 1f - (progress * 0.035f)
+                    scaleX = s
+                    scaleY = s
+                    if (currentY > 0.5f) {
+                        val cornerPx = (progress * 28f).dp.toPx()
+                        shape = RoundedCornerShape(topStart = cornerPx, topEnd = cornerPx)
+                        clip = true
+                    }
+                }
+                .background(playerBackgroundBrush)
+                .nestedScroll(nestedScrollConnection)
+                .pointerInput(screenHeightPx) {
+                    detectVerticalDragGestures(
+                        onDragEnd = {
+                            scope.launch {
+                                if (dragY.value > dismissThresholdPx) dismissWithSlide()
+                                else dragY.animateTo(0f, MotionSpec.PressSpring)
+                            }
+                        },
+                        onDragCancel = { scope.launch { dragY.animateTo(0f, MotionSpec.PressSpring) } },
+                        onVerticalDrag = { _, dragAmount ->
+                            if (!isDismissing && ((dragAmount > 0f && scrollState.value == 0) || dragY.value > 0f)) {
+                                scope.launch { dragY.snapTo((dragY.value + dragAmount).coerceAtLeast(0f)) }
+                            }
+                        },
+                    )
+                }
+        ) {
         // Soft Luminous Ambient Bloom behind artwork
         Box(
             Modifier
@@ -1458,6 +1499,7 @@ fun MusicPlayerScreen(
                 }
             }
         }
+    }
     }
 }
 
