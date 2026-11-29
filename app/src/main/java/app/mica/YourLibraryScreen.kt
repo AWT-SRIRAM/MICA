@@ -969,89 +969,90 @@ fun PlaylistRow(
         glassEnabled -> Color.White.copy(alpha = 0.10f)
         else -> palette.cardBorder
     }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(rowBg)
-            .border(0.8.dp, rowBorder, RoundedCornerShape(14.dp))
-            .clickable { onClick() }
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
+    val hasOptions = onRename != null || onChangeThumbnail != null || onShare != null || onDelete != null
+    var menuExpanded by remember { mutableStateOf(false) }
+    Box {
+        Row(
             Modifier
-                .size(54.dp)
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(
-                    if (isLikedPin) Brush.linearGradient(listOf(Color(0xFF5B21B6), Color(0xFF7C3AED)))
-                    else Brush.linearGradient(listOf(Color(0xFF0284C7), Color(0xFF38BDF8)))
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            val bmp = coverBitmap
-            if (!isLikedPin && bmp != null) {
-                Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = title,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(rowBg)
+                .border(0.8.dp, rowBorder, RoundedCornerShape(14.dp))
+                .combinedClickable(
+                    onClick = { onClick() },
+                    onLongClick = if (hasOptions) ({ menuExpanded = true }) else null,
                 )
-            } else {
-                Icon(icon, null, tint = Color.White, modifier = Modifier.size(24.dp))
-            }
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(2.dp))
-            Text(subtitle, color = palette.textSecondary, fontSize = 12.5.sp)
-        }
-        if (onRename != null || onChangeThumbnail != null || onShare != null || onDelete != null) {
-            var menuExpanded by remember { mutableStateOf(false) }
-            Box {
-                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.MoreVert, "Playlist options", tint = palette.textSecondary.copy(alpha = 0.75f), modifier = Modifier.size(19.dp))
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                    containerColor = palette.surface,
-                ) {
-                    if (onRename != null) {
-                        DropdownMenuItem(
-                            text = { Text("Rename", color = palette.textPrimary, fontSize = 14.sp) },
-                            leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = palette.accent, modifier = Modifier.size(18.dp)) },
-                            onClick = { menuExpanded = false; onRename() },
-                        )
-                    }
-                    if (onChangeThumbnail != null) {
-                        DropdownMenuItem(
-                            text = { Text("Change thumbnail", color = palette.textPrimary, fontSize = 14.sp) },
-                            leadingIcon = { Icon(Icons.Rounded.Image, null, tint = palette.accent, modifier = Modifier.size(18.dp)) },
-                            onClick = { menuExpanded = false; onChangeThumbnail() },
-                        )
-                    }
-                    if (onShare != null) {
-                        DropdownMenuItem(
-                            text = { Text("Share MICA playlist", color = palette.textPrimary, fontSize = 14.sp) },
-                            leadingIcon = { Icon(Icons.Rounded.Share, null, tint = palette.accent, modifier = Modifier.size(18.dp)) },
-                            onClick = { menuExpanded = false; onShare() },
-                        )
-                    }
-                    if (onDelete != null) {
-                        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = palette.divider)
-                        DropdownMenuItem(
-                            text = { Text("Delete", color = Color(0xFFE53935), fontSize = 14.sp, fontWeight = FontWeight.Medium) },
-                            leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = Color(0xFFE53935), modifier = Modifier.size(18.dp)) },
-                            onClick = { menuExpanded = false; onDelete() },
-                        )
-                    }
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier
+                    .size(54.dp)
+                    .aspectRatio(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (isLikedPin) Brush.linearGradient(listOf(Color(0xFF5B21B6), Color(0xFF7C3AED)))
+                        else Brush.linearGradient(listOf(Color(0xFF0284C7), Color(0xFF38BDF8)))
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                val bmp = coverBitmap
+                if (!isLikedPin && bmp != null) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = title,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else {
+                    Icon(icon, null, tint = Color.White, modifier = Modifier.size(24.dp))
                 }
             }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(2.dp))
+                Text(subtitle, color = palette.textSecondary, fontSize = 12.5.sp)
+            }
+            Icon(Icons.Rounded.ChevronRight, null, tint = palette.textSecondary.copy(alpha = 0.6f))
         }
-        Icon(Icons.Rounded.ChevronRight, null, tint = palette.textSecondary.copy(alpha = 0.6f))
+        if (hasOptions) {
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+                containerColor = palette.surface,
+            ) {
+                if (onRename != null) {
+                    DropdownMenuItem(
+                        text = { Text("Rename", color = palette.textPrimary, fontSize = 14.sp) },
+                        leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = palette.accent, modifier = Modifier.size(18.dp)) },
+                        onClick = { menuExpanded = false; onRename() },
+                    )
+                }
+                if (onChangeThumbnail != null) {
+                    DropdownMenuItem(
+                        text = { Text("Change thumbnail", color = palette.textPrimary, fontSize = 14.sp) },
+                        leadingIcon = { Icon(Icons.Rounded.Image, null, tint = palette.accent, modifier = Modifier.size(18.dp)) },
+                        onClick = { menuExpanded = false; onChangeThumbnail() },
+                    )
+                }
+                if (onShare != null) {
+                    DropdownMenuItem(
+                        text = { Text("Share MICA playlist", color = palette.textPrimary, fontSize = 14.sp) },
+                        leadingIcon = { Icon(Icons.Rounded.Share, null, tint = palette.accent, modifier = Modifier.size(18.dp)) },
+                        onClick = { menuExpanded = false; onShare() },
+                    )
+                }
+                if (onDelete != null) {
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp), color = palette.divider)
+                    DropdownMenuItem(
+                        text = { Text("Delete", color = Color(0xFFE53935), fontSize = 14.sp, fontWeight = FontWeight.Medium) },
+                        leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = Color(0xFFE53935), modifier = Modifier.size(18.dp)) },
+                        onClick = { menuExpanded = false; onDelete() },
+                    )
+                }
+            }
+        }
     }
 }
 
