@@ -186,10 +186,46 @@ object JioSaavnClient {
     /**
      * Resolves direct 320kbps stream URL for a given title and artist.
      */
-    suspend fun resolve320kbps(title: String, artist: String): JioTrack? = withContext(Dispatchers.IO) {
+    suspend fun resolve320kbps(
+        title: String,
+        artist: String,
+        preferredLanguages: Set<String> = setOf("tamil"),
+    ): JioTrack? = withContext(Dispatchers.IO) {
         val cleanTitle = title.replace(Regex("""\(.*?\)|\[.*?\]"""), "").trim()
         val songs = searchSongs("$cleanTitle $artist")
-        songs.firstOrNull { it.streamUrl.isNotBlank() } ?: songs.firstOrNull()
+        if (songs.isEmpty()) return@withContext null
+
+        val lowerFull = "$title $artist".lowercase(Locale.ROOT)
+        val explicitOtherLang = listOf("hindi", "kannada", "telugu", "malayalam", "punjabi", "bengali", "marathi")
+            .firstOrNull { lowerFull.contains(it) }
+        val targetLangs = if (explicitOtherLang != null) {
+            setOf(explicitOtherLang)
+        } else {
+            preferredLanguages.map { it.lowercase(Locale.ROOT) }.toSet().ifEmpty { setOf("tamil") }
+        }
+
+        // 1. Prefer a playable track matching the target language (e.g. Tamil)
+        val langMatch = songs.firstOrNull {
+            it.streamUrl.isNotBlank() && it.language.lowercase(Locale.ROOT) in targetLangs
+        }
+        if (langMatch != null) return@withContext langMatch
+
+        // 2. If none matched and user didn't explicitly ask for another language, try a language-qualified search
+        if (explicitOtherLang == null && targetLangs.isNotEmpty()) {
+            val primaryLang = targetLangs.first()
+            if (!lowerFull.contains(primaryLang)) {
+                val langSongs = searchSongs("$cleanTitle $primaryLang")
+                val strictMatch = langSongs.firstOrNull {
+                    it.streamUrl.isNotBlank() && it.language.lowercase(Locale.ROOT) in targetLangs
+                }
+                if (strictMatch != null) return@withContext strictMatch
+            }
+        }
+
+        // 3. Only fall back to non-matching language if it's neutral/english/unknown, or no strict filter needed
+        songs.firstOrNull {
+            it.streamUrl.isNotBlank() && (it.language.isBlank() || it.language.lowercase(Locale.ROOT) == "english")
+        } ?: songs.firstOrNull { it.streamUrl.isNotBlank() } ?: songs.firstOrNull()
     }
 
     /**

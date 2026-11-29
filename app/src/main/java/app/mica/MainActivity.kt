@@ -1479,6 +1479,33 @@ private fun LibraryHome(
     var deleteTarget by remember { mutableStateOf<MediaItem?>(null) }
     var deleteSelectedDialog by remember { mutableStateOf(false) }
     var showClearHistoryDialog by remember { mutableStateOf(false) }
+    var renameActivePlaylistDialog by remember { mutableStateOf(false) }
+    var renameActivePlaylistText by remember { mutableStateOf("") }
+    var deleteActivePlaylistDialog by remember { mutableStateOf(false) }
+    val activePlaylistThumbPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { pickedUri ->
+        val plName = activePlaylist
+        if (pickedUri != null && !plName.isNullOrBlank()) {
+            activity.lifecycleScope.launch(Dispatchers.IO) {
+                runCatching {
+                    val dir = File(activity.filesDir, "playlist_covers").apply { mkdirs() }
+                    val outFile = File(dir, "pl_${plName.hashCode().toUInt()}.jpg")
+                    activity.contentResolver.openInputStream(pickedUri)?.use { input ->
+                        outFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    val fileUri = "file://${outFile.absolutePath}"
+                    Store.prefs(activity).edit().putString("playlist_cover_$plName", fileUri).apply()
+                    TrackArtworkStore.saveMeta(activity, "playlist://$plName", plName, "Playlist", fileUri)
+                    android.graphics.BitmapFactory.decodeFile(outFile.absolutePath)?.let { bmp ->
+                        OnlineImageCache.put("playlist_art::$plName".lowercase(), bmp)
+                    }
+                    Library.bumpThumbnailRevision()
+                    withContext(Dispatchers.Main) {
+                        activity.toast("Updated playlist thumbnail")
+                    }
+                }
+            }
+        }
+    }
     var manualRefreshing by remember { mutableStateOf(false) }
     var lastFolderNavTime by remember { mutableLongStateOf(0L) }
     LaunchedEffect(activity.scanning) {
@@ -1793,50 +1820,124 @@ private fun LibraryHome(
                                     )
                                 }
                                 HorizontalDivider(Modifier.padding(vertical = 4.dp), color = palette.divider)
-                                LiquidGlassPopupMenuItem(
-                                    text = { Text("Stream URL") },
-                                    leadingIcon = { Icon(Icons.Default.CloudQueue, null, tint = palette.accentSecondary, modifier = Modifier.size(18.dp)) },
-                                    onClick = {
-                                        onStreamDialogChange(true)
-                                        sortMenu = false
-                                    },
-                                )
-                                LiquidGlassPopupMenuItem(
-                                    text = { Text("Rescan") },
-                                    leadingIcon = { Icon(Icons.Default.Refresh, null, tint = palette.textPrimary, modifier = Modifier.size(18.dp)) },
-                                    onClick = {
-                                        activity.reload(forceScan = true)
-                                        onBumpRefresh()
-                                        sortMenu = false
-                                    },
-                                )
-                                LiquidGlassPopupMenuItem(
-                                    text = { Text("Open file") },
-                                    leadingIcon = { Icon(Icons.Default.FileOpen, null, tint = palette.textPrimary, modifier = Modifier.size(18.dp)) },
-                                    onClick = {
-                                        activity.openFile.launch(arrayOf("*/*"))
-                                        sortMenu = false
-                                    },
-                                )
-                                LiquidGlassPopupMenuItem(
-                                    text = { Text("Choose folder") },
-                                    leadingIcon = { Icon(Icons.Default.FolderOpen, null, tint = palette.textPrimary, modifier = Modifier.size(18.dp)) },
-                                    onClick = {
-                                        activity.openFolder.launch(null)
-                                        sortMenu = false
-                                    },
-                                )
-                                LiquidGlassPopupMenuItem(
-                                    text = { Text("Media permissions") },
-                                    onClick = {
-                                        activity.requestAccess()
-                                        sortMenu = false
-                                    },
-                                )
-                                LiquidGlassPopupMenuItem(
-                                    text = { Text("Exit", color = Color(0xFFE53935)) },
-                                    onClick = { activity.closeApp() },
-                                )
+                                val currentPl = activePlaylist
+                                if (currentPl != null) {
+                                    LiquidGlassPopupMenuItem(
+                                        text = { Text("Rename") },
+                                        leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = palette.accent, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            sortMenu = false
+                                            renameActivePlaylistText = currentPl
+                                            renameActivePlaylistDialog = true
+                                        },
+                                    )
+                                    LiquidGlassPopupMenuItem(
+                                        text = { Text("Change thumbnail") },
+                                        leadingIcon = { Icon(Icons.Rounded.Image, null, tint = palette.accent, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            sortMenu = false
+                                            activePlaylistThumbPicker.launch("image/*")
+                                        },
+                                    )
+                                    LiquidGlassPopupMenuItem(
+                                        text = { Text("Share MICA playlist") },
+                                        leadingIcon = { Icon(Icons.Rounded.Share, null, tint = palette.accent, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            sortMenu = false
+                                            scope.launch(Dispatchers.IO) {
+                                                val entries = Store.db(activity).dao().entries(currentPl)
+                                                val arr = org.json.JSONArray()
+                                                entries.take(80).forEach { row ->
+                                                    arr.put(
+                                                        org.json.JSONObject().apply {
+                                                            put("u", row.uri)
+                                                            put("t", row.title)
+                                                        }
+                                                    )
+                                                }
+                                                val payloadObj = org.json.JSONObject().apply {
+                                                    put("name", currentPl)
+                                                    put("tracks", arr)
+                                                }
+                                                val encoded = android.util.Base64.encodeToString(
+                                                    payloadObj.toString().toByteArray(Charsets.UTF_8),
+                                                    android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING,
+                                                )
+                                                val shareLink = "mica://playlist?data=$encoded"
+                                                val previewLines = entries.take(8).mapIndexed { idx, row -> "${idx + 1}. ${row.title}" }.joinToString("\n")
+                                                val moreLine = if (entries.size > 8) "\n...and ${entries.size - 8} more songs" else ""
+                                                val shareBody = "MICA Playlist: $currentPl (${entries.size} songs)\n$previewLines$moreLine\n\nCopy & paste this link in MICA -> Library -> Import Playlist:\n$shareLink"
+                                                withContext(Dispatchers.Main) {
+                                                    runCatching {
+                                                        activity.startActivity(
+                                                            Intent.createChooser(
+                                                                Intent(Intent.ACTION_SEND)
+                                                                    .setType("text/plain")
+                                                                    .putExtra(Intent.EXTRA_SUBJECT, "MICA Playlist: $currentPl")
+                                                                    .putExtra(Intent.EXTRA_TEXT, shareBody),
+                                                                "Share MICA Playlist",
+                                                            )
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        },
+                                    )
+                                    HorizontalDivider(Modifier.padding(vertical = 4.dp), color = palette.divider)
+                                    LiquidGlassPopupMenuItem(
+                                        text = { Text("Delete", color = Color(0xFFE53935), fontWeight = FontWeight.Medium) },
+                                        leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = Color(0xFFE53935), modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            sortMenu = false
+                                            deleteActivePlaylistDialog = true
+                                        },
+                                    )
+                                } else {
+                                    LiquidGlassPopupMenuItem(
+                                        text = { Text("Stream URL") },
+                                        leadingIcon = { Icon(Icons.Default.CloudQueue, null, tint = palette.accentSecondary, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            onStreamDialogChange(true)
+                                            sortMenu = false
+                                        },
+                                    )
+                                    LiquidGlassPopupMenuItem(
+                                        text = { Text("Rescan") },
+                                        leadingIcon = { Icon(Icons.Default.Refresh, null, tint = palette.textPrimary, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            activity.reload(forceScan = true)
+                                            onBumpRefresh()
+                                            sortMenu = false
+                                        },
+                                    )
+                                    LiquidGlassPopupMenuItem(
+                                        text = { Text("Open file") },
+                                        leadingIcon = { Icon(Icons.Default.FileOpen, null, tint = palette.textPrimary, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            activity.openFile.launch(arrayOf("*/*"))
+                                            sortMenu = false
+                                        },
+                                    )
+                                    LiquidGlassPopupMenuItem(
+                                        text = { Text("Choose folder") },
+                                        leadingIcon = { Icon(Icons.Default.FolderOpen, null, tint = palette.textPrimary, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            activity.openFolder.launch(null)
+                                            sortMenu = false
+                                        },
+                                    )
+                                    LiquidGlassPopupMenuItem(
+                                        text = { Text("Media permissions") },
+                                        onClick = {
+                                            activity.requestAccess()
+                                            sortMenu = false
+                                        },
+                                    )
+                                    LiquidGlassPopupMenuItem(
+                                        text = { Text("Exit", color = Color(0xFFE53935)) },
+                                        onClick = { activity.closeApp() },
+                                    )
+                                }
                             }
                         }
                     }
@@ -2886,6 +2987,86 @@ private fun LibraryHome(
             }
         }
     }
+    }
+    if (renameActivePlaylistDialog && activePlaylist != null) {
+        val oldPl = activePlaylist
+        LiquidGlassAlertDialog(
+            onDismissRequest = { renameActivePlaylistDialog = false },
+            title = { Text("Rename Playlist") },
+            text = {
+                OutlinedTextField(
+                    value = renameActivePlaylistText,
+                    onValueChange = { renameActivePlaylistText = it },
+                    singleLine = true,
+                    placeholder = { Text("Playlist name") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val newName = renameActivePlaylistText.trim()
+                        if (newName.isBlank() || newName == oldPl) {
+                            renameActivePlaylistDialog = false
+                            return@TextButton
+                        }
+                        scope.launch(Dispatchers.IO) {
+                            Store.db(activity).dao().renamePlaylist(oldPl, newName)
+                            val prefs = Store.prefs(activity)
+                            val oldCover = prefs.getString("playlist_cover_$oldPl", null)
+                            if (!oldCover.isNullOrBlank()) {
+                                prefs.edit().remove("playlist_cover_$oldPl").putString("playlist_cover_$newName", oldCover).apply()
+                                TrackArtworkStore.downloadAndCacheCover(activity, "playlist://$newName", newName, "Playlist", oldCover)
+                            }
+                            withContext(Dispatchers.Main) {
+                                onActivePlaylistChange(newName)
+                                renameActivePlaylistDialog = false
+                                onBumpRefresh()
+                            }
+                        }
+                    }
+                ) {
+                    Text("Save", color = palette.accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameActivePlaylistDialog = false }) {
+                    Text("Cancel", color = palette.textSecondary)
+                }
+            },
+        )
+    }
+    if (deleteActivePlaylistDialog && activePlaylist != null) {
+        val delPl = activePlaylist
+        LiquidGlassAlertDialog(
+            onDismissRequest = { deleteActivePlaylistDialog = false },
+            title = { Text("Delete Playlist") },
+            text = { Text("Delete \"$delPl\" from your library?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        scope.launch(Dispatchers.IO) {
+                            Store.db(activity).dao().deletePlaylist(delPl)
+                            Store.prefs(activity).edit().remove("playlist_cover_$delPl").apply()
+                            withContext(Dispatchers.Main) {
+                                deleteActivePlaylistDialog = false
+                                onActivePlaylistChange(null)
+                                onTabChange("Library")
+                                onBumpRefresh()
+                                activity.toast("Deleted \"$delPl\"")
+                            }
+                        }
+                    }
+                ) {
+                    Text("Delete", color = Color(0xFFE53935))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteActivePlaylistDialog = false }) {
+                    Text("Cancel", color = palette.textSecondary)
+                }
+            },
+        )
     }
     folderAction?.let { name ->
         LiquidGlassAlertDialog(

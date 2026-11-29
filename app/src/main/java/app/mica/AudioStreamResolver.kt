@@ -106,12 +106,19 @@ object AudioStreamResolver {
 
         val cleanYtId = if (ytVideoId.startsWith("saavn_")) "" else ytVideoId
 
+        val preferredLangs = context?.let {
+            runCatching { Store.prefs(it).getStringSet("online_languages_v1", setOf("Tamil")) }.getOrNull()
+        }?.map { it.lowercase() }?.toSet()?.ifEmpty { setOf("tamil") } ?: setOf("tamil")
+        val lowerTitleArtist = "$title $artist".lowercase()
+        val explicitOtherLang = listOf("hindi", "kannada", "telugu", "malayalam", "punjabi", "bengali", "marathi")
+            .firstOrNull { lowerTitleArtist.contains(it) }
+
         // Fast concurrent race when a valid YouTube ID or title is present
         if (cleanYtId.isNotBlank() || title.isNotBlank()) {
             val jioDeferred = async {
                 withTimeoutOrNull(3000) {
                     try {
-                        JioSaavnClient.resolve320kbps(title, artist)
+                        JioSaavnClient.resolve320kbps(title, artist, preferredLangs)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -138,9 +145,17 @@ object AudioStreamResolver {
                 }
             }
 
-            // Give JioSaavn up to 900ms for 320k AAC audiophile quality
+            // Give JioSaavn up to 900ms for 320k AAC audiophile quality (only accept if language matches when YouTube ID is available)
             val jio = withTimeoutOrNull(900) { jioDeferred.await() }
-            if (jio != null && jio.streamUrl.isNotBlank()) {
+            val jioLang = jio?.language?.lowercase().orEmpty()
+            val jioLangAcceptable = jio != null && (
+                cleanYtId.isBlank() ||
+                jioLang.isBlank() ||
+                jioLang == "english" ||
+                jioLang in preferredLangs ||
+                (explicitOtherLang != null && jioLang == explicitOtherLang)
+            )
+            if (jio != null && jio.streamUrl.isNotBlank() && jioLangAcceptable) {
                 val resolved = ResolvedAudio(
                     streamUrl = jio.streamUrl,
                     sourceQuality = "JioSaavn 320kbps AAC",

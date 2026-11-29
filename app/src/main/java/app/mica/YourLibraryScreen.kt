@@ -73,6 +73,7 @@ fun YourLibraryScreen(
     var customPlaylistName by remember { mutableStateOf("") }
     var renamingPlaylist by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
+    var deletingPlaylist by remember { mutableStateOf<String?>(null) }
     var pendingThumbPlaylist by remember { mutableStateOf<String?>(null) }
     val thumbPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { pickedUri ->
         val plName = pendingThumbPlaylist
@@ -455,6 +456,9 @@ fun YourLibraryScreen(
                                         }
                                     }
                                 },
+                                onDelete = {
+                                    deletingPlaylist = name
+                                },
                                 onClick = { onOpenPlaylist(name) }
                             )
                         }
@@ -831,6 +835,44 @@ fun YourLibraryScreen(
         )
     }
 
+    deletingPlaylist?.let { plName ->
+        AlertDialog(
+            modifier = Modifier.fillMaxWidth(0.92f),
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+            shape = RoundedCornerShape(22.dp),
+            onDismissRequest = { deletingPlaylist = null },
+            title = { Text("Delete Playlist", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+            text = { Text("Delete \"$plName\" from your library?", color = palette.textSecondary, fontSize = 14.sp) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        scope.launch(Dispatchers.IO) {
+                            val dao = Store.db(context).dao()
+                            dao.deletePlaylist(plName)
+                            Store.prefs(context).edit().remove("playlist_cover_$plName").apply()
+                            val updated = dao.playlists().filter { it != "Favorites" }
+                            withContext(Dispatchers.Main) {
+                                playlists = updated
+                                deletingPlaylist = null
+                                android.widget.Toast.makeText(context, "Deleted \"$plName\"", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53935), contentColor = Color.White),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text("Delete", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingPlaylist = null }) {
+                    Text("Cancel", color = palette.textSecondary)
+                }
+            },
+            containerColor = palette.surface,
+        )
+    }
+
     if (showJamDialog) {
         JamSyncDialog(service = service, onDismiss = { showJamDialog = false })
     }
@@ -893,6 +935,7 @@ fun PlaylistRow(
     onRename: (() -> Unit)? = null,
     onChangeThumbnail: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -965,7 +1008,7 @@ fun PlaylistRow(
             Spacer(Modifier.height(2.dp))
             Text(subtitle, color = palette.textSecondary, fontSize = 12.5.sp)
         }
-        if (onRename != null || onChangeThumbnail != null || onShare != null) {
+        if (onRename != null || onChangeThumbnail != null || onShare != null || onDelete != null) {
             var menuExpanded by remember { mutableStateOf(false) }
             Box {
                 IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(34.dp)) {
@@ -995,6 +1038,14 @@ fun PlaylistRow(
                             text = { Text("Share MICA playlist", color = palette.textPrimary, fontSize = 14.sp) },
                             leadingIcon = { Icon(Icons.Rounded.Share, null, tint = palette.accent, modifier = Modifier.size(18.dp)) },
                             onClick = { menuExpanded = false; onShare() },
+                        )
+                    }
+                    if (onDelete != null) {
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = palette.divider)
+                        DropdownMenuItem(
+                            text = { Text("Delete", color = Color(0xFFE53935), fontSize = 14.sp, fontWeight = FontWeight.Medium) },
+                            leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = Color(0xFFE53935), modifier = Modifier.size(18.dp)) },
+                            onClick = { menuExpanded = false; onDelete() },
                         )
                     }
                 }
