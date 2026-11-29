@@ -667,65 +667,10 @@ object YtMusicClient {
             ?: Regex("""^(?:VL)?((?:PL|OLAK|RDCLAK|UU|LL|FL)[A-Za-z0-9_-]+)$""").find(trimmed)?.groupValues?.get(1)
             ?: return@withContext null
 
-        // 1. Try Piped instances first (supports both standard YouTube Video playlists & Music playlists)
-        val pipedBases = listOf(
-            "https://pipedapi.adminforge.de",
-            "https://piped-api.lunar.icu",
-            "https://api.piped.yt",
-            "https://cf.piped.video",
-        )
-        for (base in pipedBases) {
-            runCatching {
-                val conn = (URL("$base/playlists/$listId").openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 4000
-                    readTimeout = 5000
-                    setRequestProperty("User-Agent", USER_AGENT_WEB)
-                }
-                if (conn.responseCode in 200..299) {
-                    val body = conn.inputStream.bufferedReader().use { it.readText() }
-                    val json = JSONObject(body)
-                    val plTitle = json.optString("name", "").trim().ifBlank { "YouTube Playlist" }
-                    val plThumb = json.optString("thumbnailUrl", "").trim()
-                    val streams = json.optJSONArray("relatedStreams")
-                    val items = mutableListOf<YtTrack>()
-                    if (streams != null) {
-                        for (i in 0 until streams.length()) {
-                            val obj = streams.optJSONObject(i) ?: continue
-                            val itemUrl = obj.optString("url", "")
-                            val vid = Regex("""[?&]v=([A-Za-z0-9_-]{11})""").find(itemUrl)?.groupValues?.get(1)
-                                ?: itemUrl.substringAfterLast("/").takeIf { it.length == 11 }
-                                ?: continue
-                            val t = obj.optString("title", "").trim().ifBlank { continue }
-                            val uploader = obj.optString("uploaderName", "").trim().ifBlank { "YouTube" }
-                            val durSec = obj.optLong("duration", 0L)
-                            val durText = if (durSec > 0) String.format("%d:%02d", durSec / 60, durSec % 60) else ""
-                            val thumb = obj.optString("thumbnail", "").trim().ifBlank {
-                                "https://i.ytimg.com/vi/$vid/hqdefault.jpg"
-                            }
-                            items.add(
-                                YtTrack(
-                                    videoId = vid,
-                                    title = t,
-                                    artist = uploader,
-                                    durationText = durText,
-                                    thumbUrl = boostThumbResolution(thumb, vid),
-                                    directStreamUrl = "",
-                                )
-                            )
-                        }
-                    }
-                    if (items.isNotEmpty()) {
-                        return@withContext YtPlaylistImportResult(
-                            title = plTitle,
-                            thumbUrl = plThumb.ifBlank { items.first().thumbUrl },
-                            tracks = items,
-                        )
-                    }
-                }
-            }
-        }
+        // 1. Try direct YouTube playlist HTML extraction (works for both YT Music & Video playlists with zero auth)
+        fetchPlaylistFromYouTubeHtml(listId)?.let { return@withContext it }
 
-        // 2. Fallback to YouTube Music InnerTube browse endpoint
+        // 2. Try YouTube Music InnerTube browse endpoint
         val ytTracks = fetchPlaylistTracks(listId)
         if (ytTracks.isNotEmpty()) {
             return@withContext YtPlaylistImportResult(
@@ -734,7 +679,150 @@ object YtMusicClient {
                 tracks = ytTracks,
             )
         }
+
+        // 3. Fallback to working Piped instance
+        val pipedBases = listOf("https://cf.piped.video")
+        for (base in pipedBases) {
+            runCatching {
+                val conn = (URL("$base/playlists/$listId").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 3500
+                    readTimeout = 4500
+                    setRequestProperty("User-Agent", USER_AGENT_WEB)
+                }
+                if (conn.responseCode in 200..299) {
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    if (body.trimStart().startsWith("{")) {
+                        val json = JSONObject(body)
+                        val plTitle = json.optString("name", "").trim().ifBlank { "YouTube Playlist" }
+                        val plThumb = json.optString("thumbnailUrl", "").trim()
+                        val streams = json.optJSONArray("relatedStreams")
+                        val items = mutableListOf<YtTrack>()
+                        if (streams != null) {
+                            for (i in 0 until streams.length()) {
+                                val obj = streams.optJSONObject(i) ?: continue
+                                val itemUrl = obj.optString("url", "")
+                                val vid = Regex("""[?&]v=([A-Za-z0-9_-]{11})""").find(itemUrl)?.groupValues?.get(1)
+                                    ?: itemUrl.substringAfterLast("/").takeIf { it.length == 11 }
+                                    ?: continue
+                                val t = obj.optString("title", "").trim().ifBlank { continue }
+                                val uploader = obj.optString("uploaderName", "").trim().ifBlank { "YouTube" }
+                                val durSec = obj.optLong("duration", 0L)
+                                val durText = if (durSec > 0) String.format("%d:%02d", durSec / 60, durSec % 60) else ""
+                                val thumb = obj.optString("thumbnail", "").trim().ifBlank {
+                                    "https://i.ytimg.com/vi/$vid/hqdefault.jpg"
+                                }
+                                items.add(
+                                    YtTrack(
+                                        videoId = vid,
+                                        title = t,
+                                        artist = uploader,
+                                        durationText = durText,
+                                        thumbUrl = boostThumbResolution(thumb, vid),
+                                        directStreamUrl = "",
+                                    )
+                                )
+                            }
+                        }
+                        if (items.isNotEmpty()) {
+                            return@withContext YtPlaylistImportResult(
+                                title = plTitle,
+                                thumbUrl = plThumb.ifBlank { items.first().thumbUrl },
+                                tracks = items,
+                            )
+                        }
+                    }
+                }
+            }
+        }
         null
+    }
+
+    private fun fetchPlaylistFromYouTubeHtml(listId: String): YtPlaylistImportResult? {
+        return runCatching {
+            val conn = (URL("https://www.youtube.com/playlist?list=$listId").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 6000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", USER_AGENT_WEB)
+                setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+            }
+            if (conn.responseCode !in 200..299) return@runCatching null
+            val html = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            conn.disconnect()
+
+            val marker = "var ytInitialData = "
+            val startIdx = html.indexOf(marker).takeIf { it >= 0 } ?: return@runCatching null
+            val jsonStart = startIdx + marker.length
+            val endIdx = html.indexOf(";</script>", jsonStart).takeIf { it > jsonStart } ?: return@runCatching null
+            val root = JSONObject(html.substring(jsonStart, endIdx))
+
+            val plTitle = root.optJSONObject("header")
+                ?.optJSONObject("playlistHeaderRenderer")
+                ?.optJSONObject("title")
+                ?.optString("simpleText", "")
+                ?.trim()
+                ?.ifBlank { null }
+                ?: root.optJSONObject("metadata")
+                    ?.optJSONObject("playlistMetadataRenderer")
+                    ?.optString("title", "")
+                    ?.trim()
+                    ?.ifBlank { null }
+                ?: "YouTube Playlist"
+
+            val items = mutableListOf<YtTrack>()
+            val tabs = root.optJSONObject("contents")
+                ?.optJSONObject("twoColumnBrowseResultsRenderer")
+                ?.optJSONArray("tabs")
+            val tabContent = tabs?.optJSONObject(0)
+                ?.optJSONObject("tabRenderer")
+                ?.optJSONObject("content")
+                ?.optJSONObject("sectionListRenderer")
+                ?.optJSONArray("contents")
+                ?.optJSONObject(0)
+                ?.optJSONObject("itemSectionRenderer")
+                ?.optJSONArray("contents")
+                ?.optJSONObject(0)
+                ?.optJSONObject("playlistVideoListRenderer")
+                ?.optJSONArray("contents")
+
+            if (tabContent != null) {
+                for (i in 0 until tabContent.length()) {
+                    val renderer = tabContent.optJSONObject(i)?.optJSONObject("playlistVideoRenderer") ?: continue
+                    val vid = renderer.optString("videoId", "").trim()
+                    if (vid.isBlank()) continue
+                    val titleObj = renderer.optJSONObject("title")
+                    val title = titleObj?.optJSONArray("runs")?.optJSONObject(0)?.optString("text", "")
+                        ?: titleObj?.optString("simpleText", "")
+                        ?: ""
+                    if (title.isBlank()) continue
+                    val artist = renderer.optJSONObject("shortBylineText")
+                        ?.optJSONArray("runs")?.optJSONObject(0)?.optString("text", "")
+                        ?.ifBlank { "YouTube" } ?: "YouTube"
+                    val durText = renderer.optJSONObject("lengthText")?.optString("simpleText", "") ?: ""
+                    val thumbs = renderer.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
+                    val thumb = if (thumbs != null && thumbs.length() > 0) {
+                        thumbs.optJSONObject(thumbs.length() - 1)?.optString("url", "").orEmpty()
+                    } else ""
+                    items.add(
+                        YtTrack(
+                            videoId = vid,
+                            title = title.trim(),
+                            artist = artist.trim(),
+                            durationText = durText.trim(),
+                            thumbUrl = boostThumbResolution(thumb, vid),
+                            directStreamUrl = "",
+                        )
+                    )
+                }
+            }
+            if (items.isNotEmpty()) {
+                YtPlaylistImportResult(
+                    title = plTitle,
+                    thumbUrl = items.first().thumbUrl,
+                    tracks = items,
+                )
+            } else null
+        }.getOrNull()
     }
 
     /**
@@ -963,8 +1051,49 @@ object YtMusicClient {
                     return@coroutineScope resolved
                 }
             }
-            fetchVideoStreamFromPiped(videoId)
+            val pipedRes = fetchVideoStreamFromPiped(videoId)
+            if (pipedRes != null && pipedRes.url.isNotBlank()) return@coroutineScope pipedRes
+            fetchVideoFromWatchHtml(videoId)
         }
+    }
+
+    private fun fetchVideoFromWatchHtml(videoId: String): YtResolvedStream? {
+        return runCatching {
+            val conn = (URL("https://www.youtube.com/watch?v=$videoId").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 4500
+                readTimeout = 5500
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", USER_AGENT_WEB)
+                setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+            }
+            if (conn.responseCode !in 200..299) return@runCatching null
+            val html = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            conn.disconnect()
+            val marker = "var ytInitialPlayerResponse = "
+            val startIdx = html.indexOf(marker).takeIf { it >= 0 } ?: return@runCatching null
+            val jsonStart = startIdx + marker.length
+            val endIdx = html.indexOf(";</script>", jsonStart).takeIf { it > jsonStart } ?: return@runCatching null
+            val root = JSONObject(html.substring(jsonStart, endIdx))
+            val vd = root.optJSONObject("videoDetails")
+            val title = vd?.optString("title", "")?.trim().orEmpty()
+            val author = vd?.optString("author", "")?.trim().orEmpty()
+            val streaming = root.optJSONObject("streamingData") ?: return@runCatching null
+            val hls = streaming.optString("hlsManifestUrl", "")
+            if (hls.isNotBlank()) {
+                return@runCatching YtResolvedStream(hls, USER_AGENT_WEB, isVideo = true, title = title, author = author)
+            }
+            val formats = streaming.optJSONArray("formats")
+            if (formats != null) {
+                for (i in formats.length() - 1 downTo 0) {
+                    val f = formats.optJSONObject(i) ?: continue
+                    val u = f.optString("url", "")
+                    if (u.isNotBlank()) {
+                        return@runCatching YtResolvedStream(u, USER_AGENT_WEB, isVideo = true, title = title, author = author)
+                    }
+                }
+            }
+            null
+        }.getOrNull()
     }
 
     private fun fetchVideoStreamWithClient(videoId: String, clientType: String): YtResolvedStream? {
@@ -1044,6 +1173,8 @@ object YtMusicClient {
                     }
                 })
                 put("videoId", videoId)
+                put("racyCheckOk", true)
+                put("contentCheckOk", true)
             }
 
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
@@ -1196,6 +1327,8 @@ object YtMusicClient {
                     })
                 })
                 put("videoId", videoId)
+                put("racyCheckOk", true)
+                put("contentCheckOk", true)
             }
 
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
@@ -1242,16 +1375,14 @@ object YtMusicClient {
 
     fun fetchVideoStreamFromPiped(videoId: String): YtResolvedStream? {
         val pipedEndpoints = listOf(
+            "https://cf.piped.video/streams/",
             "https://pipedapi.adminforge.de/streams/",
-            "https://piped-api.lunar.icu/streams/",
-            "https://api.piped.yt/streams/",
-            "https://cf.piped.video/streams/"
         )
         for (base in pipedEndpoints) {
             try {
                 val conn = (URL("$base$videoId").openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 4000
-                    readTimeout = 4000
+                    connectTimeout = 3000
+                    readTimeout = 3500
                     setRequestProperty("User-Agent", USER_AGENT_WEB)
                 }
                 if (conn.responseCode in 200..299) {

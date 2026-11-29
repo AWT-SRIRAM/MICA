@@ -2744,11 +2744,11 @@ private fun LibraryHome(
                         backdrop = appBackdrop,
                         enabled = glassEnabled,
                         shape = CircleShape,
-                        tint = if (palette.isLight) Color(0xB8FFFFFF) else Color(0x420C1524),
-                        blurRadius = 16.dp,
-                        refractionHeight = 16.dp,
-                        refractionAmount = 26.dp,
-                        chromaticAberration = true,
+                        tint = if (palette.isLight) Color(0xC8FFFFFF) else Color(0x520C1524),
+                        blurRadius = 12.dp,
+                        refractionHeight = 8.dp,
+                        refractionAmount = 14.dp,
+                        chromaticAberration = false,
                         isLight = palette.isLight,
                     )
                     .padding(horizontal = 4.dp, vertical = 4.dp),
@@ -2756,9 +2756,10 @@ private fun LibraryHome(
                 val tabWidth = maxWidth / dockTabs.size
                 val tabWidthPx = with(density) { tabWidth.toPx().coerceAtLeast(1f) }
                 var dragSlot by remember { mutableStateOf<Float?>(null) }
+                var visualIdx by remember(activeIdx) { mutableIntStateOf(activeIdx) }
                 val animatedSlot by animateFloatAsState(
-                    targetValue = dragSlot ?: activeIdx.toFloat(),
-                    animationSpec = if (dragSlot != null) spring(stiffness = Spring.StiffnessHigh) else spring(dampingRatio = 0.74f, stiffness = 580f),
+                    targetValue = dragSlot ?: visualIdx.toFloat(),
+                    animationSpec = if (dragSlot != null) spring(stiffness = Spring.StiffnessHigh) else spring(dampingRatio = 0.80f, stiffness = 780f),
                     label = "crystalDockSlot",
                 )
                 val lensScale by animateFloatAsState(
@@ -2833,10 +2834,17 @@ private fun LibraryHome(
                                     .fillMaxHeight()
                                     .clip(CircleShape)
                                     .iosLiquidPress(tabSrc, scaleDown = 0.90f, sheenAlpha = 0.14f)
-                                    .pointerInput(name) {
+                                    .pointerInput(name, idx) {
                                         detectTapGestures(
                                             onPress = { offset ->
-                                                switchDockTab(name)
+                                                if (visualIdx != idx) {
+                                                    visualIdx = idx
+                                                    runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                                                }
+                                                scope.launch {
+                                                    withFrameNanos { }
+                                                    switchDockTab(name)
+                                                }
                                                 val press = PressInteraction.Press(offset)
                                                 tabSrc.emit(press)
                                                 val released = tryAwaitRelease()

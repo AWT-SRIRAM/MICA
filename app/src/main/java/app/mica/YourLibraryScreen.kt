@@ -1,4 +1,4 @@
-﻿package app.mica
+package app.mica
 
 import android.net.Uri
 import androidx.compose.foundation.*
@@ -390,72 +390,124 @@ fun YourLibraryScreen(
         val isYtLink = importSpotifyUrl.contains("youtube.com", ignoreCase = true) ||
             importSpotifyUrl.contains("youtu.be", ignoreCase = true) ||
             importSpotifyUrl.contains("list=", ignoreCase = true)
-        val isYtMusicLink = importSpotifyUrl.contains("music.youtube.com", ignoreCase = true)
-        var importAsVideo by remember(importSpotifyUrl) { mutableStateOf(isYtLink && !isYtMusicLink) }
+        var importAsVideo by remember(importSpotifyUrl) { mutableStateOf(false) }
         AlertDialog(
+            modifier = Modifier.fillMaxWidth(0.92f),
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+            shape = RoundedCornerShape(22.dp),
             onDismissRequest = { if (!isImportingSpotify) showImportSpotifyDialog = false },
-            title = { Text("Import Playlist", color = palette.textPrimary, fontWeight = FontWeight.Bold) },
+            title = {
+                Text(
+                    "Import Playlist",
+                    color = palette.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                )
+            },
             text = {
-                Column(Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     Text(
-                        "Paste a Spotify, YouTube, or YouTube Music playlist link to import it into your library.",
+                        "Paste a Spotify, YouTube Music, or YouTube playlist link to import tracks as audio.",
                         color = palette.textSecondary,
                         fontSize = 13.sp,
+                        lineHeight = 18.sp,
                     )
-                    Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
                         value = importSpotifyUrl,
                         onValueChange = { importSpotifyUrl = it; importError = null },
-                        placeholder = { Text("https://youtube.com/playlist?list=... or Spotify link", fontSize = 12.5.sp, color = palette.textSecondary.copy(alpha = 0.6f)) },
+                        placeholder = {
+                            Text(
+                                "Paste YouTube or Spotify link...",
+                                fontSize = 13.sp,
+                                color = palette.textSecondary.copy(alpha = 0.55f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        trailingIcon = {
+                            if (importSpotifyUrl.isNotEmpty()) {
+                                IconButton(onClick = { importSpotifyUrl = ""; importError = null }) {
+                                    Icon(Icons.Rounded.Close, "Clear", tint = palette.textSecondary, modifier = Modifier.size(18.dp))
+                                }
+                            } else {
+                                IconButton(onClick = {
+                                    val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                    val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                                    if (clip.isNotBlank()) {
+                                        importSpotifyUrl = clip
+                                        importError = null
+                                    }
+                                }) {
+                                    Icon(Icons.Rounded.ContentPaste, "Paste", tint = palette.accent, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = palette.accent,
-                            unfocusedBorderColor = palette.textSecondary.copy(alpha = 0.3f),
+                            unfocusedBorderColor = palette.textSecondary.copy(alpha = 0.28f),
                             focusedTextColor = palette.textPrimary,
                             unfocusedTextColor = palette.textPrimary,
                         ),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp),
                     )
                     if (isYtLink) {
-                        Spacer(Modifier.height(10.dp))
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.textSecondary.copy(alpha = 0.10f))
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            FilterChip(
-                                selected = importAsVideo,
-                                onClick = { importAsVideo = true },
-                                label = { Text("Video Playlist", fontSize = 12.sp) },
-                            )
-                            FilterChip(
-                                selected = !importAsVideo,
-                                onClick = { importAsVideo = false },
-                                label = { Text("Audio / Music", fontSize = 12.sp) },
-                            )
+                            listOf(false to "Audio / Music", true to "Video").forEach { (asVideo, label) ->
+                                val selectedMode = (importAsVideo == asVideo)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(if (selectedMode) palette.accent else Color.Transparent)
+                                        .clickable { importAsVideo = asVideo }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        label,
+                                        color = if (selectedMode) Color.White else palette.textSecondary,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (selectedMode) FontWeight.SemiBold else FontWeight.Medium,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
                         }
                     }
                     if (importError != null) {
-                        Spacer(Modifier.height(6.dp))
                         Text(importError ?: "", color = Color(0xFFE53935), fontSize = 12.sp)
                     }
                     if (isImportingSpotify) {
-                        Spacer(Modifier.height(10.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = palette.accent, strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Fetching playlist items...", color = palette.textSecondary, fontSize = 12.sp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Fetching playlist tracks...", color = palette.textSecondary, fontSize = 12.5.sp)
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
                         val url = importSpotifyUrl.trim()
                         if (url.isBlank()) {
                             importError = "Please enter a valid Spotify or YouTube link"
-                            return@TextButton
+                            return@Button
                         }
                         isImportingSpotify = true
                         importError = null
@@ -552,9 +604,14 @@ fun YourLibraryScreen(
                             }
                         }
                     },
-                    enabled = !isImportingSpotify
+                    enabled = !isImportingSpotify,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accent,
+                        contentColor = Color.White,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("Import", color = palette.accent, fontWeight = FontWeight.Bold)
+                    Text("Import", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

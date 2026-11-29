@@ -1,4 +1,4 @@
-﻿package app.mica
+package app.mica
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -65,6 +65,37 @@ object UpdateChecker {
         return code to obj
     }
 
+    private fun checkViaWebRedirect(currentVer: String): UpdateInfo? {
+        return runCatching {
+            val conn = (URL("https://github.com/AWT-SRIRAM/MICA/releases/latest").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 6000
+                readTimeout = 6000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "MICA-Android")
+            }
+            val code = conn.responseCode
+            val finalUrl = conn.url?.toString().orEmpty()
+            conn.disconnect()
+            if (code in 200..399 && finalUrl.contains("/releases/tag/")) {
+                val tagName = finalUrl.substringAfter("/releases/tag/").substringBefore("?").substringBefore("#").trim()
+                val cleanVer = tagName.removePrefix("v").removePrefix("V")
+                if (cleanVer.isNotBlank()) {
+                    val hasUpdate = isNewerVersion(tagName, currentVer)
+                    return@runCatching UpdateInfo(
+                        isAvailable = hasUpdate,
+                        latestVersion = cleanVer,
+                        releaseTitle = "MICA v$cleanVer",
+                        changelog = "",
+                        downloadUrl = "https://github.com/AWT-SRIRAM/MICA/releases/download/$tagName/MICA-$tagName-arm64.apk",
+                        releasePageUrl = finalUrl,
+                        checkSucceeded = true,
+                    )
+                }
+            }
+            null
+        }.getOrNull()
+    }
+
     suspend fun check(currentVer: String = BuildConfig.VERSION_NAME): UpdateInfo? = withContext(Dispatchers.IO) {
         runCatching {
             var (code, json) = fetchReleaseJson(GITHUB_RELEASES_URL)
@@ -74,6 +105,7 @@ object UpdateChecker {
                 json = fallback.second
             }
             if (json == null) {
+                checkViaWebRedirect(currentVer)?.let { return@withContext it }
                 return@withContext UpdateInfo(
                     isAvailable = false,
                     latestVersion = "",
@@ -82,7 +114,7 @@ object UpdateChecker {
                     downloadUrl = "",
                     releasePageUrl = "https://github.com/AWT-SRIRAM/MICA/releases",
                     checkSucceeded = false,
-                    errorMessage = if (code == 404) "No releases published on GitHub yet." else "GitHub returned HTTP $code.",
+                    errorMessage = if (code == 404) "No releases published on GitHub yet." else "Unable to check GitHub right now (HTTP $code).",
                 )
             }
 
@@ -115,7 +147,8 @@ object UpdateChecker {
                 releasePageUrl = htmlUrl,
                 checkSucceeded = true,
             )
-        }.getOrElse { err ->
+        }.getOrElse {
+            checkViaWebRedirect(currentVer)?.let { return@withContext it }
             UpdateInfo(
                 isAvailable = false,
                 latestVersion = "",
@@ -124,7 +157,7 @@ object UpdateChecker {
                 downloadUrl = "",
                 releasePageUrl = "https://github.com/AWT-SRIRAM/MICA/releases",
                 checkSucceeded = false,
-                errorMessage = "Network error: ${err.message ?: "Unable to connect"}",
+                errorMessage = "Unable to reach GitHub right now. Please check your internet connection.",
             )
         }
     }

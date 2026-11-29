@@ -1,4 +1,4 @@
-﻿package app.mica
+package app.mica
 
 import android.content.ContentUris
 import android.content.Context

@@ -1,4 +1,4 @@
-﻿package app.mica
+package app.mica
 
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
@@ -124,7 +124,7 @@ object StreamResolver {
         }
 
         // 3. YouTube link resolution (all 10 formats: watch, youtu.be, shorts, live, embed, playlists)
-        val ytVideoId = run {
+        var ytVideoId = run {
             val vidMatch = Regex("""(?:v=|/v/|youtu\.be/|/shorts/|/live/|/embed/|/e/)([\w-]{11})""").find(cleanUrl)
             if (vidMatch != null) {
                 vidMatch.groupValues[1]
@@ -142,6 +142,15 @@ object StreamResolver {
                 } else ""
             } else ""
         }.trim()
+
+        if (ytVideoId.isBlank() && (cleanUrl.contains("youtube.com/playlist") || cleanUrl.contains("music.youtube.com/playlist") || cleanUrl.contains("list="))) {
+            val pl = runCatching { YtMusicClient.importPlaylistUrl(cleanUrl) }.getOrNull()
+            val first = pl?.tracks?.firstOrNull()
+            if (first != null && first.videoId.isNotBlank()) {
+                ytVideoId = first.videoId
+                if (extractedTitle == null) extractedTitle = first.title
+            }
+        }
 
         if (ytVideoId.isNotBlank()) {
             val videoId = ytVideoId
