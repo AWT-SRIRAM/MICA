@@ -1,6 +1,10 @@
 package app.mica
 
+import android.content.Intent
 import android.net.Uri
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -69,6 +73,29 @@ fun YourLibraryScreen(
     var customPlaylistName by remember { mutableStateOf("") }
     var renamingPlaylist by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
+    var pendingThumbPlaylist by remember { mutableStateOf<String?>(null) }
+    val thumbPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { pickedUri ->
+        val plName = pendingThumbPlaylist
+        pendingThumbPlaylist = null
+        if (pickedUri != null && !plName.isNullOrBlank()) {
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    val dir = File(context.filesDir, "playlist_covers").apply { mkdirs() }
+                    val outFile = File(dir, "pl_${plName.hashCode().toUInt()}.jpg")
+                    context.contentResolver.openInputStream(pickedUri)?.use { input ->
+                        outFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    val fileUri = "file://${outFile.absolutePath}"
+                    Store.prefs(context).edit().putString("playlist_cover_$plName", fileUri).apply()
+                    TrackArtworkStore.saveMeta(context, "playlist://$plName", plName, "Playlist", fileUri)
+                    android.graphics.BitmapFactory.decodeFile(outFile.absolutePath)?.let { bmp ->
+                        OnlineImageCache.put("playlist_art::$plName".lowercase(), bmp)
+                    }
+                    Library.bumpThumbnailRevision()
+                }
+            }
+        }
+    }
     var isImportingSpotify by remember { mutableStateOf(false) }
     var importError by remember { mutableStateOf<String?>(null) }
     var showJamDialog by remember { mutableStateOf(false) }
@@ -385,6 +412,49 @@ fun YourLibraryScreen(
                                     renamingPlaylist = name
                                     renameText = name
                                 },
+                                onChangeThumbnail = {
+                                    pendingThumbPlaylist = name
+                                    thumbPicker.launch("image/*")
+                                },
+                                onShare = {
+                                    scope.launch(Dispatchers.IO) {
+                                        val entries = Store.db(context).dao().entries(name)
+                                        val arr = org.json.JSONArray()
+                                        entries.take(80).forEach { row ->
+                                            arr.put(
+                                                org.json.JSONObject().apply {
+                                                    put("u", row.uri)
+                                                    put("t", row.title)
+                                                }
+                                            )
+                                        }
+                                        val payloadObj = org.json.JSONObject().apply {
+                                            put("name", name)
+                                            put("tracks", arr)
+                                        }
+                                        val encoded = Base64.encodeToString(
+                                            payloadObj.toString().toByteArray(Charsets.UTF_8),
+                                            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
+                                        )
+                                        val shareLink = "mica://playlist?data=$encoded"
+                                        val previewLines = entries.take(8).mapIndexed { idx, row -> "${idx + 1}. ${row.title}" }.joinToString("\n")
+                                        val moreLine = if (entries.size > 8) "\n...and ${entries.size - 8} more songs" else ""
+                                        val shareBody = "MICA Playlist: $name (${entries.size} songs)\n$previewLines$moreLine\n\nCopy & paste this link in MICA -> Library -> Import Playlist:\n$shareLink"
+                                        withContext(Dispatchers.Main) {
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent.createChooser(
+                                                        Intent(Intent.ACTION_SEND)
+                                                            .setType("text/plain")
+                                                            .putExtra(Intent.EXTRA_SUBJECT, "MICA Playlist: $name")
+                                                            .putExtra(Intent.EXTRA_TEXT, shareBody),
+                                                        "Share MICA Playlist",
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
                                 onClick = { onOpenPlaylist(name) }
                             )
                         }
@@ -542,6 +612,48 @@ fun YourLibraryScreen(
                         isImportingSpotify = true
                         importError = null
                         scope.launch(Dispatchers.IO) {
+                            val micaMatch = Regex("""mica://playlist\?data=([A-Za-z0-9_-]+)""").find(url)
+                            if (micaMatch != null) {
+                                val importedOk = runCatching {
+                                    val b64 = micaMatch.groupValues[1]
+                                    val jsonStr = String(Base64.decode(b64, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING), Charsets.UTF_8)
+                                    val obj = org.json.JSONObject(jsonStr)
+                                    val plTitle = customPlaylistName.trim().ifBlank {
+                                        obj.optString("name", "").trim().ifBlank { "Shared MICA Playlist" }
+                                    }
+                                    val arr = obj.optJSONArray("tracks") ?: org.json.JSONArray()
+                                    if (arr.length() == 0) return@runCatching 0
+                                    val dao = Store.db(context).dao()
+                                    val now = System.currentTimeMillis()
+                                    for (i in 0 until arr.length()) {
+                                        val tr = arr.optJSONObject(i) ?: continue
+                                        val u = tr.optString("u", "").trim()
+                                        val t = tr.optString("t", "").trim()
+                                        if (u.isNotBlank() && t.isNotBlank()) {
+                                            dao.add(PlaylistEntry().apply {
+                                                playlist = plTitle
+                                                uri = u
+                                                this.title = t
+                                                added = now + i
+                                            })
+                                        }
+                                    }
+                                    val updatedPlaylists = dao.playlists().filter { it != "Favorites" }
+                                    withContext(Dispatchers.Main) {
+                                        playlists = updatedPlaylists
+                                        isImportingSpotify = false
+                                        showImportSpotifyDialog = false
+                                        android.widget.Toast.makeText(context, "Imported ${arr.length()} songs into \"$plTitle\"", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                    arr.length()
+                                }.getOrDefault(0)
+                                if (importedOk > 0) return@launch
+                                withContext(Dispatchers.Main) {
+                                    isImportingSpotify = false
+                                    importError = "Invalid MICA playlist link."
+                                }
+                                return@launch
+                            }
                             if (url.contains("youtube.com", ignoreCase = true) || url.contains("youtu.be", ignoreCase = true) || url.contains("list=", ignoreCase = true)) {
                                 val ytRes = YtMusicClient.importPlaylistUrl(url)
                                 if (ytRes == null || ytRes.tracks.isEmpty()) {
@@ -779,13 +891,16 @@ fun PlaylistRow(
     palette: AppPalette,
     glassEnabled: Boolean,
     onRename: (() -> Unit)? = null,
+    onChangeThumbnail: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    var coverBitmap by remember(title, isLikedPin) {
+    val thumbRev by Library.thumbnailRevision.collectAsState()
+    var coverBitmap by remember(title, isLikedPin, thumbRev) {
         mutableStateOf(if (isLikedPin) null else OnlineImageCache.get("playlist_art::$title".lowercase()))
     }
-    LaunchedEffect(title, isLikedPin) {
+    LaunchedEffect(title, isLikedPin, thumbRev) {
         if (!isLikedPin && coverBitmap == null) {
             val savedCover = Store.prefs(context).getString("playlist_cover_$title", null)
             val bmp = TrackArtworkStore.resolveAndCacheCover(
@@ -850,9 +965,39 @@ fun PlaylistRow(
             Spacer(Modifier.height(2.dp))
             Text(subtitle, color = palette.textSecondary, fontSize = 12.5.sp)
         }
-        if (onRename != null) {
-            IconButton(onClick = onRename, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Rounded.Edit, "Rename playlist", tint = palette.textSecondary.copy(alpha = 0.7f), modifier = Modifier.size(17.dp))
+        if (onRename != null || onChangeThumbnail != null || onShare != null) {
+            var menuExpanded by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Rounded.MoreVert, "Playlist options", tint = palette.textSecondary.copy(alpha = 0.75f), modifier = Modifier.size(19.dp))
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    containerColor = palette.surface,
+                ) {
+                    if (onRename != null) {
+                        DropdownMenuItem(
+                            text = { Text("Rename", color = palette.textPrimary, fontSize = 14.sp) },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = palette.accent, modifier = Modifier.size(18.dp)) },
+                            onClick = { menuExpanded = false; onRename() },
+                        )
+                    }
+                    if (onChangeThumbnail != null) {
+                        DropdownMenuItem(
+                            text = { Text("Change thumbnail", color = palette.textPrimary, fontSize = 14.sp) },
+                            leadingIcon = { Icon(Icons.Rounded.Image, null, tint = palette.accent, modifier = Modifier.size(18.dp)) },
+                            onClick = { menuExpanded = false; onChangeThumbnail() },
+                        )
+                    }
+                    if (onShare != null) {
+                        DropdownMenuItem(
+                            text = { Text("Share MICA playlist", color = palette.textPrimary, fontSize = 14.sp) },
+                            leadingIcon = { Icon(Icons.Rounded.Share, null, tint = palette.accent, modifier = Modifier.size(18.dp)) },
+                            onClick = { menuExpanded = false; onShare() },
+                        )
+                    }
+                }
             }
         }
         Icon(Icons.Rounded.ChevronRight, null, tint = palette.textSecondary.copy(alpha = 0.6f))
@@ -867,6 +1012,22 @@ fun MediaRow(
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
+    val activePlaying = LocalActivePlayingItem.current
+    val isPlaying = remember(activePlaying, song.uri, song.title, song.artist, song.sourceVideoId) {
+        if (activePlaying == null) false
+        else if (activePlaying.uri == song.uri) true
+        else {
+            val itemVid = song.sourceVideoId.ifBlank {
+                if (song.uri.startsWith("yt_")) song.uri.removePrefix("yt_") else ""
+            }
+            val activeVid = activePlaying.sourceVideoId.ifBlank {
+                if (activePlaying.uri.startsWith("yt_")) activePlaying.uri.removePrefix("yt_") else ""
+            }
+            (itemVid.isNotBlank() && itemVid == activeVid) ||
+                (song.audio && activePlaying.audio && song.title.equals(activePlaying.title, ignoreCase = true) &&
+                    (song.artist.isBlank() || activePlaying.artist.isBlank() || song.artist.equals(activePlaying.artist, ignoreCase = true)))
+        }
+    }
     var thumbBitmap by remember(song.uri, song.thumbUri) {
         mutableStateOf(OnlineImageCache.get("libart::${song.uri}::${song.title}".lowercase()))
     }
@@ -922,7 +1083,26 @@ fun MediaRow(
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(song.title, color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    song.title,
+                    color = if (isPlaying) palette.accent else palette.textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = if (isPlaying) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (isPlaying) {
+                    Spacer(Modifier.width(6.dp))
+                    PlayingAudioWaveBars(
+                        modifier = Modifier.height(14.dp),
+                        barCount = 4,
+                        color = palette.accent,
+                        isAnimating = true,
+                    )
+                }
+            }
             Spacer(Modifier.height(2.dp))
             Text(song.artist.ifBlank { song.folder }, color = palette.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

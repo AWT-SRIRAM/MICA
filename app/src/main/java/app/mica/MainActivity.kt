@@ -508,7 +508,11 @@ class MainActivity : ComponentActivity() {
 
     private fun enableHighRefreshRate() {
         fun applyHighestMode(supportedModes: Array<out android.view.Display.Mode>) {
-            val maxRefreshMode = supportedModes.maxByOrNull { it.refreshRate } ?: return
+            val maxRefreshMode = supportedModes
+                .filter { it.refreshRate >= 119f && it.refreshRate <= 122f }
+                .maxByOrNull { it.refreshRate }
+                ?: supportedModes.maxByOrNull { it.refreshRate }
+                ?: return
             if (maxRefreshMode.refreshRate > 60f) {
                 val params = window.attributes
                 var changed = false
@@ -1433,6 +1437,8 @@ fun App(activity: MainActivity) {
     }
 }
 
+val LocalActivePlayingItem = compositionLocalOf<MediaItem?> { null }
+
 @Composable
 private fun LibraryHome(
     activity: MainActivity,
@@ -1672,10 +1678,10 @@ private fun LibraryHome(
     val palette = LocalAppPalette.current
     val glassEnabled = palette.isGlass
     val showContinueWatching = remember(refresh, palette.mode) { Store.continueWatchingEnabled(activity) }
-    val appBackdrop = rememberLayerBackdrop()
     val listBottomPad = 124.dp
+    CompositionLocalProvider(LocalActivePlayingItem provides state.item) {
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().layerBackdrop(appBackdrop)) {
+        Box(Modifier.fillMaxSize()) {
             LiquidGlassBackdropBackground(glassEnabled, mode = palette.mode)
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical))) {
                 if (tab != "Online") {
@@ -2529,12 +2535,12 @@ private fun LibraryHome(
                         .size(54.dp)
                         .iosLiquidPress(fabSrc, scaleDown = 0.89f, sheenAlpha = 0.22f)
                         .liquidGlassSurface(
-                            backdrop = appBackdrop,
+                            backdrop = null,
                             enabled = true,
                             shape = CircleShape,
-                            tint = Accent.copy(alpha = 0.56f),
-                            refractionHeight = 12.dp,
-                            refractionAmount = 22.dp,
+                            tint = Accent.copy(alpha = 0.78f),
+                            refractionHeight = 8.dp,
+                            refractionAmount = 12.dp,
                         )
                         .clickable(interactionSource = fabSrc, indication = null, onClick = fabClick),
                     contentAlignment = Alignment.Center,
@@ -2589,14 +2595,14 @@ private fun LibraryHome(
                         when {
                             glassEnabled ->
                                 it.liquidGlassSurface(
-                                    backdrop = appBackdrop,
+                                    backdrop = null,
                                     enabled = true,
                                     shape = RoundedCornerShape(20.dp),
-                                    tint = if (palette.isLight) Color(0xC8FFFFFF) else Color(0x6E0E1726),
-                                    blurRadius = 14.dp,
-                                    refractionHeight = 14.dp,
-                                    refractionAmount = 22.dp,
-                                    chromaticAberration = true,
+                                    tint = if (palette.isLight) Color(0xE8FFFFFF) else Color(0xD80E1726),
+                                    blurRadius = 10.dp,
+                                    refractionHeight = 8.dp,
+                                    refractionAmount = 12.dp,
+                                    chromaticAberration = false,
                                     isLight = palette.isLight,
                                 )
                             palette.isLight ->
@@ -2741,13 +2747,13 @@ private fun LibraryHome(
                     .fillMaxWidth()
                     .height(62.dp)
                     .liquidGlassSurface(
-                        backdrop = appBackdrop,
+                        backdrop = null,
                         enabled = glassEnabled,
                         shape = CircleShape,
-                        tint = if (palette.isLight) Color(0xC8FFFFFF) else Color(0x520C1524),
-                        blurRadius = 12.dp,
-                        refractionHeight = 8.dp,
-                        refractionAmount = 14.dp,
+                        tint = if (palette.isLight) Color(0xEBFFFFFF) else Color(0xDF0C1524),
+                        blurRadius = 10.dp,
+                        refractionHeight = 6.dp,
+                        refractionAmount = 10.dp,
                         chromaticAberration = false,
                         isLight = palette.isLight,
                     )
@@ -2879,7 +2885,8 @@ private fun LibraryHome(
                 }
             }
         }
-        }
+    }
+    }
     folderAction?.let { name ->
         LiquidGlassAlertDialog(
             onDismissRequest = { folderAction = null },
@@ -3655,9 +3662,26 @@ fun MediaRow(
     val activity = LocalActivity.current as? MainActivity
     val palette = LocalAppPalette.current
     val glassEnabled = palette.isGlass
-    val fallbackState = remember { MutableStateFlow(PlayerState()) }
-    val activeServiceState by (activity?.service?.state ?: fallbackState).collectAsState()
-    val isPlaying = activeServiceState.item?.uri == item.uri
+    val activePlaying = LocalActivePlayingItem.current
+    val isPlaying = remember(activePlaying, item.uri, item.title, item.artist, item.sourceVideoId) {
+        if (activePlaying == null) false
+        else if (activePlaying.uri == item.uri) true
+        else {
+            val itemVid = item.sourceVideoId.ifBlank {
+                when {
+                    item.uri.startsWith("yt_") -> item.uri.removePrefix("yt_")
+                    item.uri.startsWith("resolve://ytvideo/") -> item.uri.removePrefix("resolve://ytvideo/").substringBefore("::")
+                    else -> ""
+                }
+            }
+            val activeVid = activePlaying.sourceVideoId.ifBlank {
+                if (activePlaying.uri.startsWith("yt_")) activePlaying.uri.removePrefix("yt_") else ""
+            }
+            (itemVid.isNotBlank() && itemVid == activeVid) ||
+                (item.audio && activePlaying.audio && item.title.equals(activePlaying.title, ignoreCase = true) &&
+                    (item.artist.isBlank() || activePlaying.artist.isBlank() || item.artist.equals(activePlaying.artist, ignoreCase = true)))
+        }
+    }
     val pressSrc = remember { MutableInteractionSource() }
     var info by remember(item.uri) { mutableStateOf<MediaInfo?>(null) }
     LaunchedEffect(item.uri, activity?.service) {
@@ -3746,17 +3770,26 @@ fun MediaRow(
                     cleanDisplayTitle,
                     color = if (isPlaying) palette.accent else if (seen) palette.textSecondary else palette.textPrimary,
                     fontSize = 14.5.sp,
+                    fontWeight = if (isPlaying) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                if (!seen) {
+                if (isPlaying && item.audio) {
+                    Spacer(Modifier.width(6.dp))
+                    PlayingAudioWaveBars(
+                        modifier = Modifier.height(14.dp),
+                        barCount = 4,
+                        color = palette.accent,
+                        isAnimating = true,
+                    )
+                } else if (!seen) {
                     Spacer(Modifier.width(6.dp))
                     ModernNewBadge()
                 }
             }
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                if (PlaybackRules.isStreamUrl(item.uri) && !item.uri.startsWith("resolve://spotify/")) Badge("STREAM", Color(0xFF00838F))
+                if (!item.audio && PlaybackRules.isStreamUrl(item.uri)) Badge("STREAM", Color(0xFF00838F))
                 info?.subtitles?.firstOrNull()?.let { Badge(it, Color(0xFF00BE81)) }
                 if (resolved.height > 0) Badge("${resolved.height}p", palette.chipBackground, palette.chipText)
                 if (item.audio && item.duration > 0) Badge(durationText(item.duration), palette.chipBackground, palette.chipText)
