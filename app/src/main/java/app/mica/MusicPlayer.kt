@@ -881,17 +881,17 @@ fun MusicPlayerScreen(
                     val tint = if (shuffle || isLoopActive) Color(0xFF1DB954) else Color.White.copy(alpha = 0.85f)
                     if (isLoopActive) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_loop_exchange),
+                            Icons.Rounded.Repeat,
                             contentDescription = "Loop",
                             tint = tint,
                             modifier = Modifier.size(24.dp)
                         )
                     } else {
                         Icon(
-                            Icons.Default.Shuffle,
+                            Icons.Rounded.Shuffle,
                             contentDescription = "Shuffle",
                             tint = tint,
-                            modifier = Modifier.size(26.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
@@ -942,10 +942,10 @@ fun MusicPlayerScreen(
                     )
                 }
 
-                // Right Button: Sleep Timer Crescent Moon & Stars (ic_night.xml)
+                // Right Button: Sleep Timer Crescent Moon
                 IconButton(onClick = { panel = "Sleep" }) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_night),
+                        Icons.Rounded.Bedtime,
                         contentDescription = "Sleep Timer",
                         tint = if (sleepMode != "Off") Color(0xFF1DB954) else Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.size(24.dp)
@@ -974,10 +974,10 @@ fun MusicPlayerScreen(
                         modifier = Modifier.size(38.dp)
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_cast_flaticon),
+                            Icons.Rounded.Cast,
                             contentDescription = "Cast & Output Devices",
                             tint = Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
 
@@ -988,10 +988,10 @@ fun MusicPlayerScreen(
                         modifier = Modifier.size(38.dp)
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_lyrics_flaticon),
+                            Icons.Rounded.Lyrics,
                             contentDescription = "Lyrics",
                             tint = if (panel == "Lyrics" || hasLyrics) Accent else Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
@@ -1051,10 +1051,10 @@ fun MusicPlayerScreen(
                             )
                         } else {
                             Icon(
-                                painter = painterResource(R.drawable.ic_download_flaticon),
+                                if (isDlDone) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
                                 contentDescription = "Download",
                                 tint = if (isDlDone) Color(0xFF10B981) else Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
@@ -1081,10 +1081,10 @@ fun MusicPlayerScreen(
                         modifier = Modifier.size(38.dp)
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_share_flaticon),
+                            Icons.Rounded.Share,
                             contentDescription = "Share",
                             tint = Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
