@@ -1,0 +1,74 @@
+name: Build MICA APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Decode signing keystore (if configured)
+        id: keystore
+        if: ${{ secrets.MICA_KEYSTORE_BASE64 != '' && secrets.MICA_STORE_PASSWORD != '' }}
+        run: |
+          echo "${{ secrets.MICA_KEYSTORE_BASE64 }}" | base64 -d > "${{ runner.temp }}/mica.jks"
+          echo "keystore_path=${{ runner.temp }}/mica.jks" >> "$GITHUB_OUTPUT"
+
+      - name: Build Debug APK
+        env:
+          MSPLAYER_GEMINI_KEY: ${{ secrets.MSPLAYER_GEMINI_KEY }}
+          MSPLAYER_GROQ_KEY: ${{ secrets.MSPLAYER_GROQ_KEY }}
+          MSPLAYER_DEEPGRAM_KEY: ${{ secrets.MSPLAYER_DEEPGRAM_KEY }}
+          MSPLAYER_CLOUDFLARE_TOKEN: ${{ secrets.MSPLAYER_CLOUDFLARE_TOKEN }}
+          MSPLAYER_OPENSUBTITLES_KEY: ${{ secrets.MSPLAYER_OPENSUBTITLES_KEY }}
+          MSPLAYER_SUBDL_KEY: ${{ secrets.MSPLAYER_SUBDL_KEY }}
+          MSPLAYER_SUBSOURCE_KEY: ${{ secrets.MSPLAYER_SUBSOURCE_KEY }}
+          MSPLAYER_WYZIE_KEY: ${{ secrets.MSPLAYER_WYZIE_KEY }}
+          MSPLAYER_TMDB_KEY: ${{ secrets.MSPLAYER_TMDB_KEY }}
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Build Signed Release APK (if keystore secret is set)
+        if: ${{ steps.keystore.outputs.keystore_path != '' }}
+        env:
+          MICA_KEYSTORE: ${{ steps.keystore.outputs.keystore_path }}
+          MICA_STORE_PASSWORD: ${{ secrets.MICA_STORE_PASSWORD }}
+          MSPLAYER_GEMINI_KEY: ${{ secrets.MSPLAYER_GEMINI_KEY }}
+          MSPLAYER_GROQ_KEY: ${{ secrets.MSPLAYER_GROQ_KEY }}
+          MSPLAYER_DEEPGRAM_KEY: ${{ secrets.MSPLAYER_DEEPGRAM_KEY }}
+          MSPLAYER_CLOUDFLARE_TOKEN: ${{ secrets.MSPLAYER_CLOUDFLARE_TOKEN }}
+          MSPLAYER_OPENSUBTITLES_KEY: ${{ secrets.MSPLAYER_OPENSUBTITLES_KEY }}
+          MSPLAYER_SUBDL_KEY: ${{ secrets.MSPLAYER_SUBDL_KEY }}
+          MSPLAYER_SUBSOURCE_KEY: ${{ secrets.MSPLAYER_SUBSOURCE_KEY }}
+          MSPLAYER_WYZIE_KEY: ${{ secrets.MSPLAYER_WYZIE_KEY }}
+          MSPLAYER_TMDB_KEY: ${{ secrets.MSPLAYER_TMDB_KEY }}
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Upload APK Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: MICA-APK
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
+          if-no-files-found: warn
