@@ -120,7 +120,11 @@ object UpdateChecker {
 
             val tagName = json.optString("tag_name", "").trim()
             val releaseTitle = json.optString("name", tagName).trim()
-            val changelog = json.optString("body", "").trim()
+            val changelog = json.optString("body", "")
+                .lines()
+                .filterNot { it.contains("Full Changelog", ignoreCase = true) || it.trimStart().startsWith("https://github.com/") }
+                .joinToString("\n")
+                .trim()
             val htmlUrl = json.optString("html_url", "https://github.com/AWT-SRIRAM/MICA/releases").trim()
 
             var apkDownloadUrl = ""
