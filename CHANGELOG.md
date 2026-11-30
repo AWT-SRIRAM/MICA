@@ -1,3 +1,9 @@
+### v0.9.0
+- Smooth 60fps default refresh rate across all devices (removed LTPO/VRR display switching)
+- Fixed occasional UI freezes & dropped music playback (serialized LibVLC calls on IO + off-main media info)
+- Compact GZIP-compressed MICA playlist share links (`mica://playlist?gz=...`)
+- Flaticon 24dp Music Player icons & 1-tap Shuffle ↔ Loop toggle
+
 ### v0.8.9
 - Flaticon 24dp Music Player icons (Timer moon, Download, Lyrics, Share, Cast) aligned flush with artwork & seekbar
 - Fixed 1-tap Shuffle ↔ 1-tap Loop toggle
