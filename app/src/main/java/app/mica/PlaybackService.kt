@@ -795,7 +795,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 } else {
                     120.0f
                 }
-                val targetFps = if (maxRate >= 118.0f) maxRate else 60.0f
+                val highRefresh = Store.prefs(this).getBoolean("enable_high_refresh_rate", false)
+                val targetFps = if (highRefresh && maxRate >= 118.0f) maxRate else 60.0f
                 activeDisplayFps.value = targetFps.toInt()
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                     videoSurface.holder.surface?.setFrameRate(

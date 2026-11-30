@@ -485,7 +485,7 @@ class MainActivity : ComponentActivity() {
     }
 
     fun applyRefreshRateSettings() {
-        val highRefresh = Store.prefs(this).getBoolean("enable_high_refresh_rate", true)
+        val highRefresh = Store.prefs(this).getBoolean("enable_high_refresh_rate", false)
         if (highRefresh) {
             enableHighRefreshRate()
         } else {
@@ -4497,25 +4497,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                         }
                     }
 
-                    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.divider)
-
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text("Adaptive Refresh Rate (LTPO / VRR)", color = palette.textPrimary, fontSize = 14.5.sp)
-                            Text("Dynamically match video framerate (24fps cinema / 60fps) to eliminate jitter and save power", color = palette.textSecondary, fontSize = 11.5.sp)
-                        }
-                        Switch(
-                            checked = Store.prefs(activity).getBoolean("ltpo_vrr_enabled", true),
-                            onCheckedChange = {
-                                Store.prefs(activity).edit().putBoolean("ltpo_vrr_enabled", it).apply()
-                                epoch++
-                                onSettingsChanged()
-                            },
-                        )
-                    }
                 }
             }
             item(key = "additional") {
@@ -5337,36 +5318,6 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
         zoom = 1f
         panX = 0f
         panY = 0f
-    }
-    DisposableEffect(Unit) {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            runCatching {
-                val ltpoEnabled = Store.prefs(activity).getBoolean("ltpo_vrr_enabled", true)
-                val modes = activity.display?.supportedModes ?: emptyArray()
-                val lp = activity.window.attributes
-                if (ltpoEnabled) {
-                    lp.preferredRefreshRate = 0f
-                    lp.preferredDisplayModeId = 0
-                } else {
-                    val targetMode = modes.maxByOrNull { it.refreshRate }
-                    if (targetMode != null) {
-                        lp.preferredDisplayModeId = targetMode.modeId
-                        lp.preferredRefreshRate = targetMode.refreshRate
-                    }
-                }
-                activity.window.attributes = lp
-            }
-        }
-        onDispose {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                runCatching {
-                    val lp = activity.window.attributes
-                    lp.preferredDisplayModeId = 0
-                    lp.preferredRefreshRate = 0f
-                    activity.window.attributes = lp
-                }
-            }
-        }
     }
     LaunchedEffect(state.item?.uri, state.videoWidth, state.videoHeight, activity.inPip) { activity.videoOrientation(state) }
     LaunchedEffect(state.item?.uri, state.videoWidth, state.videoHeight, state.playing, activity.showPlayer, activity.pipSourceRect) {
