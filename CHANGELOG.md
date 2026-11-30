@@ -1,3 +1,8 @@
+### v0.8.8
+- Flaticon 24dp Music Player icons (Timer moon, Download, Lyrics, Share, Cast) aligned flush with artwork & seekbar
+- Fixed 1-tap Shuffle ↔ 1-tap Loop toggle
+- Fixed debug keystore signing & clean cumulative release notes in Settings update popup
+
 ### v0.8.7
 - Cumulative clean release notes in Settings & update popup (v0.8.7 down to v0.8.3)
 
