@@ -865,23 +865,21 @@ fun MusicPlayerScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Left Button: Shuffle by default, single tap toggles to Loop
+                // Left Button: 1-tap Shuffle <-> 1-tap Loop
                 IconButton(onClick = {
-                    if (shuffle) {
-                        service.toggleShuffle()
-                        service.toggleRepeat()
-                    } else if (repeat != "off") {
-                        service.toggleRepeat()
-                        service.toggleShuffle()
+                    if (repeat != "off") {
+                        service.setRepeat("off")
+                        if (!shuffle) service.toggleShuffle()
                     } else {
-                        service.toggleShuffle()
+                        if (shuffle) service.toggleShuffle()
+                        service.setRepeat("all")
                     }
                 }) {
                     val isLoopActive = repeat != "off"
                     val tint = if (shuffle || isLoopActive) Color(0xFF1DB954) else Color.White.copy(alpha = 0.85f)
                     if (isLoopActive) {
                         Icon(
-                            Icons.Rounded.Repeat,
+                            painter = painterResource(R.drawable.ic_loop_exchange),
                             contentDescription = "Loop",
                             tint = tint,
                             modifier = Modifier.size(24.dp)
@@ -974,7 +972,7 @@ fun MusicPlayerScreen(
                         modifier = Modifier.size(38.dp)
                     ) {
                         Icon(
-                            Icons.Rounded.Cast,
+                            painter = painterResource(R.drawable.ic_cast_flaticon),
                             contentDescription = "Cast & Output Devices",
                             tint = Color.White.copy(alpha = 0.85f),
                             modifier = Modifier.size(24.dp)
@@ -988,7 +986,7 @@ fun MusicPlayerScreen(
                         modifier = Modifier.size(38.dp)
                     ) {
                         Icon(
-                            Icons.Rounded.Lyrics,
+                            painter = painterResource(R.drawable.ic_lyrics_flaticon),
                             contentDescription = "Lyrics",
                             tint = if (panel == "Lyrics" || hasLyrics) Accent else Color.White.copy(alpha = 0.85f),
                             modifier = Modifier.size(24.dp)
@@ -1051,7 +1049,7 @@ fun MusicPlayerScreen(
                             )
                         } else {
                             Icon(
-                                if (isDlDone) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                                painter = painterResource(R.drawable.ic_download_flaticon),
                                 contentDescription = "Download",
                                 tint = if (isDlDone) Color(0xFF10B981) else Color.White.copy(alpha = 0.85f),
                                 modifier = Modifier.size(24.dp)
@@ -1081,7 +1079,7 @@ fun MusicPlayerScreen(
                         modifier = Modifier.size(38.dp)
                     ) {
                         Icon(
-                            Icons.Rounded.Share,
+                            painter = painterResource(R.drawable.ic_share_flaticon),
                             contentDescription = "Share",
                             tint = Color.White.copy(alpha = 0.85f),
                             modifier = Modifier.size(24.dp)
