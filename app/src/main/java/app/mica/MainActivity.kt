@@ -4132,7 +4132,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
-    var showWhatsNewDialog by remember { mutableStateOf(false) }
     var notifTick by remember { mutableIntStateOf(0) }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -4611,26 +4610,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                         }
                         Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
                     }
-                    val whatsNewSrc = remember { MutableInteractionSource() }
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .iosLiquidPress(whatsNewSrc, scaleDown = 0.98f)
-                            .clickable(interactionSource = whatsNewSrc, indication = ripple()) {
-                                showWhatsNewDialog = true
-                            }
-                            .padding(vertical = 8.dp, horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Default.NewReleases, null, tint = palette.accent, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("What's New", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            Text("v0.8.5, v0.8.4 & v0.8.3 release notes", color = palette.accentSecondary, fontSize = 11.5.sp)
-                        }
-                        Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
-                    }
                     val tourSrc = remember { MutableInteractionSource() }
                     Row(
                         Modifier
@@ -4827,66 +4806,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     TextButton(onClick = { showUpdateDialog = false }) {
                         Text("Later", color = palette.textSecondary)
                     }
-                }
-            },
-            containerColor = palette.surface,
-        )
-    }
-    if (showWhatsNewDialog) {
-        val releases = listOf(
-            "v0.8.7" to listOf(
-                "Cumulative clean release notes in Settings & update popup (v0.8.7 down to v0.8.3)",
-            ),
-            "v0.8.6" to listOf(
-                "Added in-app What's New release history in Settings (v0.8.6, v0.8.5, v0.8.4, v0.8.3)",
-                "Cleaned up update dialog changelog (removed raw GitHub compare URLs)",
-            ),
-            "v0.8.5" to listOf(
-                "Translucent frosted-glass home screen widget",
-                "Uniform 24dp Material Rounded icons in Music Player, aligned flush with artwork & seekbar",
-                "Removed NEW badge and 3-dots on playlist song rows & playlist cards (long-press for options)",
-                "Smoother 120Hz Music Player drag-down minimize transition",
-                "Fixed occasional app freezes / ANRs by moving LibVLC stop & media setup off the main thread",
-            ),
-            "v0.8.4" to listOf(
-                "Fixed HTTPS/SSL certificate trust for album artwork & online music",
-                "Improved Spotify & YouTube playlist import with custom naming, 1:1 square thumbnails & MICA sharing",
-                "Playlist options menu (Rename, Change thumbnail, Share, Delete) & active playing song highlight",
-                "Improved Tamil vs Kannada/Hindi audio stream matching & Settings update checker",
-            ),
-            "v0.8.3" to listOf(
-                "MICA JAM listen-together sync over LAN/Hotspot",
-                "Lossless FLAC & ALAC playback with quality badges",
-                "AI subtitle generation, translation & Liquid Glass UI",
-            ),
-        )
-        AlertDialog(
-            modifier = Modifier.fillMaxWidth(0.92f),
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-            onDismissRequest = { showWhatsNewDialog = false },
-            title = {
-                Text("What's New in MICA", color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-            },
-            text = {
-                Column(
-                    Modifier
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    releases.forEach { (ver, notes) ->
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(ver, color = palette.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            notes.forEach { line ->
-                                Text("• $line", color = palette.textSecondary, fontSize = 12.5.sp, lineHeight = 17.sp)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showWhatsNewDialog = false }) {
-                    Text("Close", color = palette.accent, fontWeight = FontWeight.SemiBold)
                 }
             },
             containerColor = palette.surface,
