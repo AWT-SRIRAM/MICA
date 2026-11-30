@@ -596,12 +596,52 @@ fun YourLibraryScreen(
                         isImportingSpotify = true
                         importError = null
                         scope.launch(Dispatchers.IO) {
-                            val micaMatch = Regex("""mica://playlist\?(gz|data)=([A-Za-z0-9_-]+)""").find(url)
+                            val micaMatch = Regex("""mica://playlist\?(c|gz|data)=([A-Za-z0-9_-]+)""").find(url)
                             if (micaMatch != null) {
                                 val importedOk = runCatching {
                                     val mode = micaMatch.groupValues[1]
                                     val b64 = micaMatch.groupValues[2]
                                     val rawBytes = Base64.decode(b64, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+                                    val dao = Store.db(context).dao()
+                                    val now = System.currentTimeMillis()
+                                    if (mode == "c") {
+                                        val inflater = java.util.zip.Inflater(true)
+                                        val text = java.util.zip.InflaterInputStream(java.io.ByteArrayInputStream(rawBytes), inflater)
+                                            .bufferedReader(Charsets.UTF_8).use { it.readText() }
+                                        val lines = text.split('\n')
+                                        val plTitle = customPlaylistName.trim().ifBlank {
+                                            lines.firstOrNull()?.trim()?.ifBlank { "Shared MICA Playlist" } ?: "Shared MICA Playlist"
+                                        }
+                                        val trackLines = lines.drop(1).filter { it.isNotBlank() }
+                                        if (trackLines.isEmpty()) return@runCatching 0
+                                        trackLines.forEachIndexed { i, line ->
+                                            val cols = line.split('\t')
+                                            val (u, t) = if (cols.firstOrNull() == "s" && cols.size >= 4) {
+                                                val id = cols[1]
+                                                val title = cols[2]
+                                                val artist = cols[3]
+                                                "resolve://spotify/$id::$title::$artist" to (if (artist.isNotBlank()) "$title • $artist" else title)
+                                            } else if (cols.size >= 2) {
+                                                cols[0].trim() to cols[1].trim()
+                                            } else "" to ""
+                                            if (u.isNotBlank() && t.isNotBlank()) {
+                                                dao.add(PlaylistEntry().apply {
+                                                    playlist = plTitle
+                                                    uri = u
+                                                    this.title = t
+                                                    added = now + i
+                                                })
+                                            }
+                                        }
+                                        val updatedPlaylists = dao.playlists().filter { it != "Favorites" }
+                                        withContext(Dispatchers.Main) {
+                                            playlists = updatedPlaylists
+                                            isImportingSpotify = false
+                                            showImportSpotifyDialog = false
+                                            android.widget.Toast.makeText(context, "Imported ${trackLines.size} songs into \"$plTitle\"", android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                        return@runCatching trackLines.size
+                                    }
                                     val jsonStr = if (mode == "gz") {
                                         java.util.zip.GZIPInputStream(java.io.ByteArrayInputStream(rawBytes)).bufferedReader(Charsets.UTF_8).use { it.readText() }
                                     } else {
@@ -613,8 +653,6 @@ fun YourLibraryScreen(
                                     }
                                     val arr = obj.optJSONArray("tracks") ?: org.json.JSONArray()
                                     if (arr.length() == 0) return@runCatching 0
-                                    val dao = Store.db(context).dao()
-                                    val now = System.currentTimeMillis()
                                     for (i in 0 until arr.length()) {
                                         val tr = arr.optJSONObject(i) ?: continue
                                         val u = tr.optString("u", "").trim()
@@ -1160,28 +1198,31 @@ fun EmptyNotice(text: String, palette: AppPalette) {
     }
 }
 
-/** Builds a compact GZIP-compressed `mica://playlist?gz=...` share message for any playlist. */
+/** Builds an ultra-compact DEFLATE-compressed `mica://playlist?c=...` share message for any playlist. */
 fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): String {
-    val arr = org.json.JSONArray()
+    val sb = StringBuilder()
+    sb.append(name.replace('\n', ' ').replace('\t', ' ')).append('\n')
     entries.forEach { row ->
-        arr.put(
-            org.json.JSONObject().apply {
-                put("u", row.uri)
-                put("t", row.title)
-            }
-        )
+        val u = row.uri.trim()
+        val t = row.title.replace('\n', ' ').replace('\t', ' ').trim()
+        if (u.startsWith("resolve://spotify/")) {
+            val parts = u.removePrefix("resolve://spotify/").split("::")
+            val id = parts.getOrNull(0).orEmpty()
+            val title = parts.getOrNull(1).orEmpty().ifBlank { t.substringBefore(" • ") }
+            val artist = parts.getOrNull(2).orEmpty().ifBlank { if (t.contains(" • ")) t.substringAfter(" • ") else "" }
+            sb.append("s\t").append(id).append('\t').append(title).append('\t').append(artist).append('\n')
+        } else {
+            sb.append(u).append('\t').append(t).append('\n')
+        }
     }
-    val payloadJson = org.json.JSONObject().apply {
-        put("name", name)
-        put("tracks", arr)
-    }.toString()
     val bos = java.io.ByteArrayOutputStream()
-    java.util.zip.GZIPOutputStream(bos).use { it.write(payloadJson.toByteArray(Charsets.UTF_8)) }
+    val deflater = java.util.zip.Deflater(java.util.zip.Deflater.BEST_COMPRESSION, true)
+    java.util.zip.DeflaterOutputStream(bos, deflater).use { it.write(sb.toString().toByteArray(Charsets.UTF_8)) }
     val encoded = Base64.encodeToString(
         bos.toByteArray(),
         Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
     )
-    val shareLink = "mica://playlist?gz=$encoded"
+    val shareLink = "mica://playlist?c=$encoded"
     val previewLines = entries.take(8).mapIndexed { idx, row -> "${idx + 1}. ${row.title}" }.joinToString("\n")
     val moreLine = if (entries.size > 8) "\n...and ${entries.size - 8} more songs" else ""
     return "MICA Playlist: $name (${entries.size} songs)\n$previewLines$moreLine\n\nCopy & paste this link in MICA -> Library -> Import Playlist:\n$shareLink"
