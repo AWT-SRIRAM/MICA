@@ -420,27 +420,7 @@ fun YourLibraryScreen(
                                 onShare = {
                                     scope.launch(Dispatchers.IO) {
                                         val entries = Store.db(context).dao().entries(name)
-                                        val arr = org.json.JSONArray()
-                                        entries.take(80).forEach { row ->
-                                            arr.put(
-                                                org.json.JSONObject().apply {
-                                                    put("u", row.uri)
-                                                    put("t", row.title)
-                                                }
-                                            )
-                                        }
-                                        val payloadObj = org.json.JSONObject().apply {
-                                            put("name", name)
-                                            put("tracks", arr)
-                                        }
-                                        val encoded = Base64.encodeToString(
-                                            payloadObj.toString().toByteArray(Charsets.UTF_8),
-                                            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
-                                        )
-                                        val shareLink = "mica://playlist?data=$encoded"
-                                        val previewLines = entries.take(8).mapIndexed { idx, row -> "${idx + 1}. ${row.title}" }.joinToString("\n")
-                                        val moreLine = if (entries.size > 8) "\n...and ${entries.size - 8} more songs" else ""
-                                        val shareBody = "MICA Playlist: $name (${entries.size} songs)\n$previewLines$moreLine\n\nCopy & paste this link in MICA -> Library -> Import Playlist:\n$shareLink"
+                                        val shareBody = buildMicaPlaylistShareBody(name, entries)
                                         withContext(Dispatchers.Main) {
                                             runCatching {
                                                 context.startActivity(
@@ -616,11 +596,17 @@ fun YourLibraryScreen(
                         isImportingSpotify = true
                         importError = null
                         scope.launch(Dispatchers.IO) {
-                            val micaMatch = Regex("""mica://playlist\?data=([A-Za-z0-9_-]+)""").find(url)
+                            val micaMatch = Regex("""mica://playlist\?(gz|data)=([A-Za-z0-9_-]+)""").find(url)
                             if (micaMatch != null) {
                                 val importedOk = runCatching {
-                                    val b64 = micaMatch.groupValues[1]
-                                    val jsonStr = String(Base64.decode(b64, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING), Charsets.UTF_8)
+                                    val mode = micaMatch.groupValues[1]
+                                    val b64 = micaMatch.groupValues[2]
+                                    val rawBytes = Base64.decode(b64, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+                                    val jsonStr = if (mode == "gz") {
+                                        java.util.zip.GZIPInputStream(java.io.ByteArrayInputStream(rawBytes)).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                                    } else {
+                                        String(rawBytes, Charsets.UTF_8)
+                                    }
                                     val obj = org.json.JSONObject(jsonStr)
                                     val plTitle = customPlaylistName.trim().ifBlank {
                                         obj.optString("name", "").trim().ifBlank { "Shared MICA Playlist" }
@@ -1172,4 +1158,31 @@ fun EmptyNotice(text: String, palette: AppPalette) {
     ) {
         Text(text, color = palette.textSecondary, fontSize = 13.5.sp)
     }
+}
+
+/** Builds a compact GZIP-compressed `mica://playlist?gz=...` share message for any playlist. */
+fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): String {
+    val arr = org.json.JSONArray()
+    entries.forEach { row ->
+        arr.put(
+            org.json.JSONObject().apply {
+                put("u", row.uri)
+                put("t", row.title)
+            }
+        )
+    }
+    val payloadJson = org.json.JSONObject().apply {
+        put("name", name)
+        put("tracks", arr)
+    }.toString()
+    val bos = java.io.ByteArrayOutputStream()
+    java.util.zip.GZIPOutputStream(bos).use { it.write(payloadJson.toByteArray(Charsets.UTF_8)) }
+    val encoded = Base64.encodeToString(
+        bos.toByteArray(),
+        Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
+    )
+    val shareLink = "mica://playlist?gz=$encoded"
+    val previewLines = entries.take(8).mapIndexed { idx, row -> "${idx + 1}. ${row.title}" }.joinToString("\n")
+    val moreLine = if (entries.size > 8) "\n...and ${entries.size - 8} more songs" else ""
+    return "MICA Playlist: $name (${entries.size} songs)\n$previewLines$moreLine\n\nCopy & paste this link in MICA -> Library -> Import Playlist:\n$shareLink"
 }

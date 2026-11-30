@@ -1831,27 +1831,7 @@ private fun LibraryHome(
                                             sortMenu = false
                                             scope.launch(Dispatchers.IO) {
                                                 val entries = Store.db(activity).dao().entries(currentPl)
-                                                val arr = org.json.JSONArray()
-                                                entries.take(80).forEach { row ->
-                                                    arr.put(
-                                                        org.json.JSONObject().apply {
-                                                            put("u", row.uri)
-                                                            put("t", row.title)
-                                                        }
-                                                    )
-                                                }
-                                                val payloadObj = org.json.JSONObject().apply {
-                                                    put("name", currentPl)
-                                                    put("tracks", arr)
-                                                }
-                                                val encoded = android.util.Base64.encodeToString(
-                                                    payloadObj.toString().toByteArray(Charsets.UTF_8),
-                                                    android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING,
-                                                )
-                                                val shareLink = "mica://playlist?data=$encoded"
-                                                val previewLines = entries.take(8).mapIndexed { idx, row -> "${idx + 1}. ${row.title}" }.joinToString("\n")
-                                                val moreLine = if (entries.size > 8) "\n...and ${entries.size - 8} more songs" else ""
-                                                val shareBody = "MICA Playlist: $currentPl (${entries.size} songs)\n$previewLines$moreLine\n\nCopy & paste this link in MICA -> Library -> Import Playlist:\n$shareLink"
+                                                val shareBody = buildMicaPlaylistShareBody(currentPl, entries)
                                                 withContext(Dispatchers.Main) {
                                                     runCatching {
                                                         activity.startActivity(
