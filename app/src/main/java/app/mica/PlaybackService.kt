@@ -219,6 +219,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         android.util.Log.e("MSPlayer", "Unhandled PlaybackService coroutine exception", throwable)
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + coroutineExceptionHandler)
+    private val vlcMutex = kotlinx.coroutines.sync.Mutex()
     private var queue = emptyList<MediaItem>()
     val queueItems = MutableStateFlow<List<MediaItem>>(emptyList())
     val shuffleEnabled = MutableStateFlow(false)
@@ -1848,74 +1849,6 @@ class PlaybackService : MediaBrowserServiceCompat() {
                                 PlaybackRules.resume(it.position, activeItem.duration, it.watched)
                             }
                             ?: 0
-                    val media = withContext(Dispatchers.IO) {
-                        player.stop()
-                        activeDescriptor?.close()
-                        activeDescriptor = null
-                        // Parcel file descriptors preserve provider permissions and support local
-                        // seekable content.
-                        val uri = Uri.parse(activeItem.uri)
-                        val directFile = if (PlaybackRules.isStreamUrl(activeItem.uri)) null else {
-                            resolveLocalFile(uri, activeItem)
-                                ?: Library.resolvePathFile(this@PlaybackService, uri, activeItem)
-                                ?: Library.findPhysicalMediaFile(activeItem)
-                        }
-                        val m = if (directFile != null && directFile.canRead()) {
-                            Media(vlc, directFile.absolutePath)
-                        } else if (uri.scheme == "content") {
-                            try {
-                                val desc =
-                                    contentResolver.openFileDescriptor(uri, "r")
-                                        ?: throw IllegalStateException("File unavailable")
-                                activeDescriptor = desc
-                                Media(vlc, desc.fileDescriptor)
-                            } catch (sec: SecurityException) {
-                                if (android.os.Build.VERSION.SDK_INT >= 30 && !android.os.Environment.isExternalStorageManager()) {
-                                    requiresAllFilesPermission.value = true
-                                }
-                                throw sec
-                            }
-                        } else Media(vlc, uri)
-                        m.setHWDecoderEnabled(decoderMode != "Software", decoderMode == "Hardware")
-                        if (PlaybackRules.isStreamUrl(activeItem.uri)) {
-                            val cachingMs = when {
-                                activeItem.folder == "MICA Jam Room" -> 600
-                                activeItem.audio -> 500
-                                else -> 850
-                            }
-                            m.addOption(":network-caching=$cachingMs")
-                            m.addOption(":live-caching=800")
-                            m.addOption(":clock-jitter=0")
-                            m.addOption(":clock-synchro=0")
-                            m.addOption(":http-reconnect=1")
-                            m.addOption(":http-forward-cookies")
-                            // Prefer 1080p high definition for HLS/DASH video streams
-                            m.addOption(":adaptive-maxheight=1080")
-                            m.addOption(":adaptive-logic=highest")
-                            // Force HLS VOD streams to start at the first segment, not the live edge
-                            m.addOption(":no-hls-live-edge")
-                            m.addOption(":hls-live-edge=0")
-                            val streamUa = activeItem.streamUserAgent.ifBlank {
-                                if (activeItem.uri.contains("manifest/hls_variant") || activeItem.uri.contains("googlevideo.com")) {
-                                    "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X; en_US)"
-                                } else if (activeItem.folder == "Stream Sniffer") {
-                                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
-                                } else {
-                                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-                                }
-                            }
-                            m.addOption(":http-user-agent=$streamUa")
-                        } else {
-                            m.addOption(":file-caching=250")
-                        }
-                        // Always set :start-time explicitly, including 0.0, so HLS never defaults to live edge
-                        m.addOption(":start-time=${(start / 1000.0).coerceAtLeast(0.0)}")
-                        m
-                    }
-                    if (released || !kotlinx.coroutines.currentCoroutineContext().isActive) {
-                        media.release()
-                        return@launch
-                    }
                     resumeAnchor = start.takeIf { it > 0 }
                     val folderPrefs = if (!activeItem.audio && !PlaybackRules.isStreamUrl(activeItem.uri) && Store.folderMemoryEnabled(this@PlaybackService) && activeItem.folder.isNotBlank()) {
                         Store.folderMemory(this@PlaybackService, activeItem.folder)
@@ -1941,12 +1874,86 @@ class PlaybackService : MediaBrowserServiceCompat() {
                         )
                     timeline.value = PlaybackTimeline(start, activeItem.duration, false)
                     loadNotificationArtwork(activeItem)
-                    player.media = media
-                    player.rate = initialRate
-                    media.release()
                     updateSession(forceMetadata = true, forceState = true)
                     foreground()
                     scheduleMediaNotificationSync()
+                    val hasFocus = requestFocus()
+                    val startedOnVlc = withContext(Dispatchers.IO) {
+                        vlcMutex.withLock {
+                            if (released || !kotlinx.coroutines.currentCoroutineContext().isActive) {
+                                return@withLock false
+                            }
+                            player.stop()
+                            activeDescriptor?.close()
+                            activeDescriptor = null
+                            // Parcel file descriptors preserve provider permissions and support local
+                            // seekable content.
+                            val uri = Uri.parse(activeItem.uri)
+                            val directFile = if (PlaybackRules.isStreamUrl(activeItem.uri)) null else {
+                                resolveLocalFile(uri, activeItem)
+                                    ?: Library.resolvePathFile(this@PlaybackService, uri, activeItem)
+                                    ?: Library.findPhysicalMediaFile(activeItem)
+                            }
+                            val m = if (directFile != null && directFile.canRead()) {
+                                Media(vlc, directFile.absolutePath)
+                            } else if (uri.scheme == "content") {
+                                try {
+                                    val desc =
+                                        contentResolver.openFileDescriptor(uri, "r")
+                                            ?: throw IllegalStateException("File unavailable")
+                                    activeDescriptor = desc
+                                    Media(vlc, desc.fileDescriptor)
+                                } catch (sec: SecurityException) {
+                                    if (android.os.Build.VERSION.SDK_INT >= 30 && !android.os.Environment.isExternalStorageManager()) {
+                                        requiresAllFilesPermission.value = true
+                                    }
+                                    throw sec
+                                }
+                            } else Media(vlc, uri)
+                            m.setHWDecoderEnabled(decoderMode != "Software", decoderMode == "Hardware")
+                            if (PlaybackRules.isStreamUrl(activeItem.uri)) {
+                                val cachingMs = when {
+                                    activeItem.folder == "MICA Jam Room" -> 600
+                                    activeItem.audio -> 500
+                                    else -> 850
+                                }
+                                m.addOption(":network-caching=$cachingMs")
+                                m.addOption(":live-caching=800")
+                                m.addOption(":clock-jitter=0")
+                                m.addOption(":clock-synchro=0")
+                                m.addOption(":http-reconnect=1")
+                                m.addOption(":http-forward-cookies")
+                                // Prefer 1080p high definition for HLS/DASH video streams
+                                m.addOption(":adaptive-maxheight=1080")
+                                m.addOption(":adaptive-logic=highest")
+                                // Force HLS VOD streams to start at the first segment, not the live edge
+                                m.addOption(":no-hls-live-edge")
+                                m.addOption(":hls-live-edge=0")
+                                val streamUa = activeItem.streamUserAgent.ifBlank {
+                                    if (activeItem.uri.contains("manifest/hls_variant") || activeItem.uri.contains("googlevideo.com")) {
+                                        "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X; en_US)"
+                                    } else if (activeItem.folder == "Stream Sniffer") {
+                                        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+                                    } else {
+                                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+                                    }
+                                }
+                                m.addOption(":http-user-agent=$streamUa")
+                            } else {
+                                m.addOption(":file-caching=250")
+                            }
+                            // Always set :start-time explicitly, including 0.0, so HLS never defaults to live edge
+                            m.addOption(":start-time=${(start / 1000.0).coerceAtLeast(0.0)}")
+                            player.media = m
+                            player.rate = initialRate
+                            m.release()
+                            if (hasFocus && autoPlay) {
+                                if (activeItem.audio || videoAttached) player.play() else pendingPlayback = true
+                            }
+                            true
+                        }
+                    }
+                    if (!startedOnVlc) return@launch
                     // Immediately record played media to History database
                     scope.launch(Dispatchers.IO) {
                         val historyTitle = if (activeItem.artist.isNotBlank()) "${activeItem.title} • ${activeItem.artist}" else activeItem.title
@@ -1988,10 +1995,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
                             }
                         }
                     }
-                    if (requestFocus()) {
-                        if (autoPlay) {
-                            if (activeItem.audio || videoAttached) player.play() else pendingPlayback = true
-                        } else {
+                    if (hasFocus) {
+                        if (!autoPlay) {
                             requestedPause = true
                             state.value = state.value.copy(playing = false, buffering = false)
                         }

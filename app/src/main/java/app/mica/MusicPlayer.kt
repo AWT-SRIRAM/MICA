@@ -711,7 +711,11 @@ fun MusicPlayerScreen(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        val mediaInfo = remember(item.uri, state.playing) { runCatching { service.currentMediaDetailedInfo() }.getOrNull() }
+                        val mediaInfo by produceState<MediaDetailedInfo?>(initialValue = null, item.uri, state.playing) {
+                            value = withContext(Dispatchers.IO) {
+                                runCatching { service.currentMediaDetailedInfo() }.getOrNull()
+                            }
+                        }
                         val audioCodec = mediaInfo?.streams?.firstOrNull { it.type == "Audio" }?.codec.orEmpty().lowercase()
                         val isFlac = !item.uri.contains("googlevideo") && !item.uri.contains("saavn") &&
                             (item.uri.endsWith(".flac", ignoreCase = true) || item.uri.contains("flac", ignoreCase = true) || item.uri.contains("motherearth", ignoreCase = true) || audioCodec.contains("flac"))
