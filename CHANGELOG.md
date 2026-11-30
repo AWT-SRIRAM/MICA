@@ -1,3 +1,7 @@
+### v0.9.1
+- Ultra-compact playlist share links (`mica://playlist?c=...`, ~75-80% shorter)
+- Changelog in Settings now only appears when a new update is available
+
 ### v0.9.0
 - Smooth 60fps default refresh rate across all devices (removed LTPO/VRR display switching)
 - Fixed occasional UI freezes & dropped music playback (serialized LibVLC calls on IO + off-main media info)
