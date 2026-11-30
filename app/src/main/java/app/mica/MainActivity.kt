@@ -4725,10 +4725,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                         }
                         info?.checkSucceeded == true -> {
                             Text("MICA v${BuildConfig.VERSION_NAME} is the latest version (GitHub latest: v${info.latestVersion}).", color = palette.textSecondary, fontSize = 13.5.sp)
-                            if (info.changelog.isNotBlank()) {
-                                Spacer(Modifier.height(4.dp))
-                                Text(info.changelog.take(1500), color = palette.textSecondary.copy(alpha = 0.85f), fontSize = 12.sp)
-                            }
                         }
                         else -> {
                             Text(
