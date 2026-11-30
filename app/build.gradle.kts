@@ -18,7 +18,11 @@ fun localSecret(name: String): String {
         ?: System.getenv(name)
         ?: System.getenv(name.replace("MICA_", "MSPLAYER_"))
         ?: ""
-    return raw.replace("\\", "\\\\").replace("\"", "\\\"")
+    return raw.trim()
+        .replace("\r", "")
+        .replace("\n", "")
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
 }
 
 android {
