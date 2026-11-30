@@ -32,9 +32,16 @@ jobs:
         env:
           MICA_DEBUG_KEYSTORE_BASE64: ${{ secrets.MICA_DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$MICA_DEBUG_KEYSTORE_BASE64" ]; then
+          CLEAN_B64="$(printf '%s' "$MICA_DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]')"
+          if [ -n "$CLEAN_B64" ]; then
             mkdir -p "$HOME/.android"
-            echo "$MICA_DEBUG_KEYSTORE_BASE64" | base64 -d > "$HOME/.android/debug.keystore"
+            if printf '%s' "$CLEAN_B64" | base64 -d > "$HOME/.android/debug.keystore.tmp" 2>/dev/null; then
+              mv "$HOME/.android/debug.keystore.tmp" "$HOME/.android/debug.keystore"
+              echo "Restored custom debug.keystore"
+            else
+              rm -f "$HOME/.android/debug.keystore.tmp"
+              echo "::warning::MICA_DEBUG_KEYSTORE_BASE64 was not valid base64; falling back to default debug keystore."
+            fi
           fi
 
       - name: Decode release signing keystore (if configured)
@@ -43,9 +50,14 @@ jobs:
           MICA_KEYSTORE_BASE64: ${{ secrets.MICA_KEYSTORE_BASE64 }}
           MICA_STORE_PASSWORD: ${{ secrets.MICA_STORE_PASSWORD }}
         run: |
-          if [ -n "$MICA_KEYSTORE_BASE64" ] && [ -n "$MICA_STORE_PASSWORD" ]; then
-            echo "$MICA_KEYSTORE_BASE64" | base64 -d > "${{ runner.temp }}/mica.jks"
-            echo "keystore_path=${{ runner.temp }}/mica.jks" >> "$GITHUB_OUTPUT"
+          CLEAN_REL="$(printf '%s' "$MICA_KEYSTORE_BASE64" | tr -d '[:space:]')"
+          if [ -n "$CLEAN_REL" ] && [ -n "$MICA_STORE_PASSWORD" ]; then
+            if printf '%s' "$CLEAN_REL" | base64 -d > "${{ runner.temp }}/mica.jks" 2>/dev/null; then
+              echo "keystore_path=${{ runner.temp }}/mica.jks" >> "$GITHUB_OUTPUT"
+            else
+              rm -f "${{ runner.temp }}/mica.jks"
+              echo "::warning::MICA_KEYSTORE_BASE64 was not valid base64; skipping release signing."
+            fi
           fi
 
       - name: Build Debug APK
