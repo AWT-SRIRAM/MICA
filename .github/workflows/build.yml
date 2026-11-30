@@ -3,7 +3,16 @@ name: Build MICA APK
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional release tag (e.g. v0.8.5) to publish for in-app Settings updater"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -97,3 +106,38 @@ jobs:
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
           if-no-files-found: warn
+
+      - name: Prepare Release APK (on version tag or release_tag input)
+        id: rel
+        env:
+          INPUT_TAG: ${{ github.event.inputs.release_tag }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          TAG=""
+          if [ "$REF_TYPE" = "tag" ]; then
+            TAG="$REF_NAME"
+          elif [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          fi
+          if [ -n "$TAG" ]; then
+            SRC_APK="$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -n 1 || true)"
+            if [ -z "$SRC_APK" ]; then
+              SRC_APK="$(ls app/build/outputs/apk/debug/*.apk 2>/dev/null | head -n 1 || true)"
+            fi
+            if [ -n "$SRC_APK" ]; then
+              DEST_APK="${{ runner.temp }}/MICA-${TAG}-arm64.apk"
+              cp "$SRC_APK" "$DEST_APK"
+              echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+              echo "apk_path=$DEST_APK" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+      - name: Publish GitHub Release for Settings Updater
+        if: ${{ steps.rel.outputs.tag != '' && steps.rel.outputs.apk_path != '' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.rel.outputs.tag }}
+          name: MICA ${{ steps.rel.outputs.tag }}
+          files: ${{ steps.rel.outputs.apk_path }}
+          generate_release_notes: true
