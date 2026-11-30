@@ -4834,6 +4834,9 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
     }
     if (showWhatsNewDialog) {
         val releases = listOf(
+            "v0.8.7" to listOf(
+                "Cumulative clean release notes in Settings & update popup (v0.8.7 down to v0.8.3)",
+            ),
             "v0.8.6" to listOf(
                 "Added in-app What's New release history in Settings (v0.8.6, v0.8.5, v0.8.4, v0.8.3)",
                 "Cleaned up update dialog changelog (removed raw GitHub compare URLs)",
