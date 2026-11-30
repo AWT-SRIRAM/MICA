@@ -140,4 +140,5 @@ jobs:
           tag_name: ${{ steps.rel.outputs.tag }}
           name: MICA ${{ steps.rel.outputs.tag }}
           files: ${{ steps.rel.outputs.apk_path }}
-          generate_release_notes: true
+          body_path: CHANGELOG.md
+          generate_release_notes: false
