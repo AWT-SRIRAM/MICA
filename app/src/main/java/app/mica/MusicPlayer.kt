@@ -861,7 +861,7 @@ fun MusicPlayerScreen(
 
             // 5. Playback Controls Row: Shuffle/Loop Toggle | Prev | BIG CIRCULAR WHITE PLAY/PAUSE (64dp) | Next | Sleep Timer
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -955,11 +955,11 @@ fun MusicPlayerScreen(
 
             Spacer(Modifier.height(14.dp))
 
-            // 6. Bottom Utilities Row: Cast & Lyrics on LEFT, Download & Share on RIGHT (Screenshot_20261119_132515.jpg)
+            // 6. Bottom Utilities Row: Cast & Lyrics on LEFT, Download & Share on RIGHT
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 6.dp),
+                    .padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
