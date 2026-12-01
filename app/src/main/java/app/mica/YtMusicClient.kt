@@ -1072,6 +1072,8 @@ object YtMusicClient {
             }
             val pipedRes = fetchVideoStreamFromPiped(videoId)
             if (pipedRes != null && pipedRes.url.isNotBlank()) return@coroutineScope pipedRes
+            val invRes = AltMusicEngineClient.resolveVideoStream(videoId)
+            if (invRes != null && invRes.url.isNotBlank()) return@coroutineScope invRes
             fetchVideoFromWatchHtml(videoId)
         }
     }

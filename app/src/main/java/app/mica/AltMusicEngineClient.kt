@@ -163,4 +163,42 @@ object AltMusicEngineClient {
         }
         null
     }
+
+    suspend fun resolveVideoStream(videoId: String): YtResolvedStream? = withContext(Dispatchers.IO) {
+        val cleanVid = videoId.trim()
+        if (cleanVid.isBlank()) return@withContext null
+        for (host in invidiousHosts) {
+            try {
+                val vBody = fetchJson("$host/api/v1/videos/$cleanVid", 4000) ?: continue
+                val vJson = JSONObject(vBody)
+                val vTitle = vJson.optString("title", "").trim()
+                val vAuthor = vJson.optString("author", "").trim()
+                val vThumb = "https://i.ytimg.com/vi/$cleanVid/hqdefault.jpg"
+                val hls = vJson.optString("hlsUrl", "").trim()
+                if (hls.isNotBlank()) {
+                    return@withContext YtResolvedStream(hls, "MICA-Android/1.0", isVideo = true, title = vTitle, author = vAuthor, thumbUrl = vThumb)
+                }
+                val formats = vJson.optJSONArray("formatStreams")
+                var bestUrl = ""
+                var bestHeight = 0
+                if (formats != null) {
+                    for (i in 0 until formats.length()) {
+                        val f = formats.optJSONObject(i) ?: continue
+                        val u = f.optString("url", "").trim()
+                        val res = f.optString("resolution", "")
+                        val h = Regex("""\d+""").find(res)?.value?.toIntOrNull() ?: 0
+                        if (u.isNotBlank() && h >= bestHeight) {
+                            bestHeight = h
+                            bestUrl = u
+                        }
+                    }
+                }
+                if (bestUrl.isNotBlank()) {
+                    Log.d(TAG, "Resolved video via Invidious ($host): $cleanVid")
+                    return@withContext YtResolvedStream(bestUrl, "MICA-Android/1.0", isVideo = true, title = vTitle, author = vAuthor, thumbUrl = vThumb)
+                }
+            } catch (_: Exception) {}
+        }
+        null
+    }
 }
