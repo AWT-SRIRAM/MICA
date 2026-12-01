@@ -596,11 +596,12 @@ fun YourLibraryScreen(
                         isImportingSpotify = true
                         importError = null
                         scope.launch(Dispatchers.IO) {
-                            val micaMatch = Regex("""mica://(?:playlist|p)\?(c|gz|data)=([A-Za-z0-9_-]+)""").find(url)
+                            val micaTextMatch = Regex("""MICA:PLAYLIST:([A-Za-z0-9_-]+)""").find(url)
+                            val micaMatch = micaTextMatch ?: Regex("""mica://(?:playlist|p)\?(c|gz|data)=([A-Za-z0-9_-]+)""").find(url)
                             if (micaMatch != null) {
                                 val importedOk = runCatching {
-                                    val mode = micaMatch.groupValues[1]
-                                    val b64 = micaMatch.groupValues[2]
+                                    val mode = if (micaTextMatch != null) "c" else micaMatch.groupValues[1]
+                                    val b64 = if (micaTextMatch != null) micaTextMatch.groupValues[1] else micaMatch.groupValues[2]
                                     val rawBytes = Base64.decode(b64, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
                                     val dao = Store.db(context).dao()
                                     val now = System.currentTimeMillis()
@@ -1223,11 +1224,11 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
         bos.toByteArray(),
         Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
     )
-    val shareLink = "mica://p?c=$encoded"
-    if (entries.size > 20) {
-        return "MICA Playlist: $name (${entries.size} songs)\nImport in MICA -> Library -> Import Playlist:\n$shareLink"
-    }
-    val previewLines = entries.take(5).mapIndexed { idx, row -> "${idx + 1}. ${row.title}" }.joinToString("\n")
+    val shareCode = "MICA:PLAYLIST:$encoded"
+    val previewLines = entries.take(5).mapIndexed { idx, row ->
+        val cleanTitle = row.title.substringBefore(" • ").trim()
+        "${idx + 1}. $cleanTitle"
+    }.joinToString("\n")
     val moreLine = if (entries.size > 5) "\n...and ${entries.size - 5} more songs" else ""
-    return "MICA Playlist: $name (${entries.size} songs)\n$previewLines$moreLine\n\nImport in MICA -> Library -> Import Playlist:\n$shareLink"
+    return "MICA Playlist: $name (${entries.size} songs)\n$previewLines$moreLine\n\nPaste in MICA -> Library -> Import Playlist:\n$shareCode"
 }
