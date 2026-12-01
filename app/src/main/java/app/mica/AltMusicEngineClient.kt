@@ -98,10 +98,10 @@ object AltMusicEngineClient {
         out
     }
 
-    suspend fun resolveAudioStream(title: String, artist: String, videoId: String = ""): AudioStreamResolver.ResolvedAudio? = withContext(Dispatchers.IO) {
+    suspend fun resolveAudioStream(title: String, artist: String, videoId: String = ""): ResolvedAudio? = withContext(Dispatchers.IO) {
         if (videoId.startsWith("audius_")) {
             val id = videoId.removePrefix("audius_")
-            return@withContext AudioStreamResolver.ResolvedAudio(
+            return@withContext ResolvedAudio(
                 streamUrl = "$AUDIUS_DISCOVERY/tracks/$id/stream?app_name=MICA",
                 sourceQuality = "Audius MP3 Stream",
                 hdThumbUrl = "",
@@ -141,7 +141,7 @@ object AltMusicEngineClient {
                 }
                 if (bestAudioUrl.isNotBlank()) {
                     Log.d(TAG, "Resolved audio via Invidious ($host): $title")
-                    return@withContext AudioStreamResolver.ResolvedAudio(
+                    return@withContext ResolvedAudio(
                         streamUrl = bestAudioUrl,
                         sourceQuality = "Invidious Audio Stream",
                         hdThumbUrl = "https://i.ytimg.com/vi/$targetVid/hqdefault.jpg",
@@ -154,7 +154,7 @@ object AltMusicEngineClient {
         // Last-resort Audius search
         val audiusMatch = searchTracks(q, limit = 1).firstOrNull { it.directStreamUrl.isNotBlank() }
         if (audiusMatch != null) {
-            return@withContext AudioStreamResolver.ResolvedAudio(
+            return@withContext ResolvedAudio(
                 streamUrl = audiusMatch.directStreamUrl,
                 sourceQuality = "Audius MP3 Stream",
                 hdThumbUrl = audiusMatch.thumbUrl,
