@@ -129,21 +129,8 @@ jobs:
             if [ -n "$SRC_APK" ]; then
               DEST_APK="${{ runner.temp }}/MICA-${TAG}-arm64.apk"
               cp "$SRC_APK" "$DEST_APK"
-              NOTES_FILE="${{ runner.temp }}/RELEASE_NOTES.md"
-              awk -v tag="$TAG" '
-                BEGIN { found=0 }
-                /^### / {
-                  if (found) exit
-                  if (index($0, tag) > 0) { found=1; next }
-                }
-                found { print }
-              ' CHANGELOG.md > "$NOTES_FILE"
-              if [ ! -s "$NOTES_FILE" ]; then
-                cp CHANGELOG.md "$NOTES_FILE"
-              fi
               echo "tag=$TAG" >> "$GITHUB_OUTPUT"
               echo "apk_path=$DEST_APK" >> "$GITHUB_OUTPUT"
-              echo "notes_path=$NOTES_FILE" >> "$GITHUB_OUTPUT"
             fi
           fi
 
@@ -154,5 +141,5 @@ jobs:
           tag_name: ${{ steps.rel.outputs.tag }}
           name: MICA ${{ steps.rel.outputs.tag }}
           files: ${{ steps.rel.outputs.apk_path }}
-          body_path: ${{ steps.rel.outputs.notes_path }}
+          body_path: CHANGELOG.md
           generate_release_notes: false

@@ -41,20 +41,28 @@ object UpdateChecker {
         return false
     }
 
-    private fun extractLatestSection(rawBody: String, tagName: String): String {
+    private fun extractLatestSection(rawBody: String, currentVer: String): String {
         val lines = rawBody.lines()
             .filterNot { it.contains("Full Changelog", ignoreCase = true) || it.trimStart().startsWith("https://github.com/") }
-        val ver = tagName.trim().removePrefix("v").removePrefix("V")
-        val startIdx = lines.indexOfFirst {
-            val t = it.trim()
-            t.startsWith("### ") && ver.isNotBlank() && t.contains(ver, ignoreCase = true)
+        val hasHeaders = lines.any { it.trim().startsWith("### ") }
+        if (!hasHeaders) return lines.joinToString("\n").trim()
+
+        val out = mutableListOf<String>()
+        var includeCurrentSection = false
+        for (line in lines) {
+            val trimmed = line.trim()
+            if (trimmed.startsWith("### ")) {
+                val verToken = trimmed.removePrefix("### ").trim().split(' ').firstOrNull().orEmpty()
+                includeCurrentSection = isNewerVersion(verToken, currentVer)
+                if (includeCurrentSection) {
+                    if (out.isNotEmpty()) out.add("")
+                    out.add(verToken)
+                }
+            } else if (includeCurrentSection && trimmed.isNotBlank()) {
+                out.add(trimmed)
+            }
         }
-        if (startIdx < 0) return lines.joinToString("\n").trim()
-        val endIdx = ((startIdx + 1) until lines.size).firstOrNull { lines[it].trim().startsWith("### ") } ?: lines.size
-        return lines.subList(startIdx + 1, endIdx)
-            .map { it.trimStart('#', ' ') }
-            .joinToString("\n")
-            .trim()
+        return if (out.isNotEmpty()) out.joinToString("\n").trim() else lines.joinToString("\n").trim()
     }
 
     private fun fetchReleaseJson(urlStr: String): Pair<Int, JSONObject?> {
@@ -136,7 +144,7 @@ object UpdateChecker {
 
             val tagName = json.optString("tag_name", "").trim()
             val releaseTitle = json.optString("name", tagName).trim()
-            val changelog = extractLatestSection(json.optString("body", ""), tagName)
+            val changelog = extractLatestSection(json.optString("body", ""), currentVer)
             val htmlUrl = json.optString("html_url", "https://github.com/AWT-SRIRAM/MICA/releases").trim()
 
             var apkDownloadUrl = ""
