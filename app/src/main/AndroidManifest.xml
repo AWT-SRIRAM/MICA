@@ -28,7 +28,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" /><data android:scheme="file" />
-                <data android:mimeType="application/octet-stream" />
                 <data android:mimeType="application/x-matroska" />
                 <data android:mimeType="application/mp4" />
                 <data android:mimeType="application/ogg" />
@@ -39,6 +38,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
                 <data android:scheme="file" />
+                <data android:host="*" />
                 <data android:mimeType="*/*" />
                 <data android:pathPattern=".*\.mp4" />
                 <data android:pathPattern=".*\.mkv" />
@@ -55,7 +55,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="video/*" />
                 <data android:mimeType="audio/*" />
-                <data android:mimeType="application/octet-stream" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
             <intent-filter>

@@ -1218,6 +1218,8 @@ fun EmptyNotice(text: String, palette: AppPalette) {
     }
 }
 
+private val playlistShareLinkCache = android.util.LruCache<String, String>(32)
+
 /** Builds a short clickable https:// link for any MICA playlist (falls back to mica://p?c=... if offline). */
 fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): String {
     val sb = StringBuilder()
@@ -1243,7 +1245,9 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
         bos.toByteArray(),
         Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
     )
-    val payloadBytes = "MICA:PLAYLIST:$encoded".toByteArray(Charsets.UTF_8)
+    val payload = "MICA:PLAYLIST:$encoded"
+    playlistShareLinkCache.get(payload)?.let { return it }
+    val payloadBytes = payload.toByteArray(Charsets.UTF_8)
     val shortUrl = runCatching {
         val conn = (java.net.URL("https://paste.rs/").openConnection() as java.net.HttpURLConnection).apply {
             requestMethod = "POST"
@@ -1260,5 +1264,6 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
                 .takeIf { it.startsWith("https://paste.rs/") || it.startsWith("http://paste.rs/") }
         } else null
     }.getOrNull()
+    if (shortUrl != null) playlistShareLinkCache.put(payload, shortUrl)
     return shortUrl ?: "mica://p?c=$encoded"
 }
