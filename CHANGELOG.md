@@ -1,3 +1,6 @@
+### v0.9.5
+• Shared playlists now format cleanly as 5-7 lines of text with a MICA playlist code
+
 ### v0.9.4
 • Instant, fluid bottom navigation bar with zero tap delay (60fps default, 120fps option in Settings)
 • Instant Next / Previous song swipe (stops previous track right away instead of keeping it playing)
