@@ -51,7 +51,10 @@ object UpdateChecker {
         }
         if (startIdx < 0) return lines.joinToString("\n").trim()
         val endIdx = ((startIdx + 1) until lines.size).firstOrNull { lines[it].trim().startsWith("### ") } ?: lines.size
-        return lines.subList(startIdx, endIdx).joinToString("\n").trim()
+        return lines.subList(startIdx + 1, endIdx)
+            .map { it.trimStart('#', ' ') }
+            .joinToString("\n")
+            .trim()
     }
 
     private fun fetchReleaseJson(urlStr: String): Pair<Int, JSONObject?> {

@@ -132,7 +132,7 @@ jobs:
                 BEGIN { found=0 }
                 /^### / {
                   if (found) exit
-                  if (index($0, tag) > 0) { found=1; print; next }
+                  if (index($0, tag) > 0) { found=1; next }
                 }
                 found { print }
               ' CHANGELOG.md > "$NOTES_FILE"
