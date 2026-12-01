@@ -1,3 +1,6 @@
+### v0.9.8
+• Playlist sharing now outputs a single short clickable link (no extra text)
+
 ### v0.9.7
 • Added 320 KBPS / 160 KBPS audio quality badge in the music player
 • Higher video streaming quality (up to 4K when available)

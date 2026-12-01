@@ -596,8 +596,27 @@ fun YourLibraryScreen(
                         isImportingSpotify = true
                         importError = null
                         scope.launch(Dispatchers.IO) {
-                            val micaTextMatch = Regex("""MICA:PLAYLIST:([A-Za-z0-9_-]+)""").find(url)
-                            val micaMatch = micaTextMatch ?: Regex("""mica://(?:playlist|p)\?(c|gz|data)=([A-Za-z0-9_-]+)""").find(url)
+                            var resolvedInput = url.trim()
+                            if (resolvedInput.startsWith("https://paste.rs/", ignoreCase = true) ||
+                                resolvedInput.startsWith("http://paste.rs/", ignoreCase = true) ||
+                                resolvedInput.startsWith("https://dpaste.org/", ignoreCase = true)
+                            ) {
+                                val rawUrl = if (resolvedInput.contains("dpaste.org/") && !resolvedInput.endsWith("/raw")) {
+                                    resolvedInput.trimEnd('/') + "/raw"
+                                } else resolvedInput
+                                val fetched = runCatching {
+                                    val c = (java.net.URL(rawUrl).openConnection() as java.net.HttpURLConnection).apply {
+                                        connectTimeout = 5000
+                                        readTimeout = 5000
+                                        instanceFollowRedirects = true
+                                    }
+                                    if (c.responseCode in 200..299) c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+                                    else null
+                                }.getOrNull()
+                                if (!fetched.isNullOrBlank()) resolvedInput = fetched
+                            }
+                            val micaTextMatch = Regex("""MICA:PLAYLIST:([A-Za-z0-9_-]+)""").find(resolvedInput)
+                            val micaMatch = micaTextMatch ?: Regex("""mica://(?:playlist|p)\?(c|gz|data)=([A-Za-z0-9_-]+)""").find(resolvedInput)
                             if (micaMatch != null) {
                                 val importedOk = runCatching {
                                     val mode = if (micaTextMatch != null) "c" else micaMatch.groupValues[1]
@@ -1199,7 +1218,7 @@ fun EmptyNotice(text: String, palette: AppPalette) {
     }
 }
 
-/** Builds an ultra-compact DEFLATE-compressed `mica://p?c=...` share message for any playlist. */
+/** Builds a short clickable https:// link for any MICA playlist (falls back to mica://p?c=... if offline). */
 fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): String {
     val sb = StringBuilder()
     sb.append(name.replace('\n', ' ').replace('\t', ' ')).append('\n')
@@ -1224,11 +1243,20 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
         bos.toByteArray(),
         Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
     )
-    val shareCode = "MICA:PLAYLIST:$encoded"
-    val previewLines = entries.take(5).mapIndexed { idx, row ->
-        val cleanTitle = row.title.substringBefore(" • ").trim()
-        "${idx + 1}. $cleanTitle"
-    }.joinToString("\n")
-    val moreLine = if (entries.size > 5) "\n...and ${entries.size - 5} more songs" else ""
-    return "MICA Playlist: $name (${entries.size} songs)\n$previewLines$moreLine\n\nPaste in MICA -> Library -> Import Playlist:\n$shareCode"
+    val payload = "MICA:PLAYLIST:$encoded"
+    val shortUrl = runCatching {
+        val conn = (java.net.URL("https://paste.rs/").openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 4500
+            readTimeout = 4500
+            doOutput = true
+            setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+        }
+        conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+        if (conn.responseCode in 200..299) {
+            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+                .takeIf { it.startsWith("https://paste.rs/") }
+        } else null
+    }.getOrNull()
+    return shortUrl ?: "mica://p?c=$encoded"
 }
