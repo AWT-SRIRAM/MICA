@@ -738,9 +738,13 @@ fun MusicPlayerScreen(
                             (item.uri.endsWith(".flac", ignoreCase = true) || item.uri.contains("flac", ignoreCase = true) || item.uri.contains("motherearth", ignoreCase = true) || audioCodec.contains("flac"))
                         val isAlac = !item.uri.contains("googlevideo") && !item.uri.contains("saavn") &&
                             (item.uri.endsWith(".alac", ignoreCase = true) || (item.uri.endsWith(".m4a", ignoreCase = true) && item.title.contains("ALAC", ignoreCase = true)) || audioCodec.contains("alac"))
+                        val is320 = item.uri.contains("_320.mp4") || item.uri.contains("saavn") || item.uri.contains("audius") || (mediaInfo?.overallBitrateKbps ?: 0) >= 300
+                        val is160 = item.uri.contains("googlevideo")
                         val badgeText = when {
                             isFlac -> "LOSSLESS FLAC"
                             isAlac -> "LOSSLESS ALAC"
+                            is320 -> "320 KBPS"
+                            is160 -> "160 KBPS"
                             else -> null
                         }
                         if (badgeText != null) {

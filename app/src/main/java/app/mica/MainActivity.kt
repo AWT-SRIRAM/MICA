@@ -4352,7 +4352,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
             }
             item(key = "display_performance") {
                 var highRefreshRate by remember(epoch) {
-                    mutableStateOf(prefs.getBoolean("enable_high_refresh_rate", true))
+                    mutableStateOf(prefs.getBoolean("enable_high_refresh_rate", false))
                 }
                 SettingsGlassCard(palette) {
                     Text(

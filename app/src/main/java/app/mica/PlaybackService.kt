@@ -1931,8 +1931,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
                                 m.addOption(":clock-synchro=0")
                                 m.addOption(":http-reconnect=1")
                                 m.addOption(":http-forward-cookies")
-                                // Prefer 1080p high definition for HLS/DASH video streams
-                                m.addOption(":adaptive-maxheight=1080")
+                                // Prefer up to 4K / 2160p high definition for HLS/DASH video streams
+                                m.addOption(":adaptive-maxheight=2160")
                                 m.addOption(":adaptive-logic=highest")
                                 // Force HLS VOD streams to start at the first segment, not the live edge
                                 m.addOption(":no-hls-live-edge")

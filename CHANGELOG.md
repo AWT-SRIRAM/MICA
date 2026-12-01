@@ -1,3 +1,8 @@
+### v0.9.7
+• Added 320 KBPS / 160 KBPS audio quality badge in the music player
+• Higher video streaming quality (up to 4K when available)
+• Fixed the 120Hz toggle in Settings to match the 60fps default
+
 ### v0.9.6
 • Fixed app signing key consistency so future updates install without uninstalling
 
