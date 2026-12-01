@@ -596,7 +596,7 @@ fun YourLibraryScreen(
                         isImportingSpotify = true
                         importError = null
                         scope.launch(Dispatchers.IO) {
-                            val micaMatch = Regex("""mica://playlist\?(c|gz|data)=([A-Za-z0-9_-]+)""").find(url)
+                            val micaMatch = Regex("""mica://(?:playlist|p)\?(c|gz|data)=([A-Za-z0-9_-]+)""").find(url)
                             if (micaMatch != null) {
                                 val importedOk = runCatching {
                                     val mode = micaMatch.groupValues[1]
@@ -1198,7 +1198,7 @@ fun EmptyNotice(text: String, palette: AppPalette) {
     }
 }
 
-/** Builds an ultra-compact DEFLATE-compressed `mica://playlist?c=...` share message for any playlist. */
+/** Builds an ultra-compact DEFLATE-compressed `mica://p?c=...` share message for any playlist. */
 fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): String {
     val sb = StringBuilder()
     sb.append(name.replace('\n', ' ').replace('\t', ' ')).append('\n')
@@ -1209,8 +1209,9 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
             val parts = u.removePrefix("resolve://spotify/").split("::")
             val id = parts.getOrNull(0).orEmpty()
             val title = parts.getOrNull(1).orEmpty().ifBlank { t.substringBefore(" • ") }
-            val artist = parts.getOrNull(2).orEmpty().ifBlank { if (t.contains(" • ")) t.substringAfter(" • ") else "" }
-            sb.append("s\t").append(id).append('\t').append(title).append('\t').append(artist).append('\n')
+            val fullArtist = parts.getOrNull(2).orEmpty().ifBlank { if (t.contains(" • ")) t.substringAfter(" • ") else "" }
+            val primaryArtist = fullArtist.substringBefore(',').substringBefore('&').trim()
+            sb.append("s\t").append(id).append('\t').append(title).append('\t').append(primaryArtist).append('\n')
         } else {
             sb.append(u).append('\t').append(t).append('\n')
         }
@@ -1222,8 +1223,11 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
         bos.toByteArray(),
         Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
     )
-    val shareLink = "mica://playlist?c=$encoded"
-    val previewLines = entries.take(8).mapIndexed { idx, row -> "${idx + 1}. ${row.title}" }.joinToString("\n")
-    val moreLine = if (entries.size > 8) "\n...and ${entries.size - 8} more songs" else ""
-    return "MICA Playlist: $name (${entries.size} songs)\n$previewLines$moreLine\n\nCopy & paste this link in MICA -> Library -> Import Playlist:\n$shareLink"
+    val shareLink = "mica://p?c=$encoded"
+    if (entries.size > 20) {
+        return "MICA Playlist: $name (${entries.size} songs)\nImport in MICA -> Library -> Import Playlist:\n$shareLink"
+    }
+    val previewLines = entries.take(5).mapIndexed { idx, row -> "${idx + 1}. ${row.title}" }.joinToString("\n")
+    val moreLine = if (entries.size > 5) "\n...and ${entries.size - 5} more songs" else ""
+    return "MICA Playlist: $name (${entries.size} songs)\n$previewLines$moreLine\n\nImport in MICA -> Library -> Import Playlist:\n$shareLink"
 }

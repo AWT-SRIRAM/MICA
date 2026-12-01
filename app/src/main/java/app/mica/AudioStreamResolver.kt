@@ -145,11 +145,10 @@ object AudioStreamResolver {
                 }
             }
 
-            // Give JioSaavn up to 900ms for 320k AAC audiophile quality (only accept if language matches when YouTube ID is available)
+            // Give JioSaavn up to 900ms for 320k AAC audiophile quality (enforce language match for all tracks)
             val jio = withTimeoutOrNull(900) { jioDeferred.await() }
             val jioLang = jio?.language?.lowercase().orEmpty()
             val jioLangAcceptable = jio != null && (
-                cleanYtId.isBlank() ||
                 jioLang.isBlank() ||
                 jioLang == "english" ||
                 jioLang in preferredLangs ||
@@ -159,7 +158,8 @@ object AudioStreamResolver {
                 val resolved = ResolvedAudio(
                     streamUrl = jio.streamUrl,
                     sourceQuality = "JioSaavn 320kbps AAC",
-                    hdThumbUrl = if (jio.thumbUrl.isNotBlank()) jio.thumbUrl else YtMusicClient.boostThumbResolution(rawThumbUrl, cleanYtId),
+                    hdThumbUrl = rawThumbUrl.takeIf { it.startsWith("http") }
+                        ?: jio.thumbUrl.ifBlank { YtMusicClient.boostThumbResolution(rawThumbUrl, cleanYtId) },
                     userAgent = DEFAULT_WEB_UA,
                 )
                 resolutionCache.put(key, resolved)
@@ -183,11 +183,19 @@ object AudioStreamResolver {
 
             // If JioSaavn finishes slightly later
             val jioLate = jioDeferred.await()
-            if (jioLate != null && jioLate.streamUrl.isNotBlank()) {
+            val jioLateLang = jioLate?.language?.lowercase().orEmpty()
+            val jioLateAcceptable = jioLate != null && (
+                jioLateLang.isBlank() ||
+                jioLateLang == "english" ||
+                jioLateLang in preferredLangs ||
+                (explicitOtherLang != null && jioLateLang == explicitOtherLang)
+            )
+            if (jioLate != null && jioLate.streamUrl.isNotBlank() && jioLateAcceptable) {
                 val resolved = ResolvedAudio(
                     streamUrl = jioLate.streamUrl,
                     sourceQuality = "JioSaavn 320kbps AAC",
-                    hdThumbUrl = if (jioLate.thumbUrl.isNotBlank()) jioLate.thumbUrl else YtMusicClient.boostThumbResolution(rawThumbUrl, cleanYtId),
+                    hdThumbUrl = rawThumbUrl.takeIf { it.startsWith("http") }
+                        ?: jioLate.thumbUrl.ifBlank { YtMusicClient.boostThumbResolution(rawThumbUrl, cleanYtId) },
                     userAgent = DEFAULT_WEB_UA,
                 )
                 resolutionCache.put(key, resolved)
@@ -199,12 +207,20 @@ object AudioStreamResolver {
         // Sequential fallback when resolving by title/artist text only (3-sec timeout for college Wi-Fi)
         withTimeoutOrNull(3000) {
             try {
-                val jio = JioSaavnClient.resolve320kbps(title, artist)
-                if (jio != null && jio.streamUrl.isNotBlank()) {
+                val jio = JioSaavnClient.resolve320kbps(title, artist, preferredLangs)
+                val jioLang = jio?.language?.lowercase().orEmpty()
+                val ok = jio != null && jio.streamUrl.isNotBlank() && (
+                    jioLang.isBlank() ||
+                    jioLang == "english" ||
+                    jioLang in preferredLangs ||
+                    (explicitOtherLang != null && jioLang == explicitOtherLang)
+                )
+                if (ok && jio != null) {
                     val resolved = ResolvedAudio(
                         streamUrl = jio.streamUrl,
                         sourceQuality = "JioSaavn 320kbps AAC",
-                        hdThumbUrl = if (jio.thumbUrl.isNotBlank()) jio.thumbUrl else YtMusicClient.boostThumbResolution(rawThumbUrl, ytVideoId),
+                        hdThumbUrl = rawThumbUrl.takeIf { it.startsWith("http") }
+                            ?: jio.thumbUrl.ifBlank { YtMusicClient.boostThumbResolution(rawThumbUrl, ytVideoId) },
                         userAgent = DEFAULT_WEB_UA,
                     )
                     resolutionCache.put(key, resolved)

@@ -1,3 +1,10 @@
+### v0.9.2
+- Update popup now shows only the new version's changes
+- Fixed music artwork/audio mismatches and Hindi/Kannada/Telugu wrong-language fallback on Spotify tracks
+- Balanced Loop icon size (`19dp`) to match Shuffle
+- Shorter MICA playlist share links (`mica://p?c=...`)
+- Restored fluid S26 Ultra-style dock bar horizontal drag & spring stretch animation
+
 ### v0.9.1
 - Ultra-compact playlist share links (`mica://playlist?c=...`, ~75-80% shorter)
 - Changelog in Settings now only appears when a new update is available

@@ -2833,16 +2833,50 @@ private fun LibraryHome(
                 var visualIdx by remember(activeIdx) { mutableIntStateOf(activeIdx) }
                 val animatedSlot by animateFloatAsState(
                     targetValue = dragSlot ?: visualIdx.toFloat(),
-                    animationSpec = if (dragSlot != null) spring(stiffness = Spring.StiffnessHigh) else spring(dampingRatio = 0.80f, stiffness = 780f),
+                    animationSpec = if (dragSlot != null) {
+                        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
+                    } else {
+                        spring(dampingRatio = 0.70f, stiffness = 460f)
+                    },
                     label = "crystalDockSlot",
                 )
                 val lensScale by animateFloatAsState(
-                    targetValue = if (dragSlot != null) 1.06f else 1f,
-                    animationSpec = MotionSpec.PressSpring,
+                    targetValue = if (dragSlot != null) 1.08f else 1f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f),
                     label = "crystalLensScale",
                 )
                 Box(
-                    Modifier.fillMaxSize()
+                    Modifier
+                        .fillMaxSize()
+                        .pointerInput(tabWidthPx) {
+                            var lastHapticSlot = -1
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    val slot = (offset.x / tabWidthPx - 0.5f).coerceIn(0f, (dockTabs.size - 1).toFloat())
+                                    dragSlot = slot
+                                    lastHapticSlot = slot.roundToInt()
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    change.consume()
+                                    val slot = (change.position.x / tabWidthPx - 0.5f).coerceIn(0f, (dockTabs.size - 1).toFloat())
+                                    dragSlot = slot
+                                    val nearest = slot.roundToInt()
+                                    if (nearest != lastHapticSlot) {
+                                        lastHapticSlot = nearest
+                                        runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                                    }
+                                },
+                                onDragEnd = {
+                                    val target = (dragSlot ?: visualIdx.toFloat()).roundToInt().coerceIn(0, dockTabs.lastIndex)
+                                    dragSlot = null
+                                    visualIdx = target
+                                    switchDockTab(dockTabs[target].first)
+                                },
+                                onDragCancel = {
+                                    dragSlot = null
+                                },
+                            )
+                        }
                 ) {
                     val dropletShape = CircleShape
                     Box(
@@ -2850,9 +2884,10 @@ private fun LibraryHome(
                             .width(tabWidth)
                             .fillMaxHeight()
                             .graphicsLayer {
+                                val velocityStretch = (animatedSlot - (dragSlot ?: visualIdx.toFloat())).absoluteValue.coerceAtMost(0.35f) * 0.14f
                                 translationX = animatedSlot * tabWidthPx
-                                scaleX = lensScale
-                                scaleY = lensScale
+                                scaleX = lensScale + velocityStretch
+                                scaleY = lensScale - velocityStretch * 0.4f
                             }
                             .clip(dropletShape)
                             .background(

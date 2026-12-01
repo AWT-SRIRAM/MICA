@@ -201,20 +201,32 @@ fun MusicPlayerScreen(
                 // Online stream or lazy resolve track
                 t = item.title
                 a = item.artist.ifBlank { "YouTube Music" }
-                val meta = TrackArtworkStore.findMeta(activity, item.uri, item.title)
-                val thumb = item.thumbUri?.takeIf { it.isNotBlank() } ?: meta?.thumbUrl
-                val localCover = meta?.localCoverPath?.takeIf { it.isNotBlank() && java.io.File(it).exists() }
-                if (localCover != null) {
-                    cover = runCatching { android.graphics.BitmapFactory.decodeFile(localCover) }.getOrNull()
-                }
-                if (cover == null && !thumb.isNullOrBlank()) {
+                val directThumb = item.thumbUri?.takeIf { it.startsWith("http") }
+                if (directThumb != null) {
                     cover = runCatching {
-                        val conn = java.net.URL(thumb).openConnection() as java.net.HttpURLConnection
+                        val conn = java.net.URL(directThumb).openConnection() as java.net.HttpURLConnection
                         conn.connectTimeout = 4000
                         conn.readTimeout = 4000
                         conn.setRequestProperty("Connection", "keep-alive")
                         conn.inputStream.use { android.graphics.BitmapFactory.decodeStream(it) }
                     }.getOrNull()
+                }
+                if (cover == null) {
+                    val meta = TrackArtworkStore.findMeta(activity, item.uri, item.title)
+                    val thumb = item.thumbUri?.takeIf { it.isNotBlank() } ?: meta?.thumbUrl
+                    val localCover = meta?.localCoverPath?.takeIf { it.isNotBlank() && java.io.File(it).exists() }
+                    if (localCover != null) {
+                        cover = runCatching { android.graphics.BitmapFactory.decodeFile(localCover) }.getOrNull()
+                    }
+                    if (cover == null && !thumb.isNullOrBlank()) {
+                        cover = runCatching {
+                            val conn = java.net.URL(thumb).openConnection() as java.net.HttpURLConnection
+                            conn.connectTimeout = 4000
+                            conn.readTimeout = 4000
+                            conn.setRequestProperty("Connection", "keep-alive")
+                            conn.inputStream.use { android.graphics.BitmapFactory.decodeStream(it) }
+                        }.getOrNull()
+                    }
                 }
             }
 
@@ -886,7 +898,7 @@ fun MusicPlayerScreen(
                             painter = painterResource(R.drawable.ic_loop_exchange),
                             contentDescription = "Loop",
                             tint = tint,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     } else {
                         Icon(
