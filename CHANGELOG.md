@@ -1,3 +1,6 @@
+### v0.9.11
+• Added automatic backup video engine when YouTube blocks VPN or Wi-Fi connections
+
 ### v0.9.10
 • Fixed MICA appearing for PDF and DOCX files (only shows for video and audio)
 • Added "Creating shareable link..." feedback and link caching for faster playlist sharing
