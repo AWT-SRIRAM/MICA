@@ -1481,31 +1481,72 @@ object YtMusicClient {
         val cacheKey = "$title::$artist".lowercase()
         lyricsCache.get(cacheKey)?.let { return@withContext it }
 
-        try {
-            val cleanTitle = title.replace(Regex("""\(.*?\)|\[.*?\]"""), "").trim()
-            val cleanArtist = artist.replace(Regex("""\(.*?\)|\[.*?\]"""), "").trim()
-            val encTitle = URLEncoder.encode(cleanTitle, "UTF-8")
-            val encArtist = URLEncoder.encode(cleanArtist, "UTF-8")
-            val targetUrl = "$LRCLIB_API?track_name=$encTitle&artist_name=$encArtist"
+        fun parseLrcJson(json: JSONObject): String? {
+            val synced = if (!json.isNull("syncedLyrics")) json.optString("syncedLyrics", "").trim() else ""
+            if (synced.isNotBlank() && !synced.equals("null", ignoreCase = true)) return synced
+            val plain = if (!json.isNull("plainLyrics")) json.optString("plainLyrics", "").trim() else ""
+            if (plain.isNotBlank() && !plain.equals("null", ignoreCase = true)) return plain
+            return null
+        }
 
-            val conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
+        fun getJson(urlStr: String): String? = runCatching {
+            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 3000
                 readTimeout = 3500
-                setRequestProperty("User-Agent", "MSPlayer/0.7.0 (Android; OpenSource)")
+                setRequestProperty("User-Agent", "MICA/1.0 (Android; OpenSource)")
                 setRequestProperty("Connection", "keep-alive")
             }
-
             if (conn.responseCode in 200..299) {
-                val json = JSONObject(BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() })
-                val synced = if (!json.isNull("syncedLyrics")) json.optString("syncedLyrics", "").trim() else ""
-                if (synced.isNotBlank() && !synced.equals("null", ignoreCase = true)) {
-                    lyricsCache.put(cacheKey, synced)
-                    return@withContext synced
+                BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+            } else {
+                conn.disconnect()
+                null
+            }
+        }.getOrNull()
+
+        try {
+            val cleanTitle = title
+                .replace(Regex("""\(.*?\)|\[.*?\]"""), "")
+                .replace(Regex("""(?i)\s*[-–|•]\s*from\s+.*$"""), "")
+                .substringBefore(" • ")
+                .trim()
+                .ifBlank { title.trim() }
+            val cleanArtist = artist
+                .replace(Regex("""\(.*?\)|\[.*?\]"""), "")
+                .substringBefore(',')
+                .substringBefore('&')
+                .trim()
+            val ignoreArtist = cleanArtist.isBlank() ||
+                cleanArtist.equals("Unknown", true) ||
+                cleanArtist.equals("Unknown artist", true) ||
+                cleanArtist.equals("YouTube Music", true)
+
+            // 1. Exact LRCLIB lookup
+            if (!ignoreArtist) {
+                val exactUrl = "$LRCLIB_API?track_name=${URLEncoder.encode(cleanTitle, "UTF-8")}&artist_name=${URLEncoder.encode(cleanArtist, "UTF-8")}"
+                getJson(exactUrl)?.let { body ->
+                    parseLrcJson(JSONObject(body))?.let { found ->
+                        lyricsCache.put(cacheKey, found)
+                        return@withContext found
+                    }
                 }
-                val plain = if (!json.isNull("plainLyrics")) json.optString("plainLyrics", "").trim() else ""
-                if (plain.isNotBlank() && !plain.equals("null", ignoreCase = true)) {
-                    lyricsCache.put(cacheKey, plain)
-                    return@withContext plain
+            }
+
+            // 2. Fuzzy LRCLIB search (title + primary artist, then title-only)
+            val queries = buildList {
+                if (!ignoreArtist) add("$cleanTitle $cleanArtist")
+                add(cleanTitle)
+            }
+            for (q in queries) {
+                val searchUrl = "https://lrclib.net/api/search?q=${URLEncoder.encode(q, "UTF-8")}"
+                val arrBody = getJson(searchUrl) ?: continue
+                val arr = runCatching { JSONArray(arrBody) }.getOrNull() ?: continue
+                for (i in 0 until minOf(arr.length(), 5)) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    parseLrcJson(obj)?.let { found ->
+                        lyricsCache.put(cacheKey, found)
+                        return@withContext found
+                    }
                 }
             }
         } catch (_: Exception) {}

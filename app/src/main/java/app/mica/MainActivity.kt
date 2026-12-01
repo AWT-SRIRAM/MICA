@@ -2836,7 +2836,7 @@ private fun LibraryHome(
                     animationSpec = if (dragSlot != null) {
                         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
                     } else {
-                        spring(dampingRatio = 0.70f, stiffness = 460f)
+                        spring(dampingRatio = 0.74f, stiffness = 560f)
                     },
                     label = "crystalDockSlot",
                 )
@@ -2944,26 +2944,20 @@ private fun LibraryHome(
                                     .clip(CircleShape)
                                     .iosLiquidPress(tabSrc, scaleDown = 0.90f, sheenAlpha = 0.14f)
                                     .pointerInput(name, idx) {
-                                        detectTapGestures(
-                                            onPress = { offset ->
-                                                if (visualIdx != idx) {
-                                                    visualIdx = idx
-                                                    runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-                                                }
-                                                scope.launch {
-                                                    withFrameNanos { }
-                                                    switchDockTab(name)
-                                                }
-                                                val press = PressInteraction.Press(offset)
-                                                tabSrc.emit(press)
-                                                val released = tryAwaitRelease()
-                                                if (released) {
-                                                    tabSrc.emit(PressInteraction.Release(press))
-                                                } else {
-                                                    tabSrc.emit(PressInteraction.Cancel(press))
-                                                }
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            if (visualIdx != idx) {
+                                                visualIdx = idx
+                                                runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
                                             }
-                                        )
+                                            switchDockTab(name)
+                                            val press = PressInteraction.Press(down.position)
+                                            scope.launch { tabSrc.emit(press) }
+                                            val up = waitForUpOrCancellation()
+                                            scope.launch {
+                                                tabSrc.emit(if (up != null) PressInteraction.Release(press) else PressInteraction.Cancel(press))
+                                            }
+                                        }
                                     }
                                     .padding(vertical = 3.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,

@@ -1,3 +1,10 @@
+### v0.9.4
+• Instant, fluid bottom navigation bar with zero tap delay (60fps default, 120fps option in Settings)
+• Instant Next / Previous song swipe (stops previous track right away instead of keeping it playing)
+• Circular two-arrow Loop icon in the music player
+• Automatic backup music engines when a network blocks the primary music source
+• Better lyrics loading for songs with multiple artists or movie titles
+
 ### v0.9.3
 • Clean, simple update notes showing only the latest version
 • Smoother bottom navigation bar slide animation

@@ -67,7 +67,7 @@ object FeedCacheManager {
                 val ytHits = YtMusicClient.searchSongs(query)
                 if (ytHits.isNotEmpty()) ytHits else {
                     val saavnQuery = if (primaryLang.equals("Tamil", true)) "Tamil Top Hits 2026" else "$primaryLang Top Hits"
-                    JioSaavnClient.searchSongs(saavnQuery).map { s ->
+                    val saavnHits = JioSaavnClient.searchSongs(saavnQuery).map { s ->
                         YtTrack(
                             videoId = "saavn_${s.id}",
                             title = s.title,
@@ -77,6 +77,7 @@ object FeedCacheManager {
                             directStreamUrl = s.streamUrl
                         )
                     }
+                    if (saavnHits.isNotEmpty()) saavnHits else AltMusicEngineClient.searchTracks(query)
                 }
             }.getOrDefault(emptyList())
 

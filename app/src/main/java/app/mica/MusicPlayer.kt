@@ -585,9 +585,11 @@ fun MusicPlayerScreen(
                 }
             } else {
                 // 2. Large Centered Square Album Artwork Card with Spotify-style horizontal swipe & peek preview
+                val nextArtwork = rememberRemoteBitmap(nextTrack?.thumbUri)
+                val prevArtwork = rememberRemoteBitmap(prevTrack?.thumbUri)
                 val peekTrack = if (dragX.value < 0) nextTrack else prevTrack
                 val peekLabel = if (dragX.value < 0) "Up Next" else "Previous"
-                val peekArtwork = rememberRemoteBitmap(peekTrack?.thumbUri)
+                val peekArtwork = if (dragX.value < 0) nextArtwork else prevArtwork
 
                 Box(
                     Modifier
@@ -600,11 +602,14 @@ fun MusicPlayerScreen(
                                     scope.launch {
                                         val currentX = dragX.value
                                         if (currentX < -70.dp.toPx()) {
+                                            dragX.snapTo(0f)
                                             service.next()
                                         } else if (currentX > 70.dp.toPx()) {
+                                            dragX.snapTo(0f)
                                             service.previous()
+                                        } else {
+                                            dragX.animateTo(0f, MotionSpec.PressSpring)
                                         }
-                                        dragX.animateTo(0f, MotionSpec.PressSpring)
                                     }
                                 },
                                 onDragCancel = { scope.launch { dragX.animateTo(0f, MotionSpec.PressSpring) } },
@@ -898,7 +903,7 @@ fun MusicPlayerScreen(
                             painter = painterResource(R.drawable.ic_loop_exchange),
                             contentDescription = "Loop",
                             tint = tint,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     } else {
                         Icon(

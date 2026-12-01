@@ -1744,6 +1744,12 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 var activeItem = item
                 val currentIdx = index
                 if (activeItem.audio && isLazyOnlineUri(activeItem.uri)) {
+                    // Stop the previous track immediately so it never keeps playing while resolving the next song
+                    scope.launch(Dispatchers.IO) {
+                        vlcMutex.withLock {
+                            if (!released) runCatching { player.stop() }
+                        }
+                    }
                     state.value = PlayerState(item = activeItem, buffering = true, decoder = decoderMode)
                     timeline.value = PlaybackTimeline(0L, activeItem.duration, false)
                     loadNotificationArtwork(activeItem)

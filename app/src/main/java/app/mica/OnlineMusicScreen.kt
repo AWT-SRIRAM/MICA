@@ -584,6 +584,12 @@ fun OnlineMusicScreen(
                 }
 
                 var results = FeedCacheManager.run { combined.deduplicated() }
+                if (results.isEmpty()) {
+                    val altHits = runCatching { AltMusicEngineClient.searchTracks(q) }.getOrDefault(emptyList())
+                    if (altHits.isNotEmpty()) {
+                        results = FeedCacheManager.run { altHits.deduplicated() }
+                    }
+                }
                 if (results.isEmpty() && userInitiated) {
                     val geminiQueries = GeminiRecommender.recommendMusicQueries(context, topPersonalArtists, preferredLanguage = primaryLang, mood = q)
                     val topRec = geminiQueries.firstOrNull()
