@@ -1,3 +1,7 @@
+### v0.9.9
+• Removed the audio quality badge from the main music player screen (kept under 3 dots -> Information)
+• Improved short playlist share link reliability
+
 ### v0.9.8
 • Playlist sharing now outputs a single short clickable link (no extra text)
 

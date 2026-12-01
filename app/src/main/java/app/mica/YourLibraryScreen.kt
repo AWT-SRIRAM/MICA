@@ -1243,19 +1243,21 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
         bos.toByteArray(),
         Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
     )
-    val payload = "MICA:PLAYLIST:$encoded"
+    val payloadBytes = "MICA:PLAYLIST:$encoded".toByteArray(Charsets.UTF_8)
     val shortUrl = runCatching {
         val conn = (java.net.URL("https://paste.rs/").openConnection() as java.net.HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 4500
-            readTimeout = 4500
+            connectTimeout = 8000
+            readTimeout = 8000
             doOutput = true
+            setFixedLengthStreamingMode(payloadBytes.size)
+            setRequestProperty("User-Agent", "MICA-Android/1.0")
             setRequestProperty("Content-Type", "text/plain; charset=utf-8")
         }
-        conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+        conn.outputStream.use { it.write(payloadBytes) }
         if (conn.responseCode in 200..299) {
             conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
-                .takeIf { it.startsWith("https://paste.rs/") }
+                .takeIf { it.startsWith("https://paste.rs/") || it.startsWith("http://paste.rs/") }
         } else null
     }.getOrNull()
     return shortUrl ?: "mica://p?c=$encoded"

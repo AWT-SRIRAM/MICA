@@ -728,39 +728,6 @@ fun MusicPlayerScreen(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        val mediaInfo by produceState<MediaDetailedInfo?>(initialValue = null, item.uri, state.playing) {
-                            value = withContext(Dispatchers.IO) {
-                                runCatching { service.currentMediaDetailedInfo() }.getOrNull()
-                            }
-                        }
-                        val audioCodec = mediaInfo?.streams?.firstOrNull { it.type == "Audio" }?.codec.orEmpty().lowercase()
-                        val isFlac = !item.uri.contains("googlevideo") && !item.uri.contains("saavn") &&
-                            (item.uri.endsWith(".flac", ignoreCase = true) || item.uri.contains("flac", ignoreCase = true) || item.uri.contains("motherearth", ignoreCase = true) || audioCodec.contains("flac"))
-                        val isAlac = !item.uri.contains("googlevideo") && !item.uri.contains("saavn") &&
-                            (item.uri.endsWith(".alac", ignoreCase = true) || (item.uri.endsWith(".m4a", ignoreCase = true) && item.title.contains("ALAC", ignoreCase = true)) || audioCodec.contains("alac"))
-                        val is320 = item.uri.contains("_320.mp4") || item.uri.contains("saavn") || item.uri.contains("audius") || (mediaInfo?.overallBitrateKbps ?: 0) >= 300
-                        val is160 = item.uri.contains("googlevideo")
-                        val badgeText = when {
-                            isFlac -> "LOSSLESS FLAC"
-                            isAlac -> "LOSSLESS ALAC"
-                            is320 -> "320 KBPS"
-                            is160 -> "160 KBPS"
-                            else -> null
-                        }
-                        if (badgeText != null) {
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                badgeText,
-                                color = Color(0xFFFFD54F),
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(100.dp))
-                                    .background(Color(0xFFFFD54F).copy(alpha = 0.18f))
-                                    .border(0.5.dp, Color(0xFFFFD54F).copy(alpha = 0.40f), RoundedCornerShape(100.dp))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
                     }
                 }
 
