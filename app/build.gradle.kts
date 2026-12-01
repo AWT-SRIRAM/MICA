@@ -32,8 +32,8 @@ android {
         applicationId = "app.mica"
         minSdk = 26
         targetSdk = 36
-        versionCode = 43
-        versionName = "0.9.5"
+        versionCode = 44
+        versionName = "0.9.6"
         ndk { abiFilters += (project.findProperty("testAbi")?.toString() ?: "arm64-v8a") }
         testInstrumentationRunner = "app.mica.SafeTestRunner"
         manifestPlaceholders["appLabel"] = "MICA"
@@ -52,6 +52,12 @@ android {
     kotlinOptions { jvmTarget = "17" }
     packaging { jniLibs.useLegacyPackaging = false; resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     signingConfigs {
+        getByName("debug") {
+            val dbg = System.getenv("MICA_DEBUG_KEYSTORE")
+            if (!dbg.isNullOrBlank() && file(dbg).exists()) {
+                storeFile = file(dbg)
+            }
+        }
         val ks = System.getenv("MICA_KEYSTORE") ?: System.getenv("MSPLAYER_KEYSTORE")
         val pass = System.getenv("MICA_STORE_PASSWORD") ?: System.getenv("MSPLAYER_STORE_PASSWORD")
         if (ks != null && pass != null) create("localTest") {

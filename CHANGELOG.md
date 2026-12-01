@@ -1,3 +1,6 @@
+### v0.9.6
+• Fixed app signing key consistency so future updates install without uninstalling
+
 ### v0.9.5
 • Shared playlists now format cleanly as 5-7 lines of text with a MICA playlist code
 
