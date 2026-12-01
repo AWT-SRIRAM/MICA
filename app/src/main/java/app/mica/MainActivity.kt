@@ -1829,6 +1829,7 @@ private fun LibraryHome(
                                         leadingIcon = { Icon(Icons.Rounded.Share, null, tint = palette.accent, modifier = Modifier.size(18.dp)) },
                                         onClick = {
                                             sortMenu = false
+                                            activity.toast("Creating shareable link...")
                                             scope.launch(Dispatchers.IO) {
                                                 val entries = Store.db(activity).dao().entries(currentPl)
                                                 val shareBody = buildMicaPlaylistShareBody(currentPl, entries)

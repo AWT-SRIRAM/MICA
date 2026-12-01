@@ -418,6 +418,7 @@ fun YourLibraryScreen(
                                     thumbPicker.launch("image/*")
                                 },
                                 onShare = {
+                                    android.widget.Toast.makeText(context, "Creating shareable link...", android.widget.Toast.LENGTH_SHORT).show()
                                     scope.launch(Dispatchers.IO) {
                                         val entries = Store.db(context).dao().entries(name)
                                         val shareBody = buildMicaPlaylistShareBody(name, entries)

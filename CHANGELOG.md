@@ -1,3 +1,7 @@
+### v0.9.10
+• Fixed MICA appearing for PDF and DOCX files (only shows for video and audio)
+• Added "Creating shareable link..." feedback and link caching for faster playlist sharing
+
 ### v0.9.9
 • Removed the audio quality badge from the main music player screen (kept under 3 dots -> Information)
 • Improved short playlist share link reliability
