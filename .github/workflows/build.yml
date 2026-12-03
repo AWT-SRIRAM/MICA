@@ -129,27 +129,7 @@ jobs:
             if [ -n "$SRC_APK" ]; then
               DEST_APK="${{ runner.temp }}/MICA-${TAG}-arm64.apk"
               cp "$SRC_APK" "$DEST_APK"
-              python3 - "$TAG" "${{ runner.temp }}/RELEASE_NOTES.md" <<'PY'
-import re, sys
-tag, out_path = sys.argv[1].lstrip("vV"), sys.argv[2]
-text = open("CHANGELOG.md", encoding="utf-8").read()
-lines = text.splitlines()
-buf, inside = [], False
-hdr = re.compile(r"^(?:#{1,6}\s*)?v?(\d+\.\d+\.\d+).*$", re.I)
-for line in lines:
-    m = hdr.match(line.strip())
-    if m:
-        if inside:
-            break
-        if m.group(1) == tag:
-            inside = True
-            buf.append(f"v{tag}")
-            continue
-    elif inside:
-        buf.append(line.lstrip("# ").rstrip() if line.strip().startswith("#") else line)
-out = "\n".join(buf).strip() or f"v{tag}\n• Performance and playback improvements"
-open(out_path, "w", encoding="utf-8").write(out + "\n")
-PY
+              python3 -c 'import re,sys; tag=sys.argv[1].lstrip("vV"); out_path=sys.argv[2]; lines=open("CHANGELOG.md",encoding="utf-8").read().splitlines(); buf=[]; inside=False; hdr=re.compile(r"^(?:#{1,6}\s*)?v?(\d+\.\d+\.\d+).*$",re.I); [buf.append(f"v{tag}") if (m:=hdr.match(l.strip())) and m.group(1)==tag and not inside else None for l in []]; exec("for l in lines:\n m=hdr.match(l.strip())\n if m:\n  if inside: break\n  if m.group(1)==tag:\n   inside=True; buf.append(f\"v{tag}\")\n elif inside:\n  buf.append(l.lstrip(\"# \").rstrip() if l.strip().startswith(\"#\") else l)"); open(out_path,"w",encoding="utf-8").write(("\n".join(buf).strip() or f"v{tag}\n• Performance and playback improvements")+"\n")' "$TAG" "${{ runner.temp }}/RELEASE_NOTES.md"
               echo "tag=$TAG" >> "$GITHUB_OUTPUT"
               echo "apk_path=$DEST_APK" >> "$GITHUB_OUTPUT"
               echo "notes_path=${{ runner.temp }}/RELEASE_NOTES.md" >> "$GITHUB_OUTPUT"
