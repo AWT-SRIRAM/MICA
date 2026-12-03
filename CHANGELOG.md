@@ -1,3 +1,7 @@
+v0.9.15
+• Fixed YouTube video playback inside MICA Shield Browser (removed broken fetch/JSON intercept)
+• Added full HTML5 fullscreen video support in MICA Shield Browser
+
 v0.9.14
 • Fixed YouTube videos jumping to the end and 1-3s black pause screen in MICA Shield
 • Fixed YouTube Shorts captions appearing at the very top (now anchored above bottom controls)

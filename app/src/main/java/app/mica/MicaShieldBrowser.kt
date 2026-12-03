@@ -119,9 +119,7 @@ object MicaAdShield {
         val lower = url.lowercase()
         return lower.contains("youtube.com/api/stats/ads") ||
             lower.contains("youtube.com/pagead/") ||
-            lower.contains("youtube.com/ptracking") ||
             lower.contains("youtube.com/get_midroll_info") ||
-            lower.contains("youtubei/v1/log_event") ||
             lower.contains("doubleclick.net") ||
             lower.contains("googlesyndication.com") ||
             lower.contains("googleadservices.com")
@@ -153,48 +151,6 @@ object MicaAdShield {
             top: auto !important;
             bottom: 18% !important;
         }
-    """.trimIndent()
-
-    val YOUTUBE_AD_PRUNE_SCRIPT = """
-        (function() {
-            if (window._micaYtPruneInit) return;
-            window._micaYtPruneInit = true;
-            function pruneAds(obj) {
-                if (!obj || typeof obj !== 'object') return obj;
-                try {
-                    delete obj.adPlacements;
-                    delete obj.playerAds;
-                    delete obj.adSlots;
-                    delete obj.adBreakHeartbeatParams;
-                    if (obj.playerResponse) pruneAds(obj.playerResponse);
-                } catch (e) {}
-                return obj;
-            }
-            if (window.ytInitialPlayerResponse) pruneAds(window.ytInitialPlayerResponse);
-            var origFetch = window.fetch;
-            if (origFetch) {
-                window.fetch = function(input, init) {
-                    var url = (typeof input === 'string') ? input : (input && input.url ? input.url : '');
-                    return origFetch.apply(this, arguments).then(function(resp) {
-                        if (url.indexOf('/youtubei/v1/player') !== -1 || url.indexOf('/youtubei/v1/next') !== -1) {
-                            return resp.clone().json().then(function(data) {
-                                pruneAds(data);
-                                return new Response(JSON.stringify(data), { status: resp.status, statusText: resp.statusText, headers: resp.headers });
-                            }).catch(function() { return resp; });
-                        }
-                        return resp;
-                    });
-                };
-            }
-            var origParse = JSON.parse;
-            JSON.parse = function(text, reviver) {
-                var res = origParse.apply(this, arguments);
-                if (res && typeof res === 'object' && (res.adPlacements || res.playerAds || res.adSlots)) {
-                    pruneAds(res);
-                }
-                return res;
-            };
-        })();
     """.trimIndent()
 
     val YOUTUBE_SKIP_SCRIPT = """
@@ -257,6 +213,20 @@ fun MicaShieldBrowserScreen(
     var isResolvingStream by remember { mutableStateOf(false) }
     var lastResolvedUrl by remember { mutableStateOf("") }
     var autoLaunchedStreamUrl by remember { mutableStateOf("") }
+    var fullscreenView by remember { mutableStateOf<android.view.View?>(null) }
+    var fullscreenCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
+    val browserActivity = LocalContext.current as? android.app.Activity
+
+    fun exitFullscreen() {
+        fullscreenCallback?.onCustomViewHidden()
+        fullscreenCallback = null
+        fullscreenView = null
+        browserActivity?.let { act ->
+            act.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView)
+                .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+    }
 
     fun autoLaunchInMica(stream: DetectedStream) {
         if (stream.url.isBlank() || stream.url == autoLaunchedStreamUrl) return
@@ -364,11 +334,16 @@ fun MicaShieldBrowserScreen(
     }
 
     BackHandler {
-        navigateBackSafely()
+        if (fullscreenView != null) {
+            exitFullscreen()
+        } else {
+            navigateBackSafely()
+        }
     }
 
     DisposableEffect(Unit) {
         onDispose {
+            if (fullscreenView != null) exitFullscreen()
             webViewRef?.destroy()
         }
     }
@@ -464,7 +439,7 @@ fun MicaShieldBrowserScreen(
                             domStorageEnabled = true
                             mediaPlaybackRequiresUserGesture = false
                             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                            userAgentString = "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36 MicaBrowser/1.0"
+                            userAgentString = "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
                             setSupportMultipleWindows(false)
                             javaScriptCanOpenWindowsAutomatically = false
                         }
@@ -624,9 +599,6 @@ fun MicaShieldBrowserScreen(
                                 isLoading = true
                                 currentUrl = url.orEmpty()
                                 canGoBack = view?.canGoBack() == true
-                                if (currentUrl.contains("youtube.com", ignoreCase = true)) {
-                                    view?.evaluateJavascript(MicaAdShield.YOUTUBE_AD_PRUNE_SCRIPT, null)
-                                }
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
@@ -705,6 +677,29 @@ fun MicaShieldBrowserScreen(
 
                             override fun onReceivedTitle(view: WebView?, t: String?) {
                                 if (!t.isNullOrBlank()) pageTitle = t
+                            }
+
+                            override fun onShowCustomView(view: android.view.View?, callback: CustomViewCallback?) {
+                                if (view == null) {
+                                    callback?.onCustomViewHidden()
+                                    return
+                                }
+                                if (fullscreenView != null) {
+                                    callback?.onCustomViewHidden()
+                                    return
+                                }
+                                fullscreenView = view
+                                fullscreenCallback = callback
+                                browserActivity?.let { act ->
+                                    act.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR
+                                    val controller = androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView)
+                                    controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                                    controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                                }
+                            }
+
+                            override fun onHideCustomView() {
+                                exitFullscreen()
                             }
                         }
 
@@ -898,6 +893,15 @@ fun MicaShieldBrowserScreen(
                     )
                 }
             }
+        }
+
+        fullscreenView?.let { fsView ->
+            AndroidView(
+                factory = { fsView },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+            )
         }
     }
 }
