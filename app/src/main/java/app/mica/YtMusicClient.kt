@@ -116,10 +116,135 @@ object YtMusicClient {
     private const val YT_PLAYER = "https://www.youtube.com/youtubei/v1/player"
     private const val LRCLIB_API = "https://lrclib.net/api/get"
 
-    private const val USER_AGENT_WEB = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
-    private const val USER_AGENT_IOS = "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X; en_US)"
+    private const val USER_AGENT_WEB = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
+    private const val USER_AGENT_IOS = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
     private const val USER_AGENT_ANDROID = "com.google.android.youtube/21.26.364 (Linux; U; Android 14)"
-    private const val USER_AGENT_ANDROID_VR = "com.google.android.apps.youtube.vr.oculus/1.56.21 (Linux; U; Android 12; eureka-user Build/SQ3A.220605.009.A1)"
+    private const val USER_AGENT_ANDROID_VR = "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12; en_US; Oculus Quest 3; Build/SQ3A.220605.009.A1; Cronet/132.0.6808.3)"
+    private const val USER_AGENT_VISIONOS = "com.google.ios.youtube/1.02 (RealityDevice17,1; U; visionOS 2_3)"
+    private const val USER_AGENT_VISIONOS_1_04 = "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; US)"
+
+    // InterTune-inspired adaptive client memory: remembers working client & backs off refused clients (30m -> 2h -> 6h)
+    @Volatile private var lastWorkedClient: String? = null
+    private val refusedClientUntil = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Int>>()
+    private val backoffDurationsMs = longArrayOf(30 * 60 * 1000L, 2 * 60 * 60 * 1000L, 6 * 60 * 60 * 1000L)
+
+    private fun orderedClients(base: List<String>): List<String> {
+        val now = System.currentTimeMillis()
+        val worked = lastWorkedClient
+        val ready = base.filter { c -> (refusedClientUntil[c]?.first ?: 0L) <= now }
+        val resting = base.filter { c -> (refusedClientUntil[c]?.first ?: 0L) > now }
+        val combined = if (worked != null && worked in base) {
+            listOf(worked) + (ready - worked) + (resting - worked)
+        } else {
+            ready + resting
+        }
+        return combined.distinct()
+    }
+
+    private fun markClientWorked(client: String) {
+        lastWorkedClient = client
+        refusedClientUntil.remove(client)
+    }
+
+    private fun markClientRefused(client: String) {
+        val prevStrikes = refusedClientUntil[client]?.second ?: 0
+        val nextStrikes = (prevStrikes + 1).coerceAtMost(backoffDurationsMs.size)
+        val waitMs = backoffDurationsMs[(nextStrikes - 1).coerceIn(0, backoffDurationsMs.lastIndex)]
+        refusedClientUntil[client] = (System.currentTimeMillis() + waitMs) to nextStrikes
+        if (lastWorkedClient == client) lastWorkedClient = null
+    }
+
+    private fun userAgentForClient(clientType: String): String = when (clientType) {
+        "VISIONOS" -> USER_AGENT_VISIONOS
+        "VISIONOS_1_04" -> USER_AGENT_VISIONOS_1_04
+        "TV_EMBEDDED" -> USER_AGENT_WEB
+        "IOS" -> USER_AGENT_IOS
+        "ANDROID_TESTSUITE" -> "com.google.android.youtube/1.9 (Linux; U; Android 11; en_IN)"
+        "ANDROID_VR" -> USER_AGENT_ANDROID_VR
+        else -> USER_AGENT_ANDROID
+    }
+
+    private fun buildInnerTubeClientJson(clientType: String): JSONObject = JSONObject().apply {
+        when (clientType) {
+            "VISIONOS" -> {
+                put("clientName", "VISIONOS")
+                put("clientVersion", "1.02")
+                put("deviceMake", "Apple")
+                put("deviceModel", "RealityDevice17,1")
+                put("osName", "visionOS")
+                put("osVersion", "2.3.21O5565d")
+            }
+            "VISIONOS_1_04" -> {
+                put("clientName", "VISIONOS")
+                put("clientVersion", "1.04")
+                put("deviceMake", "Apple")
+                put("deviceModel", "RealityDevice17,1")
+                put("osName", "visionOS")
+                put("osVersion", "26.6.0.23O770")
+            }
+            "TV_EMBEDDED" -> {
+                put("clientName", "TVHTML5_SIMPLY_EMBEDDED_PLAYER")
+                put("clientVersion", "2.0")
+            }
+            "IOS" -> {
+                put("clientName", "IOS")
+                put("clientVersion", "20.10.4")
+                put("deviceMake", "Apple")
+                put("deviceModel", "iPhone16,2")
+                put("osName", "iPhone")
+                put("osVersion", "18.3.2.22D82")
+            }
+            "ANDROID_TESTSUITE" -> {
+                put("clientName", "ANDROID_TESTSUITE")
+                put("clientVersion", "1.9")
+                put("androidSdkVersion", 30)
+            }
+            "ANDROID_VR" -> {
+                put("clientName", "ANDROID_VR")
+                put("clientVersion", "1.61.48")
+                put("deviceMake", "Oculus")
+                put("deviceModel", "Quest 3")
+                put("androidSdkVersion", 32)
+                put("osName", "Android")
+                put("osVersion", "12")
+            }
+            else -> {
+                put("clientName", "ANDROID")
+                put("clientVersion", "21.26.364")
+                put("androidSdkVersion", 30)
+                put("osName", "Android")
+                put("osVersion", "11")
+            }
+        }
+        put("hl", "en")
+        put("gl", "IN")
+    }
+
+    /** Fast Range probe with WebStreamHeaders so 403/PoToken-blocked URLs are caught before playback. */
+    private fun verifyStreamReachable(streamUrl: String, userAgent: String): Boolean {
+        if (streamUrl.isBlank()) return false
+        if (streamUrl.contains(".m3u8", ignoreCase = true)) return true
+        return runCatching {
+            val conn = (URL(streamUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 2500
+                readTimeout = 2500
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", userAgent)
+                setRequestProperty("Range", "bytes=0-1")
+                if (streamUrl.contains("c=WEB_REMIX")) {
+                    setRequestProperty("Origin", "https://music.youtube.com")
+                    setRequestProperty("Referer", "https://music.youtube.com/")
+                } else if (streamUrl.contains("c=WEB_EMBEDDED_PLAYER")) {
+                    setRequestProperty("Origin", "https://www.youtube.com")
+                    setRequestProperty("Referer", "https://www.youtube.com/")
+                }
+            }
+            val code = conn.responseCode
+            conn.disconnect()
+            code in 200..299
+        }.getOrDefault(false)
+    }
 
     // In-memory cache for instant 0ms responses on repeated searches and tab switches
     private val searchCache = LruCache<String, List<YtTrack>>(80)
@@ -999,12 +1124,15 @@ object YtMusicClient {
             }
         }
 
-        val clients = listOf("IOS", "ANDROID", "ANDROID_VR")
+        val clients = orderedClients(listOf("VISIONOS", "VISIONOS_1_04", "ANDROID_VR", "IOS", "ANDROID"))
         for (client in clients) {
             val resolved = fetchStreamWithClient(videoId, client)
-            if (resolved != null && resolved.url.isNotBlank()) {
+            if (resolved != null && resolved.url.isNotBlank() && verifyStreamReachable(resolved.url, resolved.userAgent)) {
+                markClientWorked(client)
                 streamUrlCache.put(videoId, resolved to (now + 2 * 3600 * 1000L))
                 return@withContext resolved
+            } else {
+                markClientRefused(client)
             }
         }
         val pipedAudio = fetchAudioStreamFromPiped(videoId)
@@ -1051,23 +1179,15 @@ object YtMusicClient {
     suspend fun resolveVideoStreamUrlWithUa(videoId: String): YtResolvedStream? = withContext(Dispatchers.IO) {
         if (videoId.isBlank()) return@withContext null
         coroutineScope {
-            // Prioritize IOS client first for full 1080p/4K Apple HLS master manifest
-            val iosDef = async { fetchVideoStreamWithClient(videoId, "IOS") }
-            val vrDef = async { fetchVideoStreamWithClient(videoId, "ANDROID_VR") }
-
-            val iosRes = iosDef.await()
-            if (iosRes != null && iosRes.url.isNotBlank() && iosRes.isVideo && iosRes.url.contains(".m3u8")) return@coroutineScope iosRes
-
-            val vrRes = vrDef.await()
-            if (vrRes != null && vrRes.url.isNotBlank() && vrRes.isVideo) return@coroutineScope vrRes
-            if (iosRes != null && iosRes.url.isNotBlank() && iosRes.isVideo) return@coroutineScope iosRes
-
-            // Fallback to remaining clients if needed
-            val remaining = listOf("TV_EMBEDDED", "ANDROID_TESTSUITE", "ANDROID")
-            for (client in remaining) {
+            // Try adaptive working client chain first (VISIONOS + IOS HLS + ANDROID_VR)
+            val clients = orderedClients(listOf("VISIONOS", "IOS", "ANDROID_VR", "VISIONOS_1_04", "TV_EMBEDDED", "ANDROID_TESTSUITE", "ANDROID"))
+            for (client in clients) {
                 val resolved = fetchVideoStreamWithClient(videoId, client)
-                if (resolved != null && resolved.url.isNotBlank() && resolved.isVideo) {
+                if (resolved != null && resolved.url.isNotBlank() && resolved.isVideo && verifyStreamReachable(resolved.url, resolved.userAgent)) {
+                    markClientWorked(client)
                     return@coroutineScope resolved
+                } else {
+                    markClientRefused(client)
                 }
             }
             val pipedRes = fetchVideoStreamFromPiped(videoId)
@@ -1119,13 +1239,7 @@ object YtMusicClient {
 
     private fun fetchVideoStreamWithClient(videoId: String, clientType: String): YtResolvedStream? {
         try {
-            val ua = when (clientType) {
-                "TV_EMBEDDED" -> USER_AGENT_WEB
-                "IOS" -> USER_AGENT_IOS
-                "ANDROID_TESTSUITE" -> "com.google.android.youtube/1.9 (Linux; U; Android 11; en_IN)"
-                "ANDROID_VR" -> USER_AGENT_ANDROID_VR
-                else -> USER_AGENT_ANDROID
-            }
+            val ua = userAgentForClient(clientType)
             val url = URL(YT_PLAYER)
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -1140,53 +1254,7 @@ object YtMusicClient {
 
             val payload = JSONObject().apply {
                 put("context", JSONObject().apply {
-                    put("client", JSONObject().apply {
-                        when (clientType) {
-                            "TV_EMBEDDED" -> {
-                                put("clientName", "TVHTML5_SIMPLY_EMBEDDED_PLAYER")
-                                put("clientVersion", "2.0")
-                                put("hl", "en")
-                                put("gl", "IN")
-                            }
-                            "IOS" -> {
-                                put("clientName", "IOS")
-                                put("clientVersion", "21.26.4")
-                                put("deviceMake", "Apple")
-                                put("deviceModel", "iPhone16,2")
-                                put("osName", "iPhone")
-                                put("osVersion", "18_3_2")
-                                put("hl", "en")
-                                put("gl", "IN")
-                            }
-                            "ANDROID_TESTSUITE" -> {
-                                put("clientName", "ANDROID_TESTSUITE")
-                                put("clientVersion", "1.9")
-                                put("androidSdkVersion", 30)
-                                put("hl", "en")
-                                put("gl", "IN")
-                            }
-                            "ANDROID_VR" -> {
-                                put("clientName", "ANDROID_VR")
-                                put("clientVersion", "1.56.21")
-                                put("deviceMake", "Oculus")
-                                put("deviceModel", "Quest 3")
-                                put("androidSdkVersion", 32)
-                                put("osName", "Android")
-                                put("osVersion", "12")
-                                put("hl", "en")
-                                put("gl", "IN")
-                            }
-                            else -> {
-                                put("clientName", "ANDROID")
-                                put("clientVersion", "21.26.364")
-                                put("androidSdkVersion", 30)
-                                put("osName", "Android")
-                                put("osVersion", "11")
-                                put("hl", "en")
-                                put("gl", "IN")
-                            }
-                        }
-                    })
+                    put("client", buildInnerTubeClientJson(clientType))
                     if (clientType == "TV_EMBEDDED") {
                         put("thirdParty", JSONObject().apply {
                             put("embedUrl", "https://www.youtube.com")
@@ -1293,11 +1361,7 @@ object YtMusicClient {
 
     private fun fetchStreamWithClient(videoId: String, clientType: String): YtResolvedStream? {
         try {
-            val ua = when (clientType) {
-                "IOS" -> USER_AGENT_IOS
-                "ANDROID_VR" -> USER_AGENT_ANDROID_VR
-                else -> USER_AGENT_ANDROID
-            }
+            val ua = userAgentForClient(clientType)
             val url = URL(YT_PLAYER)
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -1312,40 +1376,7 @@ object YtMusicClient {
 
             val payload = JSONObject().apply {
                 put("context", JSONObject().apply {
-                    put("client", JSONObject().apply {
-                        when (clientType) {
-                            "IOS" -> {
-                                put("clientName", "IOS")
-                                put("clientVersion", "21.26.4")
-                                put("deviceMake", "Apple")
-                                put("deviceModel", "iPhone16,2")
-                                put("osName", "iPhone")
-                                put("osVersion", "18_3_2")
-                                put("hl", "en")
-                                put("gl", "IN")
-                            }
-                            "ANDROID_VR" -> {
-                                put("clientName", "ANDROID_VR")
-                                put("clientVersion", "1.56.21")
-                                put("deviceMake", "Oculus")
-                                put("deviceModel", "Quest 3")
-                                put("androidSdkVersion", 32)
-                                put("osName", "Android")
-                                put("osVersion", "12")
-                                put("hl", "en")
-                                put("gl", "IN")
-                            }
-                            else -> {
-                                put("clientName", "ANDROID")
-                                put("clientVersion", "21.26.364")
-                                put("androidSdkVersion", 30)
-                                put("osName", "Android")
-                                put("osVersion", "11")
-                                put("hl", "en")
-                                put("gl", "IN")
-                            }
-                        }
-                    })
+                    put("client", buildInnerTubeClientJson(clientType))
                 })
                 put("videoId", videoId)
                 put("racyCheckOk", true)

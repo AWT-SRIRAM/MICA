@@ -1,3 +1,9 @@
+v0.9.13
+• Update popup now shows only the latest version notes on all MICA versions
+• Improved YouTube playback on Wi-Fi and VPN with VISIONOS client & adaptive fallback
+• Stronger ad-free YouTube playback inside MICA Shield Browser (JSON ad pruning + stubs)
+• Smoother LibVLC 4K hardware decoding (--mediacodec-dr) and network reconnects
+
 v0.9.12
 • Direct inline ad-free YouTube playback inside MICA Shield Browser (including Search -> Videos)
 • Clickable shared song & playlist links open directly in MICA Player

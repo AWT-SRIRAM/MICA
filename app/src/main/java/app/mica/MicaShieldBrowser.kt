@@ -148,6 +148,48 @@ object MicaAdShield {
         }
     """.trimIndent()
 
+    val YOUTUBE_AD_PRUNE_SCRIPT = """
+        (function() {
+            if (window._micaYtPruneInit) return;
+            window._micaYtPruneInit = true;
+            function pruneAds(obj) {
+                if (!obj || typeof obj !== 'object') return obj;
+                try {
+                    delete obj.adPlacements;
+                    delete obj.playerAds;
+                    delete obj.adSlots;
+                    delete obj.adBreakHeartbeatParams;
+                    if (obj.playerResponse) pruneAds(obj.playerResponse);
+                } catch (e) {}
+                return obj;
+            }
+            if (window.ytInitialPlayerResponse) pruneAds(window.ytInitialPlayerResponse);
+            var origFetch = window.fetch;
+            if (origFetch) {
+                window.fetch = function(input, init) {
+                    var url = (typeof input === 'string') ? input : (input && input.url ? input.url : '');
+                    return origFetch.apply(this, arguments).then(function(resp) {
+                        if (url.indexOf('/youtubei/v1/player') !== -1 || url.indexOf('/youtubei/v1/next') !== -1) {
+                            return resp.clone().json().then(function(data) {
+                                pruneAds(data);
+                                return new Response(JSON.stringify(data), { status: resp.status, statusText: resp.statusText, headers: resp.headers });
+                            }).catch(function() { return resp; });
+                        }
+                        return resp;
+                    });
+                };
+            }
+            var origParse = JSON.parse;
+            JSON.parse = function(text, reviver) {
+                var res = origParse.apply(this, arguments);
+                if (res && typeof res === 'object' && (res.adPlacements || res.playerAds || res.adSlots)) {
+                    pruneAds(res);
+                }
+                return res;
+            };
+        })();
+    """.trimIndent()
+
     val YOUTUBE_SKIP_SCRIPT = """
         (function() {
             if (window._micaYtSkipInit) return;
@@ -499,10 +541,24 @@ fun MicaShieldBrowserScreen(
                                 val reqUrl = request?.url ?: return null
                                 val host = reqUrl.host
 
-                                // 1. Ad & Tracker Interception
-                                if (MicaAdShield.isAdRequest(reqUrl.toString(), host)) {
+                                // 1. Ad & Tracker Interception (Brave-style 200 OK stub for YouTube telemetry/ad JSON so player never stalls)
+                                val reqStr = reqUrl.toString()
+                                if (MicaAdShield.isAdRequest(reqStr, host)) {
                                     post { blockedCount++ }
-                                    return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+                                    val isJsonStub = reqStr.contains("youtubei/v1/", ignoreCase = true) ||
+                                        reqStr.contains("get_midroll_info", ignoreCase = true)
+                                    return if (isJsonStub) {
+                                        WebResourceResponse(
+                                            "application/json",
+                                            "UTF-8",
+                                            200,
+                                            "OK",
+                                            mapOf("Access-Control-Allow-Origin" to "*"),
+                                            ByteArrayInputStream("{}".toByteArray()),
+                                        )
+                                    } else {
+                                        WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+                                    }
                                 }
 
                                 // 2. Video Stream Sniffer (.m3u8 / .mp4 / video streams / anime / cartoons)
@@ -561,6 +617,9 @@ fun MicaShieldBrowserScreen(
                                 isLoading = true
                                 currentUrl = url.orEmpty()
                                 canGoBack = view?.canGoBack() == true
+                                if (currentUrl.contains("youtube.com", ignoreCase = true)) {
+                                    view?.evaluateJavascript(MicaAdShield.YOUTUBE_AD_PRUNE_SCRIPT, null)
+                                }
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
