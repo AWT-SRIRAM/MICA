@@ -2642,7 +2642,7 @@ private fun LibraryHome(
                         .padding(end = 16.dp, bottom = 82.dp)
                         .size(54.dp)
                         .iosLiquidPress(fabSrc, scaleDown = 0.89f, sheenAlpha = 0.22f)
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .liquidGlassSurface(
                             backdrop = null,
                             enabled = true,
@@ -2856,7 +2856,7 @@ private fun LibraryHome(
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .fillMaxWidth()
                     .height(62.dp)
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .liquidGlassSurface(
                         backdrop = null,
                         enabled = glassEnabled,
