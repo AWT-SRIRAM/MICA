@@ -1,4 +1,4 @@
-﻿package app.mica
+package app.mica
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -470,6 +470,7 @@ fun MicaShieldBrowserScreen(
                                 request: WebResourceRequest?
                             ): Boolean {
                                 val reqUrl = request?.url ?: return false
+                                val host = reqUrl.host
                                 val urlStr = reqUrl.toString()
                                 if (MicaAdShield.isAdRequest(urlStr, host)) {
                                     post { blockedCount++ }
