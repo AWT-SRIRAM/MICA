@@ -215,7 +215,7 @@ fun MicaShieldBrowserScreen(
     var autoLaunchedStreamUrl by remember { mutableStateOf("") }
     var fullscreenView by remember { mutableStateOf<android.view.View?>(null) }
     var fullscreenCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
-    val browserActivity = LocalContext.current as? android.app.Activity
+    val browserActivity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
 
     fun exitFullscreen() {
         fullscreenCallback?.onCustomViewHidden()
