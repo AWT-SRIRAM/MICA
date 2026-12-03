@@ -1,5 +1,6 @@
 package app.mica
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Base64
@@ -1456,7 +1457,7 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
     return shortUrl ?: "mica://p?c=$encoded"
 }
 
-private fun loadAllMicaPlaylists(context: Context, dao: PlaylistDao): List<String> {
+private fun loadAllMicaPlaylists(context: Context, dao: PlayerDao): List<String> {
     val dbLists = dao.playlists().filter { it != "Favorites" }
     val customLists = Store.prefs(context).getStringSet("custom_playlists_v1", emptySet()).orEmpty()
     return (dbLists + customLists).filter { it.isNotBlank() && it != "Favorites" }.distinct()
