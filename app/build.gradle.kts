@@ -32,8 +32,8 @@ android {
         applicationId = "app.mica"
         minSdk = 26
         targetSdk = 36
-        versionCode = 51
-        versionName = "0.9.13"
+        versionCode = 52
+        versionName = "0.9.14"
         ndk { abiFilters += (project.findProperty("testAbi")?.toString() ?: "arm64-v8a") }
         testInstrumentationRunner = "app.mica.SafeTestRunner"
         manifestPlaceholders["appLabel"] = "MICA"

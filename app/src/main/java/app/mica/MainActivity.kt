@@ -713,7 +713,10 @@ class MainActivity : ComponentActivity() {
             val uriStr = uri.toString()
             val isMicaDeepLink = uriStr.startsWith("mica://", ignoreCase = true) ||
                 uriStr.startsWith("https://paste.rs/", ignoreCase = true) ||
-                uriStr.startsWith("http://paste.rs/", ignoreCase = true)
+                uriStr.startsWith("http://paste.rs/", ignoreCase = true) ||
+                uriStr.startsWith("https://dpaste.org/", ignoreCase = true) ||
+                uriStr.startsWith("http://dpaste.org/", ignoreCase = true) ||
+                uriStr.startsWith("https://awt-sriram.github.io/MICA", ignoreCase = true)
             if (isMicaDeepLink) {
                 when (val deepResult = withContext(Dispatchers.IO) { resolveMicaDeepLink(this@MainActivity, uriStr) }) {
                     is MicaDeepLinkResult.Song -> {
@@ -2639,7 +2642,8 @@ private fun LibraryHome(
                         .padding(end = 16.dp, bottom = 82.dp)
                         .size(54.dp)
                         .iosLiquidPress(fabSrc, scaleDown = 0.89f, sheenAlpha = 0.22f)
-                        .liquidGlassSurface(
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .liquidGlassSurface(
                             backdrop = null,
                             enabled = true,
                             shape = CircleShape,
@@ -2852,6 +2856,7 @@ private fun LibraryHome(
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .fillMaxWidth()
                     .height(62.dp)
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                     .liquidGlassSurface(
                         backdrop = null,
                         enabled = glassEnabled,
@@ -2875,13 +2880,13 @@ private fun LibraryHome(
                     animationSpec = if (dragSlot != null) {
                         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
                     } else {
-                        spring(dampingRatio = 0.74f, stiffness = 560f)
+                        spring(dampingRatio = 0.82f, stiffness = 400f)
                     },
                     label = "crystalDockSlot",
                 )
                 val lensScale by animateFloatAsState(
-                    targetValue = if (dragSlot != null) 1.08f else 1f,
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f),
+                    targetValue = if (dragSlot != null) 1.07f else 1f,
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
                     label = "crystalLensScale",
                 )
                 Box(

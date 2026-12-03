@@ -1146,8 +1146,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
             "--no-video-title-show",
             "--audio-time-stretch",
             "--aout=android_audiotrack",
-            "--file-caching=2000",
-            "--network-caching=2500",
+            "--file-caching=1000",
+            "--network-caching=450",
+            "--live-caching=450",
             "--http-reconnect",
             "--no-drop-late-frames",
             "--no-skip-frames",
@@ -1924,12 +1925,12 @@ class PlaybackService : MediaBrowserServiceCompat() {
                             m.setHWDecoderEnabled(decoderMode != "Software", decoderMode == "Hardware")
                             if (PlaybackRules.isStreamUrl(activeItem.uri)) {
                                 val cachingMs = when {
-                                    activeItem.folder == "MICA Jam Room" -> 600
-                                    activeItem.audio -> 500
-                                    else -> 850
+                                    activeItem.folder == "MICA Jam Room" -> 450
+                                    activeItem.audio -> 400
+                                    else -> 450
                                 }
                                 m.addOption(":network-caching=$cachingMs")
-                                m.addOption(":live-caching=800")
+                                m.addOption(":live-caching=450")
                                 m.addOption(":clock-jitter=0")
                                 m.addOption(":clock-synchro=0")
                                 m.addOption(":http-reconnect=1")

@@ -75,6 +75,14 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="paste.rs" />
                 <data android:scheme="http" android:host="paste.rs" />
+                <data android:scheme="https" android:host="dpaste.org" />
+                <data android:scheme="http" android:host="dpaste.org" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="awt-sriram.github.io" android:pathPrefix="/MICA" />
             </intent-filter>
         </activity>
         <meta-data android:name="android.hardware.display.high_refresh_rate" android:value="true" />

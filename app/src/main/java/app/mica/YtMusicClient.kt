@@ -221,14 +221,14 @@ object YtMusicClient {
     }
 
     /** Fast Range probe with WebStreamHeaders so 403/PoToken-blocked URLs are caught before playback. */
-    private fun verifyStreamReachable(streamUrl: String, userAgent: String): Boolean {
+    private fun verifyStreamReachable(streamUrl: String, userAgent: String, client: String = ""): Boolean {
         if (streamUrl.isBlank()) return false
-        if (streamUrl.contains(".m3u8", ignoreCase = true)) return true
+        if (streamUrl.contains(".m3u8", ignoreCase = true) || client.startsWith("VISIONOS")) return true
         return runCatching {
             val conn = (URL(streamUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 2500
-                readTimeout = 2500
+                connectTimeout = 1500
+                readTimeout = 1500
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", userAgent)
                 setRequestProperty("Range", "bytes=0-1")
@@ -1127,7 +1127,7 @@ object YtMusicClient {
         val clients = orderedClients(listOf("VISIONOS", "VISIONOS_1_04", "ANDROID_VR", "IOS", "ANDROID"))
         for (client in clients) {
             val resolved = fetchStreamWithClient(videoId, client)
-            if (resolved != null && resolved.url.isNotBlank() && verifyStreamReachable(resolved.url, resolved.userAgent)) {
+            if (resolved != null && resolved.url.isNotBlank() && verifyStreamReachable(resolved.url, resolved.userAgent, client)) {
                 markClientWorked(client)
                 streamUrlCache.put(videoId, resolved to (now + 2 * 3600 * 1000L))
                 return@withContext resolved
@@ -1179,11 +1179,27 @@ object YtMusicClient {
     suspend fun resolveVideoStreamUrlWithUa(videoId: String): YtResolvedStream? = withContext(Dispatchers.IO) {
         if (videoId.isBlank()) return@withContext null
         coroutineScope {
-            // Try adaptive working client chain first (VISIONOS + IOS HLS + ANDROID_VR)
             val clients = orderedClients(listOf("VISIONOS", "IOS", "ANDROID_VR", "VISIONOS_1_04", "TV_EMBEDDED", "ANDROID_TESTSUITE", "ANDROID"))
+            // Race top 2 clients in parallel on cold start for near-instant startup
+            if (lastWorkedClient == null && clients.size >= 2) {
+                val c1 = clients[0]
+                val c2 = clients[1]
+                val d1 = async { fetchVideoStreamWithClient(videoId, c1) }
+                val d2 = async { fetchVideoStreamWithClient(videoId, c2) }
+                val r1 = d1.await()
+                if (r1 != null && r1.url.isNotBlank() && r1.isVideo && verifyStreamReachable(r1.url, r1.userAgent, c1)) {
+                    markClientWorked(c1)
+                    return@coroutineScope r1
+                }
+                val r2 = d2.await()
+                if (r2 != null && r2.url.isNotBlank() && r2.isVideo && verifyStreamReachable(r2.url, r2.userAgent, c2)) {
+                    markClientWorked(c2)
+                    return@coroutineScope r2
+                }
+            }
             for (client in clients) {
                 val resolved = fetchVideoStreamWithClient(videoId, client)
-                if (resolved != null && resolved.url.isNotBlank() && resolved.isVideo && verifyStreamReachable(resolved.url, resolved.userAgent)) {
+                if (resolved != null && resolved.url.isNotBlank() && resolved.isVideo && verifyStreamReachable(resolved.url, resolved.userAgent, client)) {
                     markClientWorked(client)
                     return@coroutineScope resolved
                 } else {

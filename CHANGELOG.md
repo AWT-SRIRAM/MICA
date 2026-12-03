@@ -1,3 +1,10 @@
+v0.9.14
+• Fixed YouTube videos jumping to the end and 1-3s black pause screen in MICA Shield
+• Fixed YouTube Shorts captions appearing at the very top (now anchored above bottom controls)
+• Always-clickable https:// song share links (paste.rs -> dpaste.org -> MICA link) that open in MICA Player
+• Faster YouTube startup with 450ms network caching and parallel stream racing
+• Fluid bottom dock bar animation tuned to feel smooth like 120fps at 60fps default
+
 v0.9.13
 • Update popup now shows only the latest version notes on all MICA versions
 • Improved YouTube playback on Wi-Fi and VPN with VISIONOS client & adaptive fallback

@@ -1492,24 +1492,26 @@ private val songShareLinkCache = android.util.LruCache<String, String>(48)
 fun peekMicaSongShareLink(title: String, artist: String): String? =
     songShareLinkCache.get("${title.trim()}||${artist.trim()}")
 
-/** Builds a short clickable https://paste.rs/... link (or mica://s?...) that opens and plays the song in MICA. */
+/** Builds a short clickable https:// link (paste.rs -> dpaste.org -> awt-sriram.github.io/MICA/s) that opens and plays the song in MICA. */
 fun buildMicaSongShareLink(title: String, artist: String, thumbUri: String = ""): String {
     val key = "${title.trim()}||${artist.trim()}"
     songShareLinkCache.get(key)?.let { return it }
     val encTitle = java.net.URLEncoder.encode(title.trim(), "UTF-8")
     val encArtist = java.net.URLEncoder.encode(artist.trim(), "UTF-8")
     val safeThumb = if (thumbUri.startsWith("http")) java.net.URLEncoder.encode(thumbUri.trim(), "UTF-8") else ""
-    val micaUri = buildString {
-        append("mica://s?t=").append(encTitle)
+    val query = buildString {
+        append("t=").append(encTitle)
         if (encArtist.isNotBlank()) append("&a=").append(encArtist)
         if (safeThumb.isNotBlank()) append("&i=").append(safeThumb)
     }
+    val micaUri = "mica://s?$query"
+    val httpsDeepLink = "https://awt-sriram.github.io/MICA/s?$query"
     val payloadBytes = micaUri.toByteArray(Charsets.UTF_8)
-    val shortUrl = runCatching {
+    val pasteRsUrl = runCatching {
         val conn = (java.net.URL("https://paste.rs/").openConnection() as java.net.HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 7000
-            readTimeout = 7000
+            connectTimeout = 4000
+            readTimeout = 4000
             doOutput = true
             setFixedLengthStreamingMode(payloadBytes.size)
             setRequestProperty("User-Agent", "MICA-Android/1.0")
@@ -1521,8 +1523,29 @@ fun buildMicaSongShareLink(title: String, artist: String, thumbUri: String = "")
                 .takeIf { it.startsWith("https://paste.rs/") || it.startsWith("http://paste.rs/") }
         } else null
     }.getOrNull()
-    if (shortUrl != null) songShareLinkCache.put(key, shortUrl)
-    return shortUrl ?: micaUri
+    val dpasteUrl = if (pasteRsUrl == null) {
+        runCatching {
+            val formBody = ("content=" + java.net.URLEncoder.encode(micaUri, "UTF-8") + "&syntax=text&expiry_days=30").toByteArray(Charsets.UTF_8)
+            val conn = (java.net.URL("https://dpaste.org/api/").openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 4000
+                readTimeout = 4000
+                doOutput = true
+                setFixedLengthStreamingMode(formBody.size)
+                setRequestProperty("User-Agent", "MICA-Android/1.0")
+                setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            }
+            conn.outputStream.use { it.write(formBody) }
+            if (conn.responseCode in 200..299) {
+                conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+                    .trim('"')
+                    .takeIf { it.startsWith("https://dpaste.org/") || it.startsWith("http://dpaste.org/") }
+            } else null
+        }.getOrNull()
+    } else null
+    val finalUrl = pasteRsUrl ?: dpasteUrl ?: httpsDeepLink
+    songShareLinkCache.put(key, finalUrl)
+    return finalUrl
 }
 
 sealed class MicaDeepLinkResult {
@@ -1530,14 +1553,19 @@ sealed class MicaDeepLinkResult {
     data class Playlist(val name: String, val trackCount: Int) : MicaDeepLinkResult()
 }
 
-/** Resolves a mica:// or https://paste.rs/... link into a MICA song playback request or imported playlist. */
+/** Resolves a mica://, paste.rs, dpaste.org, or awt-sriram.github.io/MICA link into a MICA song or playlist. */
 fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
     var resolved = rawUri.trim()
     if (resolved.startsWith("https://paste.rs/", ignoreCase = true) ||
-        resolved.startsWith("http://paste.rs/", ignoreCase = true)
+        resolved.startsWith("http://paste.rs/", ignoreCase = true) ||
+        resolved.startsWith("https://dpaste.org/", ignoreCase = true) ||
+        resolved.startsWith("http://dpaste.org/", ignoreCase = true)
     ) {
+        val fetchUrl = if (resolved.contains("dpaste.org/", ignoreCase = true) && !resolved.endsWith("/raw")) {
+            resolved.trimEnd('/') + "/raw"
+        } else resolved
         val fetched = runCatching {
-            val c = (java.net.URL(resolved).openConnection() as java.net.HttpURLConnection).apply {
+            val c = (java.net.URL(fetchUrl).openConnection() as java.net.HttpURLConnection).apply {
                 connectTimeout = 6000
                 readTimeout = 6000
                 instanceFollowRedirects = true
@@ -1547,7 +1575,7 @@ fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
         if (!fetched.isNullOrBlank()) resolved = fetched
     }
 
-    val songUriMatch = Regex("""mica://s\?[^\s]+""").find(resolved)?.value
+    val songUriMatch = Regex("""(?:mica://s|https://awt-sriram\.github\.io/MICA/s)\?[^\s]+""").find(resolved)?.value
     if (songUriMatch != null) {
         val parsed = Uri.parse(songUriMatch)
         val songTitle = parsed.getQueryParameter("t").orEmpty().trim()

@@ -146,6 +146,13 @@ object MicaAdShield {
             opacity: 0 !important;
             pointer-events: none !important;
         }
+        ytm-reel-player-renderer .ytp-caption-window-container .caption-window,
+        ytm-reel-player-renderer .ytp-caption-window-top,
+        #shorts-player .caption-window,
+        #shorts-player .ytp-caption-window-top {
+            top: auto !important;
+            bottom: 18% !important;
+        }
     """.trimIndent()
 
     val YOUTUBE_AD_PRUNE_SCRIPT = """
@@ -200,7 +207,7 @@ object MicaAdShield {
                 var overlayClose = document.querySelector('.ytp-ad-overlay-close-button');
                 if (overlayClose) { overlayClose.click(); }
                 var video = document.querySelector('video');
-                var adContainer = document.querySelector('.ad-showing, .video-ads');
+                var adContainer = document.querySelector('.html5-video-player.ad-showing, .html5-video-player.ad-interrupting, .ad-showing, .ytp-ad-player-overlay');
                 if (video && adContainer) {
                     video.muted = true;
                     if (isFinite(video.duration) && video.duration > 0.2) {
