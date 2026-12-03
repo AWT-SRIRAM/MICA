@@ -724,7 +724,7 @@ class MainActivity : ComponentActivity() {
                                 deepResult.artist,
                                 "",
                                 deepResult.thumbUri,
-                                null,
+                                "",
                             )
                         }
                         if (resolved != null) {
