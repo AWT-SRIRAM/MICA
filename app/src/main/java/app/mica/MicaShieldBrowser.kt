@@ -144,12 +144,14 @@ object MicaAdShield {
             opacity: 0 !important;
             pointer-events: none !important;
         }
-        ytm-reel-player-renderer .ytp-caption-window-container .caption-window,
-        ytm-reel-player-renderer .ytp-caption-window-top,
+        ytm-reel-video-renderer .caption-window,
+        ytm-reel-player-renderer .caption-window,
+        ytm-shorts-player-container .caption-window,
+        .reel-video-in-sequence .caption-window,
         #shorts-player .caption-window,
-        #shorts-player .ytp-caption-window-top {
+        .caption-window.ytp-caption-window-top {
             top: auto !important;
-            bottom: 18% !important;
+            bottom: 16% !important;
         }
     """.trimIndent()
 
@@ -174,6 +176,13 @@ object MicaAdShield {
                 } else if (video && video.playbackRate > 4.0) {
                     video.playbackRate = 1.0;
                     video.muted = false;
+                }
+                if (window.location.pathname.indexOf('/shorts') !== -1) {
+                    var caps = document.querySelectorAll('.caption-window, .ytp-caption-window-top');
+                    for (var c = 0; c < caps.length; c++) {
+                        caps[c].style.top = 'auto';
+                        caps[c].style.bottom = '16%';
+                    }
                 }
             }
             skipAd();
@@ -514,6 +523,12 @@ fun MicaShieldBrowserScreen(
                                 super.doUpdateVisitedHistory(view, url, isReload)
                                 val u = url ?: return
                                 currentUrl = u
+                                val cssCode = "(function() { if (!document.getElementById('mica-shield-css')) { " +
+                                    "var s = document.createElement('style'); s.id = 'mica-shield-css'; s.type = 'text/css'; " +
+                                    "s.innerHTML = '" + MicaAdShield.COSMETIC_CSS.replace("\n", " ") + "'; " +
+                                    "(document.head || document.documentElement).appendChild(s); } })();"
+                                view?.evaluateJavascript(cssCode, null)
+                                view?.evaluateJavascript(MicaAdShield.YOUTUBE_SKIP_SCRIPT, null)
                             }
 
                             override fun shouldInterceptRequest(
@@ -608,13 +623,14 @@ fun MicaShieldBrowserScreen(
                                 pageTitle = view?.title.orEmpty().ifBlank { title }
                                 canGoBack = view?.canGoBack() == true
 
-                                // Inject Cosmetic CSS to collapse ads
-                                val cssCode = "(function() { " +
+                                // Inject Cosmetic CSS to collapse ads (idempotent)
+                                val cssCode = "(function() { if (!document.getElementById('mica-shield-css')) { " +
                                     "var style = document.createElement('style'); " +
+                                    "style.id = 'mica-shield-css'; " +
                                     "style.type = 'text/css'; " +
                                     "style.innerHTML = '" + MicaAdShield.COSMETIC_CSS.replace("\n", " ") + "'; " +
-                                    "document.head.appendChild(style); " +
-                                    "})();"
+                                    "(document.head || document.documentElement).appendChild(style); " +
+                                    "} })();"
                                 view?.evaluateJavascript(cssCode, null)
 
                                 // Inject YouTube skip script
@@ -710,67 +726,6 @@ fun MicaShieldBrowserScreen(
                     .fillMaxWidth()
                     .weight(1f)
             )
-        }
-
-        // Animated loading skeleton overlay: replaces dead black screen with informative MICA Shield loader
-        AnimatedVisibility(
-            visible = isLoading && loadingProgress < 85,
-            enter = fadeIn(),
-            exit = fadeOut(tween(250)),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = 56.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xFF0A0E1A)),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.padding(32.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(60.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF1E293B))
-                            .border(1.5.dp, Color(0xFF10B981).copy(alpha = 0.6f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Rounded.Security,
-                            contentDescription = "Shield",
-                            tint = Color(0xFF10B981),
-                            modifier = Modifier.size(30.dp)
-                        )
-                    }
-                    Text(
-                        pageTitle.ifBlank { title },
-                        color = Color.White,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        "Securing connection & blocking ads...",
-                        color = Color(0xFF94A3B8),
-                        fontSize = 12.5.sp
-                    )
-                    LinearProgressIndicator(
-                        progress = { (loadingProgress.coerceAtLeast(10) / 100f).coerceIn(0.1f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth(0.55f)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp)),
-                        color = Color(0xFF10B981),
-                        trackColor = Color(0xFF1E293B)
-                    )
-                }
-            }
         }
 
         // Animated Stream Sniffer Floating Banner: "▶ Play in Mica Video Player"

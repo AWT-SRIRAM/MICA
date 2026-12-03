@@ -1053,13 +1053,14 @@ fun MusicPlayerScreen(
                     IconButton(
                         onClick = {
                             scope.launch {
-                                val thumb = item.thumbUri.orEmpty()
-                                val cached = peekMicaSongShareLink(title, artist)
-                                if (cached == null) {
-                                    activity.toast("Creating shareable link...")
-                                }
-                                val shareLink = cached ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    buildMicaSongShareLink(title, artist, thumb)
+                                val directVid = item.sourceVideoId.takeIf { it.isNotBlank() }
+                                    ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        runCatching { YtMusicClient.searchSongs("$title $artist").firstOrNull()?.videoId }.getOrNull()
+                                    }
+                                val shareLink = if (!directVid.isNullOrBlank()) {
+                                    "https://music.youtube.com/watch?v=$directVid"
+                                } else {
+                                    "https://music.youtube.com/search?q=" + java.net.URLEncoder.encode("$title $artist", "UTF-8")
                                 }
                                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"

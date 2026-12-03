@@ -763,6 +763,35 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            if (uriStr.contains("music.youtube.com/search", ignoreCase = true)) {
+                val query = uri.getQueryParameter("q").orEmpty().trim()
+                if (query.isNotBlank()) {
+                    toast("Opening in MICA...")
+                    val hit = withContext(Dispatchers.IO) { runCatching { YtMusicClient.searchSongs(query).firstOrNull() }.getOrNull() }
+                    val resolved = if (hit != null) {
+                        withContext(Dispatchers.IO) {
+                            AudioStreamResolver.resolveBestStream(hit.title, hit.artist, hit.videoId, hit.thumbUrl, hit.directStreamUrl)
+                        }
+                    } else null
+                    if (hit != null && resolved != null) {
+                        val item = MediaItem(
+                            uri = resolved.streamUrl,
+                            title = hit.title,
+                            artist = hit.artist,
+                            audio = true,
+                            thumbUri = resolved.hdThumbUrl.ifBlank { hit.thumbUrl },
+                            folder = "Shared Tracks",
+                            streamUserAgent = resolved.userAgent,
+                            sourceVideoId = hit.videoId,
+                        )
+                        pendingTargetTab = "Audio"
+                        targetTabTrigger++
+                        startMedia(listOf(item), item)
+                        showPlayer = true
+                        return@launch
+                    }
+                }
+            }
             val item = if (uriStr.startsWith("http://") || uriStr.startsWith("https://") || uriStr.startsWith("rtsp://") || uriStr.startsWith("intent:")) {
                 val resolved = StreamResolver.resolve(uriStr)
                 if (resolved.streamUrl.isBlank()) {
@@ -770,10 +799,17 @@ class MainActivity : ComponentActivity() {
                     return@launch
                 }
                 Store.recordStream(this@MainActivity, uriStr)
-                val isYouTube = uriStr.contains("youtube.com") || uriStr.contains("youtu.be") || resolved.streamUrl.contains("googlevideo.com")
+                val isYouTubeMusic = uriStr.contains("music.youtube.com", ignoreCase = true)
+                val isYouTube = !isYouTubeMusic && (uriStr.contains("youtube.com") || uriStr.contains("youtu.be") || resolved.streamUrl.contains("googlevideo.com"))
                 val isAudio = if (isYouTube) false else !resolved.isVideo
                 loadStreamSubtitlesAsync(resolved.subtitleUrl)
-                MediaItem(resolved.streamUrl, resolved.title, folder = "Network Streams", size = 0L, audio = isAudio, streamUserAgent = resolved.userAgent)
+                val mItem = MediaItem(resolved.streamUrl, resolved.title, artist = resolved.author, folder = "Network Streams", size = 0L, audio = isAudio, thumbUri = resolved.thumbUrl.ifBlank { null }, streamUserAgent = resolved.userAgent)
+                if (isAudio) {
+                    pendingTargetTab = "Audio"
+                    targetTabTrigger++
+                    showPlayer = true
+                }
+                mItem
             } else {
                 Library.opened(this@MainActivity, uri)
             }

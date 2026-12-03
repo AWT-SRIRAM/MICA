@@ -1,3 +1,8 @@
+v0.9.16
+• Removed the 3-second dark loading overlay so YouTube opens right away in MICA Shield
+• Fixed YouTube Shorts captions sitting at the top (kept above bottom controls across navigation)
+• Song Share now outputs a real clickable YouTube Music link (playable anywhere & openable in MICA)
+
 v0.9.15
 • Fixed YouTube video playback inside MICA Shield Browser (removed broken fetch/JSON intercept)
 • Added full HTML5 fullscreen video support in MICA Shield Browser
