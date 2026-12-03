@@ -63,6 +63,19 @@
                 <data android:mimeType="video/*" />
                 <data android:mimeType="audio/*" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mica" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="paste.rs" />
+                <data android:scheme="http" android:host="paste.rs" />
+            </intent-filter>
         </activity>
         <meta-data android:name="android.hardware.display.high_refresh_rate" android:value="true" />
         <meta-data android:name="com.vivo.gamewatch.video_enhance" android:value="true" />

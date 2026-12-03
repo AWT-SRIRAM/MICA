@@ -42,17 +42,23 @@ object UpdateChecker {
     }
 
     private fun extractLatestSection(rawBody: String, currentVer: String): String {
+        val versionHeaderRegex = Regex("""^(?:#{1,6}\s*)?(v?\d+\.\d+\.\d+.*)$""", RegexOption.IGNORE_CASE)
         val lines = rawBody.lines()
             .filterNot { it.contains("Full Changelog", ignoreCase = true) || it.trimStart().startsWith("https://github.com/") }
-        val hasHeaders = lines.any { it.trim().startsWith("### ") }
+            .map { line ->
+                val t = line.trim()
+                if (t.startsWith("#")) t.trimStart('#', ' ') else t
+            }
+        val hasHeaders = lines.any { versionHeaderRegex.matches(it.trim()) }
         if (!hasHeaders) return lines.joinToString("\n").trim()
 
         val out = mutableListOf<String>()
         var includeCurrentSection = false
         for (line in lines) {
             val trimmed = line.trim()
-            if (trimmed.startsWith("### ")) {
-                val verToken = trimmed.removePrefix("### ").trim().split(' ').firstOrNull().orEmpty()
+            val match = versionHeaderRegex.matchEntire(trimmed)
+            if (match != null) {
+                val verToken = match.groupValues[1].trim().split(' ').firstOrNull().orEmpty()
                 includeCurrentSection = isNewerVersion(verToken, currentVer)
                 if (includeCurrentSection) {
                     if (out.isNotEmpty()) out.add("")

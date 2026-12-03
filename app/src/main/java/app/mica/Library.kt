@@ -281,7 +281,7 @@ object Store {
     }
 
     fun continueWatchingEnabled(context: Context): Boolean =
-        prefs(context).getBoolean("show_continue_watching", true)
+        prefs(context).getBoolean("show_continue_watching", false)
 
     fun saveContinueWatchingEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean("show_continue_watching", enabled).apply()

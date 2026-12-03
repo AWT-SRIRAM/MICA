@@ -1,36 +1,44 @@
-### v0.9.11
+v0.9.12
+• Direct inline ad-free YouTube playback inside MICA Shield Browser (including Search -> Videos)
+• Clickable shared song & playlist links open directly in MICA Player
+• Create your own custom playlists (+ Create) and share Liked Songs
+• Smoother 120fps bottom dock bar animation
+• 60fps default and Continue Watching card OFF by default (both toggleable in Settings)
+• Clean update notes without # symbols across all versions
+
+v0.9.11
 • Added automatic backup video engine when YouTube blocks VPN or Wi-Fi connections
 
-### v0.9.10
+v0.9.10
 • Fixed MICA appearing for PDF and DOCX files (only shows for video and audio)
 • Added "Creating shareable link..." feedback and link caching for faster playlist sharing
 
-### v0.9.9
+v0.9.9
 • Removed the audio quality badge from the main music player screen (kept under 3 dots -> Information)
 • Improved short playlist share link reliability
 
-### v0.9.8
+v0.9.8
 • Playlist sharing now outputs a single short clickable link (no extra text)
 
-### v0.9.7
+v0.9.7
 • Added 320 KBPS / 160 KBPS audio quality badge in the music player
 • Higher video streaming quality (up to 4K when available)
 • Fixed the 120Hz toggle in Settings to match the 60fps default
 
-### v0.9.6
+v0.9.6
 • Fixed app signing key consistency so future updates install without uninstalling
 
-### v0.9.5
+v0.9.5
 • Shared playlists now format cleanly as 5-7 lines of text with a MICA playlist code
 
-### v0.9.4
+v0.9.4
 • Instant, fluid bottom navigation bar with zero tap delay (60fps default, 120fps option in Settings)
 • Instant Next / Previous song swipe (stops previous track right away instead of keeping it playing)
 • Circular two-arrow Loop icon in the music player
 • Automatic backup music engines when a network blocks the primary music source
 • Better lyrics loading for songs with multiple artists or movie titles
 
-### v0.9.3
+v0.9.3
 • Clean, simple update notes showing only the latest version
 • Smoother bottom navigation bar slide animation
 • Music covers and audio now match properly in playlists
@@ -38,7 +46,7 @@
 • Balanced Loop icon size in the music player
 • Shorter, easier-to-share MICA playlist links
 
-### v0.9.2
+v0.9.2
 • Update popup now shows only the latest version's changes
 • Fixed music cover and audio mismatches in playlists
 • Improved language matching for Tamil and other regional songs
@@ -46,36 +54,36 @@
 • Shorter MICA playlist share links
 • Smoother bottom bar drag and slide animation
 
-### v0.9.1
+v0.9.1
 • Shorter MICA playlist share links
 • Update notes now appear only when a new version is available
 
-### v0.9.0
+v0.9.0
 • Smooth 60fps default experience across all devices
 • Fixed occasional app freezes and music not starting
 • Compact playlist share links and updated music player icons
 
-### v0.8.9
+v0.8.9
 • Seamless app updates without losing playlists
 • Refreshed music player icons and 1-tap Shuffle / Loop switch
 
-### v0.8.7
+v0.8.7
 • Clean release notes inside the Settings update popup
 
-### v0.8.6
+v0.8.6
 • Updated Settings update dialog notes
 
-### v0.8.5
+v0.8.5
 • Frosted-glass home screen music widget
 • Cleaner playlist rows (long-press playlists for options)
 • Smoother drag-down minimize animation on the music player
 • Fixed occasional app freezes
 
-### v0.8.4
+v0.8.4
 • Fixed album artwork loading over the internet
 • Custom playlist naming, square thumbnails, and playlist sharing
 • Highlighted currently playing song inside playlists
 
-### v0.8.3
+v0.8.3
 • MICA JAM listen-together sync with friends
 • High-quality lossless music playback and AI subtitles

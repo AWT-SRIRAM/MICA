@@ -1052,21 +1052,22 @@ fun MusicPlayerScreen(
                     // Share
                     IconButton(
                         onClick = {
-                            val shareLink = if (item.uri.startsWith("http")) {
-                                if (item.uri.contains("googlevideo") || item.uri.contains("youtube")) {
-                                    "https://music.youtube.com/search?q=" + java.net.URLEncoder.encode("$title $artist", "UTF-8")
-                                } else {
-                                    item.uri
+                            scope.launch {
+                                val thumb = item.thumbUri.orEmpty()
+                                val cached = peekMicaSongShareLink(title, artist)
+                                if (cached == null) {
+                                    activity.toast("Creating shareable link...")
                                 }
-                            } else {
-                                "Track: $title by $artist (Playing in MICA)"
+                                val shareLink = cached ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    buildMicaSongShareLink(title, artist, thumb)
+                                }
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "Listening to $title on MICA")
+                                    putExtra(Intent.EXTRA_TEXT, "Now playing: $title - $artist\n$shareLink")
+                                }
+                                activity.startActivity(Intent.createChooser(shareIntent, "Share Track via"))
                             }
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "Listening to $title on MICA")
-                                putExtra(Intent.EXTRA_TEXT, "Now playing: $title - $artist\n$shareLink")
-                            }
-                            activity.startActivity(Intent.createChooser(shareIntent, "Share Track via"))
                         },
                         modifier = Modifier.size(38.dp)
                     ) {

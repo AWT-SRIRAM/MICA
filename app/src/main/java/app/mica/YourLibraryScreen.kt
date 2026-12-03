@@ -71,6 +71,9 @@ fun YourLibraryScreen(
     var showImportSpotifyDialog by remember { mutableStateOf(false) }
     var importSpotifyUrl by remember { mutableStateOf("") }
     var customPlaylistName by remember { mutableStateOf("") }
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var newPlaylistName by remember { mutableStateOf("") }
+    var addToPlaylistTarget by remember { mutableStateOf<MediaItem?>(null) }
     var renamingPlaylist by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deletingPlaylist by remember { mutableStateOf<String?>(null) }
@@ -105,7 +108,7 @@ fun YourLibraryScreen(
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             val dao = Store.db(activity).dao()
-            val p = dao.playlists().filter { it != "Favorites" }
+            val p = loadAllMicaPlaylists(activity, dao)
             val favEntries = dao.entries("Favorites").filter { it.title.isNotBlank() && it.title != "Opened files" }
             val allMedia = activity.videos + activity.audios
             val localOnlyAudios = activity.audios.filter { song ->
@@ -274,17 +277,42 @@ fun YourLibraryScreen(
                         item { EmptyNotice("No local audio files found on device.", palette) }
                     } else {
                         items(localAudios, key = { it.uri }) { song ->
-                            MediaRow(song, palette, glassEnabled) { onOpenMedia(song) }
+                            MediaRow(song, palette, glassEnabled, onLongClick = { addToPlaylistTarget = song }) { onOpenMedia(song) }
                         }
                     }
                 }
                 "Liked" -> {
-                    item { SectionHeader("Liked Songs (${likedTracks.size})", palette) { selectedSection = null } }
+                    item {
+                        SectionHeader(
+                            title = "Liked Songs (${likedTracks.size})",
+                            palette = palette,
+                            onShare = if (likedTracks.isEmpty()) null else ({
+                                android.widget.Toast.makeText(context, "Creating shareable link...", android.widget.Toast.LENGTH_SHORT).show()
+                                scope.launch(Dispatchers.IO) {
+                                    val favEntries = Store.db(context).dao().entries("Favorites").filter { it.title.isNotBlank() && it.title != "Opened files" }
+                                    val shareBody = buildMicaPlaylistShareBody("Liked Songs", favEntries)
+                                    withContext(Dispatchers.Main) {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent.createChooser(
+                                                    Intent(Intent.ACTION_SEND)
+                                                        .setType("text/plain")
+                                                        .putExtra(Intent.EXTRA_SUBJECT, "MICA Playlist: Liked Songs")
+                                                        .putExtra(Intent.EXTRA_TEXT, shareBody),
+                                                    "Share Liked Songs",
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+                            }),
+                        ) { selectedSection = null }
+                    }
                     if (likedTracks.isEmpty()) {
                         item { EmptyNotice("No liked songs yet. Tap ♡ on any song to add it here.", palette) }
                     } else {
                         items(likedTracks, key = { it.uri }) { song ->
-                            MediaRow(song, palette, glassEnabled) { onOpenMedia(song) }
+                            MediaRow(song, palette, glassEnabled, onLongClick = { addToPlaylistTarget = song }) { onOpenMedia(song) }
                         }
                     }
                 }
@@ -294,7 +322,7 @@ fun YourLibraryScreen(
                         item { EmptyNotice("No downloaded tracks found in Music/MSPlayer.", palette) }
                     } else {
                         items(downloadedTracks, key = { it.uri }) { song ->
-                            MediaRow(song, palette, glassEnabled) { onOpenMedia(song) }
+                            MediaRow(song, palette, glassEnabled, onLongClick = { addToPlaylistTarget = song }) { onOpenMedia(song) }
                         }
                     }
                 }
@@ -304,7 +332,7 @@ fun YourLibraryScreen(
                         item { EmptyNotice("No listening history yet.", palette) }
                     } else {
                         items(top50Tracks, key = { it.uri }) { song ->
-                            MediaRow(song, palette, glassEnabled) { onOpenMedia(song) }
+                            MediaRow(song, palette, glassEnabled, onLongClick = { addToPlaylistTarget = song }) { onOpenMedia(song) }
                         }
                     }
                 }
@@ -327,22 +355,40 @@ fun YourLibraryScreen(
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
-                                Box(
-                                    Modifier
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(palette.accent.copy(alpha = 0.15f))
-                                        .clickable {
-                                            importSpotifyUrl = ""
-                                            customPlaylistName = ""
-                                            importError = null
-                                            showImportSpotifyDialog = true
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        Modifier
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(palette.accent.copy(alpha = 0.15f))
+                                            .clickable {
+                                                newPlaylistName = ""
+                                                showCreatePlaylistDialog = true
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Rounded.Add, null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Create", color = palette.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Rounded.Add, null, tint = palette.accent, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Import Playlist", color = palette.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    Box(
+                                        Modifier
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(palette.accent.copy(alpha = 0.15f))
+                                            .clickable {
+                                                importSpotifyUrl = ""
+                                                customPlaylistName = ""
+                                                importError = null
+                                                showImportSpotifyDialog = true
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Rounded.Add, null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Import", color = palette.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        }
                                     }
                                 }
                             }
@@ -397,6 +443,26 @@ fun YourLibraryScreen(
                                 isLikedPin = true,
                                 palette = palette,
                                 glassEnabled = glassEnabled,
+                                onShare = if (likedTracks.isEmpty()) null else ({
+                                    android.widget.Toast.makeText(context, "Creating shareable link...", android.widget.Toast.LENGTH_SHORT).show()
+                                    scope.launch(Dispatchers.IO) {
+                                        val favEntries = Store.db(context).dao().entries("Favorites").filter { it.title.isNotBlank() && it.title != "Opened files" }
+                                        val shareBody = buildMicaPlaylistShareBody("Liked Songs", favEntries)
+                                        withContext(Dispatchers.Main) {
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent.createChooser(
+                                                        Intent(Intent.ACTION_SEND)
+                                                            .setType("text/plain")
+                                                            .putExtra(Intent.EXTRA_SUBJECT, "MICA Playlist: Liked Songs")
+                                                            .putExtra(Intent.EXTRA_TEXT, shareBody),
+                                                        "Share Liked Songs",
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    }
+                                }),
                                 onClick = { selectedSection = "Liked" }
                             )
                         }
@@ -852,13 +918,14 @@ fun YourLibraryScreen(
                         scope.launch(Dispatchers.IO) {
                             val dao = Store.db(context).dao()
                             dao.renamePlaylist(oldName, newName)
+                            renameCustomMicaPlaylist(context, oldName, newName)
                             val prefs = Store.prefs(context)
                             val oldCover = prefs.getString("playlist_cover_$oldName", null)
                             if (!oldCover.isNullOrBlank()) {
                                 prefs.edit().remove("playlist_cover_$oldName").putString("playlist_cover_$newName", oldCover).apply()
                                 TrackArtworkStore.downloadAndCacheCover(context, "playlist://$newName", newName, "Playlist", oldCover)
                             }
-                            val updated = dao.playlists().filter { it != "Favorites" }
+                            val updated = loadAllMicaPlaylists(context, dao)
                             withContext(Dispatchers.Main) {
                                 playlists = updated
                                 renamingPlaylist = null
@@ -894,8 +961,9 @@ fun YourLibraryScreen(
                         scope.launch(Dispatchers.IO) {
                             val dao = Store.db(context).dao()
                             dao.deletePlaylist(plName)
+                            removeCustomMicaPlaylist(context, plName)
                             Store.prefs(context).edit().remove("playlist_cover_$plName").apply()
-                            val updated = dao.playlists().filter { it != "Favorites" }
+                            val updated = loadAllMicaPlaylists(context, dao)
                             withContext(Dispatchers.Main) {
                                 playlists = updated
                                 deletingPlaylist = null
@@ -912,6 +980,111 @@ fun YourLibraryScreen(
             dismissButton = {
                 TextButton(onClick = { deletingPlaylist = null }) {
                     Text("Cancel", color = palette.textSecondary)
+                }
+            },
+            containerColor = palette.surface,
+        )
+    }
+
+    if (showCreatePlaylistDialog) {
+        AlertDialog(
+            modifier = Modifier.fillMaxWidth(0.92f),
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+            shape = RoundedCornerShape(22.dp),
+            onDismissRequest = { showCreatePlaylistDialog = false },
+            title = { Text("Create Playlist", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+            text = {
+                OutlinedTextField(
+                    value = newPlaylistName,
+                    onValueChange = { newPlaylistName = it },
+                    label = { Text("Playlist name") },
+                    placeholder = { Text("e.g., Night Drive") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val clean = newPlaylistName.trim()
+                        if (clean.isBlank() || clean.equals("Favorites", ignoreCase = true)) return@Button
+                        addCustomMicaPlaylist(context, clean)
+                        playlists = (playlists + clean).distinct()
+                        showCreatePlaylistDialog = false
+                        android.widget.Toast.makeText(context, "Created \"$clean\". Long-press any song to add it!", android.widget.Toast.LENGTH_SHORT).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color.White),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text("Create", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreatePlaylistDialog = false }) {
+                    Text("Cancel", color = palette.textSecondary)
+                }
+            },
+            containerColor = palette.surface,
+        )
+    }
+
+    addToPlaylistTarget?.let { targetSong ->
+        AlertDialog(
+            modifier = Modifier.fillMaxWidth(0.92f),
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+            shape = RoundedCornerShape(22.dp),
+            onDismissRequest = { addToPlaylistTarget = null },
+            title = { Text("Add to Playlist", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(targetSong.title, color = palette.textSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (playlists.isEmpty()) {
+                        Text("No playlists yet. Create one first!", color = palette.textSecondary, fontSize = 13.sp)
+                    } else {
+                        playlists.forEach { plName ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(palette.accent.copy(alpha = 0.08f))
+                                    .clickable {
+                                        scope.launch(Dispatchers.IO) {
+                                            Store.db(context).dao().add(PlaylistEntry().apply {
+                                                playlist = plName
+                                                uri = targetSong.uri
+                                                title = if (targetSong.artist.isNotBlank()) "${targetSong.title} • ${targetSong.artist}" else targetSong.title
+                                                added = System.currentTimeMillis()
+                                            })
+                                            withContext(Dispatchers.Main) {
+                                                addToPlaylistTarget = null
+                                                android.widget.Toast.makeText(context, "Added to \"$plName\"", android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(plName, color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Icon(Icons.Rounded.Add, null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    addToPlaylistTarget = null
+                    newPlaylistName = ""
+                    showCreatePlaylistDialog = true
+                }) {
+                    Text("+ New Playlist", color = palette.accent, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { addToPlaylistTarget = null }) {
+                    Text("Close", color = palette.textSecondary)
                 }
             },
             containerColor = palette.surface,
@@ -956,7 +1129,12 @@ fun LibraryTile(
 }
 
 @Composable
-fun SectionHeader(title: String, palette: AppPalette, onBack: () -> Unit) {
+fun SectionHeader(
+    title: String,
+    palette: AppPalette,
+    onShare: (() -> Unit)? = null,
+    onBack: () -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -965,7 +1143,12 @@ fun SectionHeader(title: String, palette: AppPalette, onBack: () -> Unit) {
             Icon(Icons.Rounded.ArrowBack, "Back", tint = palette.textPrimary)
         }
         Spacer(Modifier.width(8.dp))
-        Text(title, color = palette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = palette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        if (onShare != null) {
+            IconButton(onClick = onShare, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.Share, "Share", tint = palette.accent)
+            }
+        }
     }
 }
 
@@ -1106,6 +1289,7 @@ fun MediaRow(
     song: MediaItem,
     palette: AppPalette,
     glassEnabled: Boolean,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -1155,7 +1339,10 @@ fun MediaRow(
             .clip(RoundedCornerShape(12.dp))
             .background(rowBg)
             .border(0.8.dp, rowBorder, RoundedCornerShape(12.dp))
-            .clickable { onClick() }
+            .combinedClickable(
+                onClick = { onClick() },
+                onLongClick = onLongClick,
+            )
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1267,4 +1454,147 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
     }.getOrNull()
     if (shortUrl != null) playlistShareLinkCache.put(payload, shortUrl)
     return shortUrl ?: "mica://p?c=$encoded"
+}
+
+private fun loadAllMicaPlaylists(context: Context, dao: PlaylistDao): List<String> {
+    val dbLists = dao.playlists().filter { it != "Favorites" }
+    val customLists = Store.prefs(context).getStringSet("custom_playlists_v1", emptySet()).orEmpty()
+    return (dbLists + customLists).filter { it.isNotBlank() && it != "Favorites" }.distinct()
+}
+
+private fun addCustomMicaPlaylist(context: Context, name: String) {
+    val prefs = Store.prefs(context)
+    val cur = prefs.getStringSet("custom_playlists_v1", emptySet()).orEmpty().toMutableSet()
+    cur.add(name)
+    prefs.edit().putStringSet("custom_playlists_v1", cur).apply()
+}
+
+private fun renameCustomMicaPlaylist(context: Context, oldName: String, newName: String) {
+    val prefs = Store.prefs(context)
+    val cur = prefs.getStringSet("custom_playlists_v1", emptySet()).orEmpty().toMutableSet()
+    if (cur.remove(oldName)) {
+        cur.add(newName)
+        prefs.edit().putStringSet("custom_playlists_v1", cur).apply()
+    }
+}
+
+private fun removeCustomMicaPlaylist(context: Context, name: String) {
+    val prefs = Store.prefs(context)
+    val cur = prefs.getStringSet("custom_playlists_v1", emptySet()).orEmpty().toMutableSet()
+    if (cur.remove(name)) {
+        prefs.edit().putStringSet("custom_playlists_v1", cur).apply()
+    }
+}
+
+private val songShareLinkCache = android.util.LruCache<String, String>(48)
+
+fun peekMicaSongShareLink(title: String, artist: String): String? =
+    songShareLinkCache.get("${title.trim()}||${artist.trim()}")
+
+/** Builds a short clickable https://paste.rs/... link (or mica://s?...) that opens and plays the song in MICA. */
+fun buildMicaSongShareLink(title: String, artist: String, thumbUri: String = ""): String {
+    val key = "${title.trim()}||${artist.trim()}"
+    songShareLinkCache.get(key)?.let { return it }
+    val encTitle = java.net.URLEncoder.encode(title.trim(), "UTF-8")
+    val encArtist = java.net.URLEncoder.encode(artist.trim(), "UTF-8")
+    val safeThumb = if (thumbUri.startsWith("http")) java.net.URLEncoder.encode(thumbUri.trim(), "UTF-8") else ""
+    val micaUri = buildString {
+        append("mica://s?t=").append(encTitle)
+        if (encArtist.isNotBlank()) append("&a=").append(encArtist)
+        if (safeThumb.isNotBlank()) append("&i=").append(safeThumb)
+    }
+    val payloadBytes = micaUri.toByteArray(Charsets.UTF_8)
+    val shortUrl = runCatching {
+        val conn = (java.net.URL("https://paste.rs/").openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 7000
+            readTimeout = 7000
+            doOutput = true
+            setFixedLengthStreamingMode(payloadBytes.size)
+            setRequestProperty("User-Agent", "MICA-Android/1.0")
+            setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+        }
+        conn.outputStream.use { it.write(payloadBytes) }
+        if (conn.responseCode in 200..299) {
+            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+                .takeIf { it.startsWith("https://paste.rs/") || it.startsWith("http://paste.rs/") }
+        } else null
+    }.getOrNull()
+    if (shortUrl != null) songShareLinkCache.put(key, shortUrl)
+    return shortUrl ?: micaUri
+}
+
+sealed class MicaDeepLinkResult {
+    data class Song(val title: String, val artist: String, val thumbUri: String) : MicaDeepLinkResult()
+    data class Playlist(val name: String, val trackCount: Int) : MicaDeepLinkResult()
+}
+
+/** Resolves a mica:// or https://paste.rs/... link into a MICA song playback request or imported playlist. */
+fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
+    var resolved = rawUri.trim()
+    if (resolved.startsWith("https://paste.rs/", ignoreCase = true) ||
+        resolved.startsWith("http://paste.rs/", ignoreCase = true)
+    ) {
+        val fetched = runCatching {
+            val c = (java.net.URL(resolved).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 6000
+                readTimeout = 6000
+                instanceFollowRedirects = true
+            }
+            if (c.responseCode in 200..299) c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() } else null
+        }.getOrNull()
+        if (!fetched.isNullOrBlank()) resolved = fetched
+    }
+
+    val songUriMatch = Regex("""mica://s\?[^\s]+""").find(resolved)?.value
+    if (songUriMatch != null) {
+        val parsed = Uri.parse(songUriMatch)
+        val songTitle = parsed.getQueryParameter("t").orEmpty().trim()
+        val songArtist = parsed.getQueryParameter("a").orEmpty().trim()
+        val songThumb = parsed.getQueryParameter("i").orEmpty().trim()
+        if (songTitle.isNotBlank()) {
+            return MicaDeepLinkResult.Song(songTitle, songArtist, songThumb)
+        }
+    }
+
+    val micaTextMatch = Regex("""MICA:PLAYLIST:([A-Za-z0-9_-]+)""").find(resolved)
+    val micaMatch = micaTextMatch ?: Regex("""mica://(?:playlist|p)\?(c)=([A-Za-z0-9_-]+)""").find(resolved)
+    if (micaMatch != null) {
+        val b64 = if (micaTextMatch != null) micaTextMatch.groupValues[1] else micaMatch.groupValues[2]
+        return runCatching {
+            val rawBytes = Base64.decode(b64, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+            val inflater = java.util.zip.Inflater(true)
+            val text = java.util.zip.InflaterInputStream(java.io.ByteArrayInputStream(rawBytes), inflater)
+                .bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val lines = text.split('\n')
+            val plTitle = lines.firstOrNull()?.trim()?.ifBlank { "Shared MICA Playlist" } ?: "Shared MICA Playlist"
+            val trackLines = lines.drop(1).filter { it.isNotBlank() }
+            if (trackLines.isEmpty()) return@runCatching null
+            val dao = Store.db(context).dao()
+            val now = System.currentTimeMillis()
+            var count = 0
+            trackLines.forEachIndexed { i, line ->
+                val cols = line.split('\t')
+                val (u, t) = if (cols.firstOrNull() == "s" && cols.size >= 4) {
+                    val id = cols[1]
+                    val songT = cols[2]
+                    val songA = cols[3]
+                    "resolve://spotify/$id::$songT::$songA" to (if (songA.isNotBlank()) "$songT • $songA" else songT)
+                } else if (cols.size >= 2) {
+                    cols[0].trim() to cols[1].trim()
+                } else "" to ""
+                if (u.isNotBlank() && t.isNotBlank()) {
+                    dao.add(PlaylistEntry().apply {
+                        playlist = plTitle
+                        uri = u
+                        title = t
+                        added = now + i
+                    })
+                    count++
+                }
+            }
+            if (count > 0) MicaDeepLinkResult.Playlist(plTitle, count) else null
+        }.getOrNull()
+    }
+    return null
 }

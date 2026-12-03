@@ -212,24 +212,7 @@ class MainActivity : ComponentActivity() {
                 }
                 pendingUri?.let { uri ->
                     pendingUri = null
-                    lifecycleScope.launch {
-                        val uriStr = uri.toString()
-                        val item = if (uriStr.startsWith("http://") || uriStr.startsWith("https://") || uriStr.startsWith("rtsp://") || uriStr.startsWith("intent:")) {
-                            val resolved = StreamResolver.resolve(uriStr)
-                            if (resolved.streamUrl.isBlank()) {
-                                toast("Unable to resolve playable stream")
-                                return@launch
-                            }
-                            Store.recordStream(this@MainActivity, uriStr)
-                            val isYouTube = uriStr.contains("youtube.com") || uriStr.contains("youtu.be") || resolved.streamUrl.contains("googlevideo.com")
-                            val isAudio = if (isYouTube) false else !resolved.isVideo
-                            loadStreamSubtitlesAsync(resolved.subtitleUrl)
-                            MediaItem(resolved.streamUrl, resolved.title, folder = "Network Streams", size = 0L, audio = isAudio, streamUserAgent = resolved.userAgent)
-                        } else {
-                            Library.opened(this@MainActivity, uri)
-                        }
-                        startMedia(listOf(item), item)
-                    }
+                    openIncomingUri(uri)
                 }
             }
 
@@ -711,24 +694,7 @@ class MainActivity : ComponentActivity() {
             } else null
         }
         if (uriData != null) {
-            lifecycleScope.launch {
-                val uriStr = uriData.toString()
-                val item = if (uriStr.startsWith("http://") || uriStr.startsWith("https://") || uriStr.startsWith("rtsp://") || uriStr.startsWith("intent:")) {
-                    val resolved = StreamResolver.resolve(uriStr)
-                    if (resolved.streamUrl.isBlank()) {
-                        toast("Unable to resolve playable stream")
-                        return@launch
-                    }
-                    Store.recordStream(this@MainActivity, uriStr)
-                    val isYouTube = uriStr.contains("youtube.com") || uriStr.contains("youtu.be") || resolved.streamUrl.contains("googlevideo.com")
-                    val isAudio = if (isYouTube) false else !resolved.isVideo
-                    loadStreamSubtitlesAsync(resolved.subtitleUrl)
-                    MediaItem(resolved.streamUrl, resolved.title, folder = "Network Streams", size = 0L, audio = isAudio, streamUserAgent = resolved.userAgent)
-                } else {
-                    Library.opened(this@MainActivity, uriData)
-                }
-                startMedia(listOf(item), item)
-            }
+            openIncomingUri(uriData)
         } else if (pendingStreamPrompt != null) {
             showPlayer = false
             immersive(false)
@@ -740,6 +706,76 @@ class MainActivity : ComponentActivity() {
             targetTabTrigger++
         }
         handleWidgetPlayback(intent)
+    }
+
+    private fun openIncomingUri(uri: Uri) {
+        lifecycleScope.launch {
+            val uriStr = uri.toString()
+            val isMicaDeepLink = uriStr.startsWith("mica://", ignoreCase = true) ||
+                uriStr.startsWith("https://paste.rs/", ignoreCase = true) ||
+                uriStr.startsWith("http://paste.rs/", ignoreCase = true)
+            if (isMicaDeepLink) {
+                when (val deepResult = withContext(Dispatchers.IO) { resolveMicaDeepLink(this@MainActivity, uriStr) }) {
+                    is MicaDeepLinkResult.Song -> {
+                        toast("Opening ${deepResult.title} in MICA...")
+                        val resolved = withContext(Dispatchers.IO) {
+                            AudioStreamResolver.resolveBestStream(
+                                deepResult.title,
+                                deepResult.artist,
+                                "",
+                                deepResult.thumbUri,
+                                null,
+                            )
+                        }
+                        if (resolved != null) {
+                            val item = MediaItem(
+                                uri = resolved.streamUrl,
+                                title = deepResult.title,
+                                artist = deepResult.artist,
+                                audio = true,
+                                thumbUri = resolved.hdThumbUrl.ifBlank { deepResult.thumbUri },
+                                folder = "Shared Tracks",
+                                streamUserAgent = resolved.userAgent,
+                            )
+                            pendingTargetTab = "Audio"
+                            targetTabTrigger++
+                            startMedia(listOf(item), item)
+                            showPlayer = true
+                        } else {
+                            toast("Could not load ${deepResult.title}")
+                        }
+                        return@launch
+                    }
+                    is MicaDeepLinkResult.Playlist -> {
+                        pendingTargetTab = "Library"
+                        targetTabTrigger++
+                        toast("Imported ${deepResult.trackCount} songs into \"${deepResult.name}\"")
+                        return@launch
+                    }
+                    null -> {
+                        if (uriStr.startsWith("mica://", ignoreCase = true)) {
+                            toast("Invalid MICA link")
+                            return@launch
+                        }
+                    }
+                }
+            }
+            val item = if (uriStr.startsWith("http://") || uriStr.startsWith("https://") || uriStr.startsWith("rtsp://") || uriStr.startsWith("intent:")) {
+                val resolved = StreamResolver.resolve(uriStr)
+                if (resolved.streamUrl.isBlank()) {
+                    toast("Unable to resolve playable stream")
+                    return@launch
+                }
+                Store.recordStream(this@MainActivity, uriStr)
+                val isYouTube = uriStr.contains("youtube.com") || uriStr.contains("youtu.be") || resolved.streamUrl.contains("googlevideo.com")
+                val isAudio = if (isYouTube) false else !resolved.isVideo
+                loadStreamSubtitlesAsync(resolved.subtitleUrl)
+                MediaItem(resolved.streamUrl, resolved.title, folder = "Network Streams", size = 0L, audio = isAudio, streamUserAgent = resolved.userAgent)
+            } else {
+                Library.opened(this@MainActivity, uri)
+            }
+            startMedia(listOf(item), item)
+        }
     }
 
     private var wasAllFilesGranted = false
@@ -2809,6 +2845,7 @@ private fun LibraryHome(
             exit = fadeOut(tween(140)),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
+            val isHighRefreshDock = Store.prefs(activity).getBoolean("enable_high_refresh_rate", false)
             BoxWithConstraints(
                 modifier = Modifier
                     .navigationBarsPadding()
@@ -2820,9 +2857,10 @@ private fun LibraryHome(
                         enabled = glassEnabled,
                         shape = CircleShape,
                         tint = if (palette.isLight) Color(0xEBFFFFFF) else Color(0xDF0C1524),
-                        blurRadius = 10.dp,
-                        refractionHeight = 6.dp,
-                        refractionAmount = 10.dp,
+                        blurRadius = if (isHighRefreshDock) 8.dp else 10.dp,
+                        refractionHeight = if (isHighRefreshDock) 3.dp else 6.dp,
+                        refractionAmount = if (isHighRefreshDock) 4.dp else 10.dp,
+                        depthEffect = !isHighRefreshDock,
                         chromaticAberration = false,
                         isLight = palette.isLight,
                     )
@@ -2926,7 +2964,8 @@ private fun LibraryHome(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         dockTabs.forEachIndexed { idx, (name, icon, label) ->
-                            val highlighted = (animatedSlot - idx).absoluteValue < 0.5f
+                            // Use discrete visualIdx so Compose does NOT recompose every dock tab at 120Hz while animatedSlot animates.
+                            val highlighted = (idx == visualIdx)
                             val tabSrc = remember { MutableInteractionSource() }
                             val itemTint by animateColorAsState(
                                 targetValue = when {

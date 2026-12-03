@@ -114,6 +114,19 @@ object MicaAdShield {
         return false
     }
 
+    fun isAdRequest(url: String, host: String?): Boolean {
+        if (isAdHost(host)) return true
+        val lower = url.lowercase()
+        return lower.contains("youtube.com/api/stats/ads") ||
+            lower.contains("youtube.com/pagead/") ||
+            lower.contains("youtube.com/ptracking") ||
+            lower.contains("youtube.com/get_midroll_info") ||
+            lower.contains("youtubei/v1/log_event") ||
+            lower.contains("doubleclick.net") ||
+            lower.contains("googlesyndication.com") ||
+            lower.contains("googleadservices.com")
+    }
+
     val COSMETIC_CSS = """
         iframe[id*='google_ads'], .adsbygoogle, [class*='ad-banner'], 
         [id*='ad-banner'], .ad-container, .ad-box, [class*='sponsor'], 
@@ -121,7 +134,11 @@ object MicaAdShield {
         .pop-ad, .popup-overlay, #disqus_thread,
         .modal-backdrop, [class*='telegram'], [class*='Telegram'],
         [class*='app-download'], [class*='download-app'],
-        [class*='mobile-app'], div[class*='popup'] { 
+        [class*='mobile-app'], div[class*='popup'],
+        ytm-promoted-sparkles-web-renderer, ytd-ad-slot-renderer,
+        ytd-promoted-sparkles-web-renderer, ytm-companion-ad-renderer,
+        .ytp-ad-module, .ytp-ad-overlay-container, #player-ads,
+        ytm-mealbar-promo-renderer, ytd-banner-promo-renderer { 
             display: none !important; 
             visibility: hidden !important; 
             height: 0 !important; 
@@ -133,18 +150,32 @@ object MicaAdShield {
 
     val YOUTUBE_SKIP_SCRIPT = """
         (function() {
+            if (window._micaYtSkipInit) return;
+            window._micaYtSkipInit = true;
             function skipAd() {
-                var skipBtn = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button');
+                var skipBtn = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, button[aria-label*="Skip"]');
                 if (skipBtn) { skipBtn.click(); }
                 var overlayClose = document.querySelector('.ytp-ad-overlay-close-button');
                 if (overlayClose) { overlayClose.click(); }
                 var video = document.querySelector('video');
                 var adContainer = document.querySelector('.ad-showing, .video-ads');
-                if (video && adContainer && isFinite(video.duration)) {
-                    video.currentTime = video.duration - 0.1;
+                if (video && adContainer) {
+                    video.muted = true;
+                    if (isFinite(video.duration) && video.duration > 0.2) {
+                        video.currentTime = video.duration - 0.1;
+                    } else {
+                        video.playbackRate = 8.0;
+                    }
+                } else if (video && video.playbackRate > 4.0) {
+                    video.playbackRate = 1.0;
+                    video.muted = false;
                 }
             }
-            setInterval(skipAd, 600);
+            skipAd();
+            setInterval(skipAd, 350);
+            try {
+                new MutationObserver(skipAd).observe(document.documentElement || document.body, { childList: true, subtree: true });
+            } catch (e) {}
         })();
     """.trimIndent()
 }
@@ -403,8 +434,12 @@ fun MicaShieldBrowserScreen(
                                             url = videoUrl,
                                             title = clean.ifBlank { "Playing Stream" }
                                         )
-                                        detectedStream = s
-                                        autoLaunchInMica(s)
+                                        val isYouTubePage = currentUrl.contains("youtube.com", ignoreCase = true) ||
+                                            currentUrl.contains("youtu.be", ignoreCase = true)
+                                        if (!isYouTubePage) {
+                                            detectedStream = s
+                                            autoLaunchInMica(s)
+                                        }
                                     }
                                 }
                             }
@@ -422,7 +457,8 @@ fun MicaShieldBrowserScreen(
                             fun onYouTubeWatch(watchUrl: String, watchTitle: String) {
                                 post {
                                     if (isYouTubeWatchUrl(watchUrl)) {
-                                        playInMicaDirect(watchUrl, watchTitle)
+                                        currentUrl = watchUrl
+                                        if (watchTitle.isNotBlank()) pageTitle = watchTitle
                                     }
                                 }
                             }
@@ -434,14 +470,9 @@ fun MicaShieldBrowserScreen(
                                 request: WebResourceRequest?
                             ): Boolean {
                                 val reqUrl = request?.url ?: return false
-                                val host = reqUrl.host
-                                if (MicaAdShield.isAdHost(host)) {
-                                    post { blockedCount++ }
-                                    return true
-                                }
                                 val urlStr = reqUrl.toString()
-                                if (isYouTubeWatchUrl(urlStr)) {
-                                    playInMicaDirect(urlStr, view?.title ?: pageTitle)
+                                if (MicaAdShield.isAdRequest(urlStr, host)) {
+                                    post { blockedCount++ }
                                     return true
                                 }
                                 if (!urlStr.startsWith("http://") && !urlStr.startsWith("https://")) {
@@ -457,9 +488,7 @@ fun MicaShieldBrowserScreen(
                             ) {
                                 super.doUpdateVisitedHistory(view, url, isReload)
                                 val u = url ?: return
-                                if (isYouTubeWatchUrl(u)) {
-                                    playInMicaDirect(u, view?.title ?: pageTitle)
-                                }
+                                currentUrl = u
                             }
 
                             override fun shouldInterceptRequest(
@@ -470,7 +499,8 @@ fun MicaShieldBrowserScreen(
                                 val host = reqUrl.host
 
                                 // 1. Ad & Tracker Interception
-                                if (MicaAdShield.isAdHost(host)) {
+                                if (MicaAdShield.isAdRequest(reqUrl.toString(), host)) {
+                                    post { blockedCount++ }
                                     return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
                                 }
 
@@ -551,28 +581,18 @@ fun MicaShieldBrowserScreen(
                                 // Inject YouTube skip script
                                 view?.evaluateJavascript(MicaAdShield.YOUTUBE_SKIP_SCRIPT, null)
 
-                                if (isYouTubeWatchUrl(url)) {
-                                    playInMicaDirect(url.orEmpty(), pageTitle)
-                                }
-
                                 // Inject HTML5 video, iframe & subtitle track listener for anime & cartoons (ReaperClubz)
                                 val videoSniffScript = """
                                     (function() {
                                         if (window._micaSniffInit) return;
                                         window._micaSniffInit = true;
-                                        // YouTube Mobile SPA & link interception
+                                        // Update MICA Shield state on YouTube SPA navigation without leaving the browser
                                         window.addEventListener('yt-navigate-finish', function() {
                                             var u = window.location.href;
                                             if (u.indexOf('/watch') !== -1 || u.indexOf('/shorts') !== -1) {
                                                 window.MicaSniffer.onYouTubeWatch(u, document.title || '');
                                             }
                                         });
-                                        document.addEventListener('click', function(e) {
-                                            var a = e.target.closest('a');
-                                            if (a && a.href && (a.href.indexOf('/watch') !== -1 || a.href.indexOf('/shorts') !== -1)) {
-                                                window.MicaSniffer.onYouTubeWatch(a.href, a.innerText || document.title || '');
-                                            }
-                                        }, true);
                                         function getCleanPageTitle() {
                                             var heading = document.querySelector('h1, h2, .anime-title, .title, .film-name, .entry-title');
                                             var raw = (heading ? (heading.innerText || heading.textContent) : '') || document.title || '';
