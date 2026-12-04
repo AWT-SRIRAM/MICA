@@ -232,7 +232,7 @@ fun OnlineMusicScreen(
                 val histUris = histEntries.map { it.uri }
                 val fromMedia = (allMedia.filter { it.uri in favUris } + histUris.mapNotNull { u -> allMedia.find { it.uri == u } })
                     .mapNotNull { it.artist.substringBefore(",").substringBefore("&").substringBefore("•").trim().takeIf { a -> a.length > 2 && !a.equals("Unknown", true) && !a.equals("Unknown Artist", true) } }
-                val fromEntryTitles = (favEntries + histEntries)
+                val fromEntryTitles = favEntries
                     .mapNotNull { e ->
                         e.title.substringAfter("•", "").substringAfter(" - ", "").trim()
                             .substringBefore(",").substringBefore("&").trim()
