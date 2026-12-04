@@ -226,10 +226,19 @@ fun OnlineMusicScreen(
             val historyArtists = runCatching {
                 val dao = Store.db(activity).dao()
                 val allMedia = activity.audios
-                val favUris = dao.entries("Favorites").map { it.uri }.toSet()
-                val histUris = dao.history().take(50).map { it.uri }
-                (allMedia.filter { it.uri in favUris } + histUris.mapNotNull { u -> allMedia.find { it.uri == u } })
+                val favEntries = dao.entries("Favorites")
+                val histEntries = dao.history().take(50)
+                val favUris = favEntries.map { it.uri }.toSet()
+                val histUris = histEntries.map { it.uri }
+                val fromMedia = (allMedia.filter { it.uri in favUris } + histUris.mapNotNull { u -> allMedia.find { it.uri == u } })
                     .mapNotNull { it.artist.substringBefore(",").substringBefore("&").substringBefore("•").trim().takeIf { a -> a.length > 2 && !a.equals("Unknown", true) && !a.equals("Unknown Artist", true) } }
+                val fromEntryTitles = (favEntries + histEntries)
+                    .mapNotNull { e ->
+                        e.title.substringAfter("•", "").substringAfter(" - ", "").trim()
+                            .substringBefore(",").substringBefore("&").trim()
+                            .takeIf { a -> a.length > 2 && !a.equals("Unknown", true) && !a.equals("YouTube Music", true) }
+                    }
+                fromMedia + fromEntryTitles
             }.getOrDefault(emptyList())
             val merged = (savedArtists + historyArtists).distinct().take(10)
             withContext(Dispatchers.Main) { topPersonalArtists = merged }
@@ -683,14 +692,22 @@ fun OnlineMusicScreen(
         }
         if (cat == "✨ For You") {
             scope.launch {
-                val geminiQueries = GeminiRecommender.recommendMusicQueries(context, topPersonalArtists, "Tamil")
+                val userLang = selectedLanguages.firstOrNull()?.takeIf { it.isNotBlank() } ?: "Tamil"
+                val geminiQueries = GeminiRecommender.recommendMusicQueries(context, topPersonalArtists, userLang)
                 val chosenQuery = geminiQueries.randomOrNull() ?: run {
-                    val discoverySeeds = listOf("Melody Hits", "Radio Mix", "Unplugged", "Chill Vibes", "Acoustic Hits", "Essentials", "Top Tracks")
+                    val discoverySeeds = listOf("Melody Hits", "Radio Mix", "Unplugged", "Chill Vibes", "Acoustic Hits", "Essentials", "Top Tracks", "Latest Hits")
                     val seedVibe = discoverySeeds.random()
-                    val pickedArtists = if (topPersonalArtists.isNotEmpty()) topPersonalArtists.shuffled().take(2).joinToString(" ") else "Anirudh AR Rahman"
-                    "Tamil $pickedArtists $seedVibe 2026"
+                    val pickedArtists = if (topPersonalArtists.isNotEmpty()) topPersonalArtists.shuffled().take(2).joinToString(" ") else "Trending"
+                    "$userLang $pickedArtists $seedVibe 2026"
                 }
-                performSearch(chosenQuery, userInitiated = false)
+                isSearching = true
+                val freshYt = withContext(Dispatchers.IO) { runCatching { YtMusicClient.searchSongs(chosenQuery) }.getOrDefault(emptyList()) }
+                if (freshYt.isNotEmpty()) {
+                    searchResults = freshYt.shuffled()
+                    isSearching = false
+                } else {
+                    performSearch(chosenQuery, userInitiated = false)
+                }
             }
             return
         }

@@ -1,3 +1,11 @@
+v0.9.17
+• iOS 26 Liquid Glass dock bounce and smooth tab crossfade transitions
+• Updated two-arrow Loop icon in the Music Player
+• Fixed JioSaavn IDs leaking into YouTube Music share links and added playlist link fallback
+• Forced landscape fullscreen and added Brave-style editable address/search bar in MICA Browser
+• Language-aware YouTube Music playlist playback and fresh per-user For You recommendations
+• Styled .ass subtitle rendering for streaming videos matching the local player
+
 v0.9.16
 • Removed the 3-second dark loading overlay so YouTube opens right away in MICA Shield
 • Fixed YouTube Shorts captions sitting at the top (kept above bottom controls across navigation)

@@ -235,7 +235,15 @@ object AudioStreamResolver {
         withTimeoutOrNull(5000) {
             try {
                 val cleanTitle = title.replace(Regex("""\(.*?\)|\[.*?\]"""), "").trim()
-                val ytResults = YtMusicClient.searchSongs("$cleanTitle $artist")
+                val primaryLang = context?.let { Store.favoriteAudioLanguages(it).firstOrNull() }?.takeIf { it.isNotBlank() && it != "all" }
+                val langQuery = if (primaryLang != null && !cleanTitle.contains(primaryLang, true) && !artist.contains(primaryLang, true)) {
+                    "$cleanTitle $artist $primaryLang"
+                } else {
+                    "$cleanTitle $artist"
+                }
+                val ytResults = YtMusicClient.searchSongs(langQuery).ifEmpty {
+                    if (langQuery != "$cleanTitle $artist") YtMusicClient.searchSongs("$cleanTitle $artist") else emptyList()
+                }
                 val vid = ytResults.firstOrNull()?.videoId ?: ""
                 if (vid.isNotBlank()) {
                     val ytStream = YtMusicClient.resolveStreamUrlWithUa(vid)

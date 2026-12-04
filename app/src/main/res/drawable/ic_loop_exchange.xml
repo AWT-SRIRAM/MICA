@@ -3,8 +3,8 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- Clean circular two-arrow loop icon matching Flaticon loop_7764660 -->
+    <!-- Two-arrow rectangular Repeat/Loop icon -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M17.65,6.35A7.95,7.95 0 0,0 12,4A8,8 0 0,0 4.06,11H6.08A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13.5,10.5H20V4L17.65,6.35ZM17.92,13A6,6 0 0,1 12,18C10.34,18 8.86,17.31 7.78,16.22L10.5,13.5H4V20L6.35,17.65A7.95,7.95 0 0,0 12,20A8,8 0 0,0 19.94,13H17.92Z" />
+        android:pathData="M17,17H7V14L3,18L7,22V19H19V13H17M7,7H17V10L21,6L17,2V5H5V11H7V7Z" />
 </vector>

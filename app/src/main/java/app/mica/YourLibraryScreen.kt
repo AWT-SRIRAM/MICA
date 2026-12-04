@@ -1440,8 +1440,8 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
     val shortUrl = runCatching {
         val conn = (java.net.URL("https://paste.rs/").openConnection() as java.net.HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 8000
-            readTimeout = 8000
+            connectTimeout = 4000
+            readTimeout = 4000
             doOutput = true
             setFixedLengthStreamingMode(payloadBytes.size)
             setRequestProperty("User-Agent", "MICA-Android/1.0")
@@ -1451,6 +1451,23 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
         if (conn.responseCode in 200..299) {
             conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
                 .takeIf { it.startsWith("https://paste.rs/") || it.startsWith("http://paste.rs/") }
+        } else null
+    }.getOrNull() ?: runCatching {
+        val formBody = ("content=" + java.net.URLEncoder.encode(payload, "UTF-8") + "&syntax=text&expiry_days=30").toByteArray(Charsets.UTF_8)
+        val conn = (java.net.URL("https://dpaste.org/api/").openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 4000
+            readTimeout = 4000
+            doOutput = true
+            setFixedLengthStreamingMode(formBody.size)
+            setRequestProperty("User-Agent", "MICA-Android/1.0")
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+        }
+        conn.outputStream.use { it.write(formBody) }
+        if (conn.responseCode in 200..299) {
+            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+                .trim('"')
+                .takeIf { it.startsWith("https://dpaste.org/") || it.startsWith("http://dpaste.org/") }
         } else null
     }.getOrNull()
     if (shortUrl != null) playlistShareLinkCache.put(payload, shortUrl)

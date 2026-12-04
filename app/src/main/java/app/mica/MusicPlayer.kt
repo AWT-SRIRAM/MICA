@@ -1053,9 +1053,11 @@ fun MusicPlayerScreen(
                     IconButton(
                         onClick = {
                             scope.launch {
-                                val directVid = item.sourceVideoId.takeIf { it.isNotBlank() }
+                                val ytIdRegex = Regex("""^[A-Za-z0-9_-]{11}$""")
+                                val directVid = item.sourceVideoId.takeIf { ytIdRegex.matches(it) }
                                     ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                         runCatching { YtMusicClient.searchSongs("$title $artist").firstOrNull()?.videoId }.getOrNull()
+                                            ?.takeIf { ytIdRegex.matches(it) }
                                     }
                                 val shareLink = if (!directVid.isNullOrBlank()) {
                                     "https://music.youtube.com/watch?v=$directVid"

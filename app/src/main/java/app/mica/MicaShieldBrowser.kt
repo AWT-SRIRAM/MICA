@@ -380,43 +380,89 @@ fun MicaShieldBrowserScreen(
                     Icon(Icons.Rounded.ArrowBack, "Back", tint = Color.White)
                 }
 
-                // Shield Status Pill
+                // Brave-style Shield Status Pill with live blocked tracker/ad count
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(100.dp))
                         .background(Color(0xFF1E293B))
                         .border(1.dp, Color(0xFF10B981).copy(alpha = 0.5f), RoundedCornerShape(100.dp))
                         .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Icon(Icons.Rounded.Security, "MICA Ad Shield Active", tint = Color(0xFF10B981), modifier = Modifier.size(16.dp))
+                    if (blockedCount > 0) {
+                        Text(
+                            blockedCount.toString(),
+                            color = Color(0xFF10B981),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
 
                 Spacer(Modifier.width(8.dp))
 
-                // URL & Title pill
-                Column(
+                // Brave-style editable URL & Search bar
+                var isEditingAddress by remember { mutableStateOf(false) }
+                var addressInput by remember(currentUrl) { mutableStateOf(currentUrl) }
+                val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+                fun submitAddress(raw: String) {
+                    val q = raw.trim()
+                    if (q.isBlank()) {
+                        isEditingAddress = false
+                        return
+                    }
+                    val target = when {
+                        q.startsWith("http://", true) || q.startsWith("https://", true) -> q
+                        q.contains('.') && !q.contains(' ') -> "https://$q"
+                        else -> "https://www.google.com/search?q=" + java.net.URLEncoder.encode(q, "UTF-8")
+                    }
+                    isEditingAddress = false
+                    focusManager.clearFocus()
+                    webViewRef?.loadUrl(target)
+                }
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color(0xFF1F2937))
+                        .clickable {
+                            addressInput = currentUrl
+                            isEditingAddress = true
+                        }
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
-                    Text(
-                        pageTitle.ifBlank { "Mica Browser" },
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        currentUrl.substringAfter("://").substringBefore("/"),
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 10.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (isEditingAddress) {
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = addressInput,
+                            onValueChange = { addressInput = it },
+                            singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 12.5.sp),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFF38BDF8)),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Go),
+                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { submitAddress(addressInput) }),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        Column {
+                            Text(
+                                pageTitle.ifBlank { "Mica Browser" },
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                currentUrl.substringAfter("://").substringBefore("/").ifBlank { "Search or type URL" },
+                                color = Color.White.copy(alpha = 0.6f),
+                                fontSize = 10.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
 
                 IconButton(onClick = { webViewRef?.reload() }) {
@@ -707,7 +753,7 @@ fun MicaShieldBrowserScreen(
                                 fullscreenView = view
                                 fullscreenCallback = callback
                                 browserActivity?.let { act ->
-                                    act.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR
+                                    act.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                                     val controller = androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView)
                                     controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                                     controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
