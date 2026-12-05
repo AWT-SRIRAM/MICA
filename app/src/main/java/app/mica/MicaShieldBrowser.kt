@@ -176,20 +176,30 @@ object MicaAdShield {
             function fireClick(el) {
                 if (!el) return;
                 try {
-                    ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(function(type) {
+                    if (typeof PointerEvent === 'function') {
+                        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, view: window }));
+                        el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, view: window }));
+                    }
+                    ['mousedown', 'mouseup', 'click'].forEach(function(type) {
                         el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
                     });
                     el.click();
                 } catch (e) { try { el.click(); } catch (_) {} }
             }
             function skipAd() {
-                var skipSelectors = '.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, .ytp-ad-skip-button-slot button, [id^="skip-button"] button, button[aria-label*="Skip"]';
+                var skipSelectors = '.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, ytm-skip-ad-button, .ytp-ad-skip-button-slot button, [id^="skip-button"] button, button[aria-label*="Skip" i]';
                 var btns = document.querySelectorAll(skipSelectors);
                 for (var i = 0; i < btns.length; i++) { fireClick(btns[i]); }
+                var playerBtns = document.querySelectorAll('#movie_player button, .html5-video-player button, ytm-player button, [role="button"]');
+                for (var k = 0; k < playerBtns.length; k++) {
+                    var b = playerBtns[k];
+                    var txt = ((b.innerText || b.textContent || '') + ' ' + (b.getAttribute('aria-label') || '')).trim().toLowerCase();
+                    if (txt.indexOf('skip ad') !== -1 || txt === 'skip') { fireClick(b); }
+                }
                 var overlayClose = document.querySelector('.ytp-ad-overlay-close-button');
                 if (overlayClose) { fireClick(overlayClose); }
                 var video = document.querySelector('video');
-                var adContainer = document.querySelector('.html5-video-player.ad-showing, .html5-video-player.ad-interrupting, .ad-showing, .ytp-ad-player-overlay');
+                var adContainer = document.querySelector('.html5-video-player.ad-showing, .html5-video-player.ad-interrupting, .ad-showing, .ytp-ad-player-overlay, ytm-ad-player-overlay-renderer');
                 if (video && adContainer) {
                     video.muted = true;
                     if (isFinite(video.duration) && video.duration > 0.15) {
@@ -575,7 +585,7 @@ fun MicaShieldBrowserScreen(
                                 currentUrl = u
                                 val cssCode = "(function() { if (!document.getElementById('mica-shield-css')) { " +
                                     "var s = document.createElement('style'); s.id = 'mica-shield-css'; s.type = 'text/css'; " +
-                                    "s.innerHTML = '" + MicaAdShield.COSMETIC_CSS.replace("\n", " ") + "'; " +
+                                    "s.textContent = " + org.json.JSONObject.quote(MicaAdShield.COSMETIC_CSS.replace("\n", " ")) + "; " +
                                     "(document.head || document.documentElement).appendChild(s); } })();"
                                 view?.evaluateJavascript(cssCode, null)
                                 view?.evaluateJavascript(MicaAdShield.YOUTUBE_SKIP_SCRIPT, null)
@@ -678,7 +688,7 @@ fun MicaShieldBrowserScreen(
                                     "var style = document.createElement('style'); " +
                                     "style.id = 'mica-shield-css'; " +
                                     "style.type = 'text/css'; " +
-                                    "style.innerHTML = '" + MicaAdShield.COSMETIC_CSS.replace("\n", " ") + "'; " +
+                                    "style.textContent = " + org.json.JSONObject.quote(MicaAdShield.COSMETIC_CSS.replace("\n", " ")) + "; " +
                                     "(document.head || document.documentElement).appendChild(style); " +
                                     "} })();"
                                 view?.evaluateJavascript(cssCode, null)

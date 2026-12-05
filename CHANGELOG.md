@@ -1,3 +1,8 @@
+v0.9.20
+• Converted all streaming .srt and .vtt subtitles into styled .ass subtitles automatically
+• Fixed CSS injection SyntaxError so center-bottom YouTube and Shorts captions apply cleanly
+• Stronger zero-click YouTube ad skipping for mobile Skip Ad buttons
+
 v0.9.19
 • Clean linear browser bar: Back, editable URL, Refresh, and Close (removed shield badge and title)
 • Lag-free YouTube fullscreen switching via persistent native FrameLayout host

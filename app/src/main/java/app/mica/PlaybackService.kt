@@ -3202,9 +3202,47 @@ class PlaybackService : MediaBrowserServiceCompat() {
             } else emptyList()
         }.getOrDefault(emptyList())
 
+        val effectivePath = if (
+            parsed.isNotEmpty() &&
+            (path.endsWith(".srt", ignoreCase = true) || path.endsWith(".vtt", ignoreCase = true))
+        ) {
+            runCatching {
+                val st = SubtitleStyle.load(this)
+                val fontSize = ((st.size * st.scale) / 100f).toInt().coerceIn(16, 48)
+                val boldFlag = if (st.bold) -1 else 0
+                val outlinePx = st.outline.coerceIn(1, 4)
+                val shadowPx = st.shadowOffset.coerceIn(0, 4)
+                val marginV = (st.bottomMargin + 22).coerceIn(16, 120)
+                val bgr = String.format("%02X%02X%02X", st.color and 0xFF, (st.color shr 8) and 0xFF, (st.color shr 16) and 0xFF)
+                fun fmtAss(ms: Long): String {
+                    val t = ms.coerceAtLeast(0L)
+                    val cs = (t % 1000L) / 10L
+                    val s = (t / 1000L) % 60L
+                    val m = (t / 60000L) % 60L
+                    val h = t / 3600000L
+                    return String.format("%d:%02d:%02d.%02d", h, m, s, cs)
+                }
+                val sb = StringBuilder()
+                sb.append("[Script Info]\nScriptType: v4.00+\nPlayResX: 1280\nPlayResY: 720\nScaledBorderAndShadow: yes\n\n")
+                sb.append("[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n")
+                sb.append("Style: Default,Sans,$fontSize,&H00$bgr,&H00$bgr,&H00000000,&H80000000,$boldFlag,0,0,0,100,100,0,0,1,$outlinePx,$shadowPx,2,24,24,$marginV,1\n\n")
+                sb.append("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
+                parsed.forEach { cue ->
+                    val cleanText = cue.text.replace("\r", "").replace("\n", "\\N")
+                    sb.append("Dialogue: 0,${fmtAss(cue.startMs)},${fmtAss(cue.endMs)},Default,,0,0,0,,$cleanText\n")
+                }
+                val baseName = java.io.File(path).nameWithoutExtension.replace(Regex("[^A-Za-z0-9_-]"), "_")
+                val assFile = java.io.File(cacheDir, "${baseName}_${System.currentTimeMillis()}.ass")
+                assFile.writeText(sb.toString())
+                assFile.absolutePath
+            }.getOrDefault(path)
+        } else {
+            path
+        }
+
         val existingBefore = player.spuTracks?.map { it.id }?.filter { it >= 0 }?.toSet().orEmpty()
         val req = ExternalAddRequest(
-            path = path,
+            path = effectivePath,
             label = java.io.File(path).nameWithoutExtension,
             cues = parsed,
             selectExtra = selectExtra,
@@ -3212,7 +3250,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         )
         pendingExternalAdds.addLast(req)
 
-        val result = player.addSlave(org.videolan.libvlc.interfaces.IMedia.Slave.Type.Subtitle, path, false)
+        val result = player.addSlave(org.videolan.libvlc.interfaces.IMedia.Slave.Type.Subtitle, effectivePath, false)
         if (!result) {
             pendingExternalAdds.remove(req)
             return false
