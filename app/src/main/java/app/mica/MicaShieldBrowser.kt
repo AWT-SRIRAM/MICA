@@ -147,25 +147,55 @@ object MicaAdShield {
             width: 100vw !important;
             max-width: 100vw !important;
         }
+        .ytp-caption-window-container .caption-window {
+            top: auto !important;
+            bottom: 12% !important;
+            left: 50% !important;
+            transform: translateX(-50%) !important;
+            text-align: center !important;
+            margin-left: 0 !important;
+        }
+        ytm-reel-video-renderer .ytp-caption-window-container .caption-window,
+        ytm-reel-player-renderer .ytp-caption-window-container .caption-window,
+        ytm-shorts-player-container .ytp-caption-window-container .caption-window,
+        .reel-video-in-sequence .ytp-caption-window-container .caption-window,
+        #shorts-player .ytp-caption-window-container .caption-window {
+            top: auto !important;
+            bottom: 18% !important;
+            left: 50% !important;
+            transform: translateX(-50%) !important;
+            text-align: center !important;
+            margin-left: 0 !important;
+        }
     """.trimIndent()
 
     val YOUTUBE_SKIP_SCRIPT = """
         (function() {
             if (window._micaYtSkipInit) return;
             window._micaYtSkipInit = true;
+            function fireClick(el) {
+                if (!el) return;
+                try {
+                    ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(function(type) {
+                        el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+                    });
+                    el.click();
+                } catch (e) { try { el.click(); } catch (_) {} }
+            }
             function skipAd() {
-                var skipBtn = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, button[aria-label*="Skip"]');
-                if (skipBtn) { skipBtn.click(); }
+                var skipSelectors = '.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, .ytp-ad-skip-button-slot button, [id^="skip-button"] button, button[aria-label*="Skip"]';
+                var btns = document.querySelectorAll(skipSelectors);
+                for (var i = 0; i < btns.length; i++) { fireClick(btns[i]); }
                 var overlayClose = document.querySelector('.ytp-ad-overlay-close-button');
-                if (overlayClose) { overlayClose.click(); }
+                if (overlayClose) { fireClick(overlayClose); }
                 var video = document.querySelector('video');
                 var adContainer = document.querySelector('.html5-video-player.ad-showing, .html5-video-player.ad-interrupting, .ad-showing, .ytp-ad-player-overlay');
                 if (video && adContainer) {
                     video.muted = true;
-                    if (isFinite(video.duration) && video.duration > 0.2) {
-                        video.currentTime = video.duration - 0.1;
+                    if (isFinite(video.duration) && video.duration > 0.15) {
+                        video.currentTime = video.duration - 0.05;
                     } else {
-                        video.playbackRate = 8.0;
+                        video.playbackRate = 16.0;
                     }
                 } else if (video && video.playbackRate > 4.0) {
                     video.playbackRate = 1.0;
@@ -173,7 +203,7 @@ object MicaAdShield {
                 }
             }
             skipAd();
-            setInterval(skipAd, 350);
+            setInterval(skipAd, 150);
             try {
                 new MutationObserver(skipAd).observe(document.documentElement || document.body, { childList: true, subtree: true });
             } catch (e) {}
@@ -211,9 +241,18 @@ fun MicaShieldBrowserScreen(
     var autoLaunchedStreamUrl by remember { mutableStateOf("") }
     var fullscreenView by remember { mutableStateOf<android.view.View?>(null) }
     var fullscreenCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
-    val browserActivity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    val browserContext = androidx.compose.ui.platform.LocalContext.current
+    val browserActivity = browserContext as? android.app.Activity
+    val fullscreenHost = remember {
+        android.widget.FrameLayout(browserContext).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            visibility = android.view.View.GONE
+        }
+    }
 
     fun exitFullscreen() {
+        fullscreenHost.removeAllViews()
+        fullscreenHost.visibility = android.view.View.GONE
         fullscreenCallback?.onCustomViewHidden()
         fullscreenCallback = null
         fullscreenView = null
@@ -352,45 +391,20 @@ fun MicaShieldBrowserScreen(
             .navigationBarsPadding()
     ) {
         Column(Modifier.fillMaxSize()) {
-            // Modern Sleek App Bar with Brave-style Shield Indicator
+            // Linear Top Bar: Back | URL | Refresh | X
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
+                    .height(50.dp)
                     .background(Color(0xFF111827))
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = {
-                    navigateBackSafely()
-                }) {
-                    Icon(Icons.Rounded.ArrowBack, "Back", tint = Color.White)
+                IconButton(onClick = { navigateBackSafely() }) {
+                    Icon(Icons.Rounded.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(20.dp))
                 }
 
-                // Brave-style Shield Status Pill with live blocked tracker/ad count
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(100.dp))
-                        .background(Color(0xFF1E293B))
-                        .border(1.dp, Color(0xFF10B981).copy(alpha = 0.5f), RoundedCornerShape(100.dp))
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(Icons.Rounded.Security, "MICA Ad Shield Active", tint = Color(0xFF10B981), modifier = Modifier.size(16.dp))
-                    if (blockedCount > 0) {
-                        Text(
-                            blockedCount.toString(),
-                            color = Color(0xFF10B981),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
-                Spacer(Modifier.width(8.dp))
-
-                // Brave-style editable URL & Search bar
+                // Single-line editable URL & Search bar
                 var isEditingAddress by remember { mutableStateOf(false) }
                 var addressInput by remember(currentUrl) { mutableStateOf(currentUrl) }
                 val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -412,43 +426,33 @@ fun MicaShieldBrowserScreen(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(100.dp))
                         .background(Color(0xFF1F2937))
                         .clickable {
                             addressInput = currentUrl
                             isEditingAddress = true
                         }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     if (isEditingAddress) {
                         androidx.compose.foundation.text.BasicTextField(
                             value = addressInput,
                             onValueChange = { addressInput = it },
                             singleLine = true,
-                            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 12.5.sp),
+                            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 13.sp),
                             cursorBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFF38BDF8)),
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Go),
                             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { submitAddress(addressInput) }),
                             modifier = Modifier.fillMaxWidth()
                         )
                     } else {
-                        Column {
-                            Text(
-                                pageTitle.ifBlank { "Mica Browser" },
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                currentUrl.substringAfter("://").substringBefore("/").ifBlank { "Search or type URL" },
-                                color = Color.White.copy(alpha = 0.6f),
-                                fontSize = 10.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Text(
+                            currentUrl.removePrefix("https://").removePrefix("http://").ifBlank { "Search or type URL" },
+                            color = Color.White.copy(alpha = 0.88f),
+                            fontSize = 12.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
@@ -479,6 +483,7 @@ fun MicaShieldBrowserScreen(
                             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                         )
+                        setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
                         webViewRef = this
                         android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                         settings.apply {
@@ -751,6 +756,15 @@ fun MicaShieldBrowserScreen(
                                 }
                                 fullscreenView = view
                                 fullscreenCallback = callback
+                                fullscreenHost.removeAllViews()
+                                fullscreenHost.addView(
+                                    view,
+                                    android.widget.FrameLayout.LayoutParams(
+                                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                    )
+                                )
+                                fullscreenHost.visibility = android.view.View.VISIBLE
                                 browserActivity?.let { act ->
                                     act.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                                     val controller = androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView)
@@ -895,13 +909,9 @@ fun MicaShieldBrowserScreen(
             }
         }
 
-        fullscreenView?.let { fsView ->
-            AndroidView(
-                factory = { fsView },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black)
-            )
-        }
+        AndroidView(
+            factory = { fullscreenHost },
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }

@@ -1,3 +1,10 @@
+v0.9.19
+• Clean linear browser bar: Back, editable URL, Refresh, and Close (removed shield badge and title)
+• Lag-free YouTube fullscreen switching via persistent native FrameLayout host
+• Automatic zero-click YouTube ad skipping and faster mute/fast-forward
+• Center-bottom aligned captions for both YouTube videos and Shorts
+• Custom playlists now display the MICA app logo instead of random thumbnails
+
 v0.9.18
 • Fixed streaming video .ass subtitles not loading across streams
 • Restored YouTube video and Shorts subtitles inside MICA Browser

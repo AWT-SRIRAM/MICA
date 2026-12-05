@@ -480,10 +480,7 @@ fun YourLibraryScreen(
                                     renamingPlaylist = name
                                     renameText = name
                                 },
-                                onChangeThumbnail = {
-                                    pendingThumbPlaylist = name
-                                    thumbPicker.launch("image/*")
-                                },
+                                onChangeThumbnail = null,
                                 onShare = {
                                     android.widget.Toast.makeText(context, "Creating shareable link...", android.widget.Toast.LENGTH_SHORT).show()
                                     scope.launch(Dispatchers.IO) {
@@ -1168,46 +1165,6 @@ fun PlaylistRow(
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val thumbRev by Library.thumbnailRevision.collectAsState()
-    var coverBitmap by remember(title, isLikedPin, thumbRev) {
-        mutableStateOf(if (isLikedPin) null else OnlineImageCache.get("playlist_art::$title".lowercase()))
-    }
-    LaunchedEffect(title, isLikedPin, thumbRev) {
-        if (!isLikedPin && coverBitmap == null) {
-            val savedCover = Store.prefs(context).getString("playlist_cover_$title", null)
-            if (!savedCover.isNullOrBlank()) {
-                val bmp = TrackArtworkStore.resolveAndCacheCover(
-                    context = context,
-                    uri = "playlist://$title",
-                    title = title,
-                    artist = "Playlist",
-                    existingThumbUri = savedCover,
-                )
-                if (bmp != null) {
-                    OnlineImageCache.put("playlist_art::$title".lowercase(), bmp)
-                    coverBitmap = bmp
-                }
-            } else {
-                // Only fall back to the first track's actual cover inside this playlist; never search random artwork by playlist name
-                val firstEntry = withContext(Dispatchers.IO) {
-                    Store.db(context).dao().entries(title).firstOrNull()
-                }
-                if (firstEntry != null) {
-                    val bmp = TrackArtworkStore.resolveAndCacheCover(
-                        context = context,
-                        uri = firstEntry.uri,
-                        title = firstEntry.title,
-                        artist = "",
-                        existingThumbUri = null,
-                    )
-                    if (bmp != null) {
-                        OnlineImageCache.put("playlist_art::$title".lowercase(), bmp)
-                        coverBitmap = bmp
-                    }
-                }
-            }
-        }
-    }
     val rowBg = when {
         glassEnabled && palette.isLight -> Color.White.copy(alpha = 0.72f)
         glassEnabled -> Color.White.copy(alpha = 0.05f)
@@ -1241,17 +1198,16 @@ fun PlaylistRow(
                     .clip(RoundedCornerShape(12.dp))
                     .background(
                         if (isLikedPin) Brush.linearGradient(listOf(Color(0xFF5B21B6), Color(0xFF7C3AED)))
-                        else Brush.linearGradient(listOf(Color(0xFF0284C7), Color(0xFF38BDF8)))
+                        else Brush.linearGradient(listOf(Color(0xFF0F172A), Color(0xFF1E293B)))
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                val bmp = coverBitmap
-                if (!isLikedPin && bmp != null) {
+                if (!isLikedPin) {
                     Image(
-                        bitmap = bmp.asImageBitmap(),
+                        painter = androidx.compose.ui.res.painterResource(R.drawable.ic_mica_app_logo),
                         contentDescription = title,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().padding(6.dp),
+                        contentScale = ContentScale.Fit,
                     )
                 } else {
                     Icon(icon, null, tint = Color.White, modifier = Modifier.size(24.dp))
