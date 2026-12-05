@@ -3374,6 +3374,10 @@ private fun LibraryHome(
             onPlayUrl = { cleanUrl ->
                 onStreamDialogChange(false)
                 onStreamUrlChange("")
+                if (cleanUrl.contains("youtube.com", ignoreCase = true) || cleanUrl.contains("youtu.be", ignoreCase = true)) {
+                    activity.activeBrowserUrl = cleanUrl to "YouTube"
+                    return@StreamUrlDialog
+                }
                 activity.lifecycleScope.launch {
                     val resolved = StreamResolver.resolve(cleanUrl)
                     if (resolved.streamUrl.isBlank()) {

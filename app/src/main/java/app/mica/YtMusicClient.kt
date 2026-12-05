@@ -1180,21 +1180,16 @@ object YtMusicClient {
         if (videoId.isBlank()) return@withContext null
         coroutineScope {
             val clients = orderedClients(listOf("VISIONOS", "IOS", "ANDROID_VR", "VISIONOS_1_04", "TV_EMBEDDED", "ANDROID_TESTSUITE", "ANDROID"))
-            // Race top 2 clients in parallel on cold start for near-instant startup
-            if (lastWorkedClient == null && clients.size >= 2) {
-                val c1 = clients[0]
-                val c2 = clients[1]
-                val d1 = async { fetchVideoStreamWithClient(videoId, c1) }
-                val d2 = async { fetchVideoStreamWithClient(videoId, c2) }
-                val r1 = d1.await()
-                if (r1 != null && r1.url.isNotBlank() && r1.isVideo && verifyStreamReachable(r1.url, r1.userAgent, c1)) {
-                    markClientWorked(c1)
-                    return@coroutineScope r1
-                }
-                val r2 = d2.await()
-                if (r2 != null && r2.url.isNotBlank() && r2.isVideo && verifyStreamReachable(r2.url, r2.userAgent, c2)) {
-                    markClientWorked(c2)
-                    return@coroutineScope r2
+            // Race top 3 clients in parallel on cold start for near-instant startup
+            if (lastWorkedClient == null && clients.size >= 3) {
+                val top3 = clients.take(3)
+                val defs = top3.map { c -> c to async { fetchVideoStreamWithClient(videoId, c) } }
+                for ((c, d) in defs) {
+                    val r = d.await()
+                    if (r != null && r.url.isNotBlank() && r.isVideo && verifyStreamReachable(r.url, r.userAgent, c)) {
+                        markClientWorked(c)
+                        return@coroutineScope r
+                    }
                 }
             }
             for (client in clients) {
@@ -1259,8 +1254,8 @@ object YtMusicClient {
             val url = URL(YT_PLAYER)
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 6000
-                readTimeout = 7000
+                connectTimeout = 3500
+                readTimeout = 4000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("User-Agent", ua)

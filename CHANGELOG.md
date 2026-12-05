@@ -1,3 +1,10 @@
+v0.9.21
+• Restored YouTube video and Shorts captions in MICA Browser
+• Removed white top corners from the MICA app logo on playlists
+• Crisp StrokeView subtitle rendering for streaming .srt/.ass subtitles matching local player
+• Pasted YouTube links in Streaming Options now redirect straight to MICA Browser
+• Faster YouTube stream resolution with parallel 3-client racing
+
 v0.9.20
 • Converted all streaming .srt and .vtt subtitles into styled .ass subtitles automatically
 • Fixed CSS injection SyntaxError so center-bottom YouTube and Shorts captions apply cleanly

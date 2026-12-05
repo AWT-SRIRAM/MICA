@@ -1198,7 +1198,7 @@ fun PlaylistRow(
                     .clip(RoundedCornerShape(12.dp))
                     .background(
                         if (isLikedPin) Brush.linearGradient(listOf(Color(0xFF5B21B6), Color(0xFF7C3AED)))
-                        else Brush.linearGradient(listOf(Color(0xFF0F172A), Color(0xFF1E293B)))
+                        else Brush.linearGradient(listOf(Color.Black, Color.Black))
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -1206,8 +1206,8 @@ fun PlaylistRow(
                     Image(
                         painter = androidx.compose.ui.res.painterResource(R.drawable.ic_mica_app_logo),
                         contentDescription = title,
-                        modifier = Modifier.fillMaxSize().padding(6.dp),
-                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
                     )
                 } else {
                     Icon(icon, null, tint = Color.White, modifier = Modifier.size(24.dp))

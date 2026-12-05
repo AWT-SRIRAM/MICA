@@ -147,26 +147,6 @@ object MicaAdShield {
             width: 100vw !important;
             max-width: 100vw !important;
         }
-        .ytp-caption-window-container .caption-window {
-            top: auto !important;
-            bottom: 12% !important;
-            left: 50% !important;
-            transform: translateX(-50%) !important;
-            text-align: center !important;
-            margin-left: 0 !important;
-        }
-        ytm-reel-video-renderer .ytp-caption-window-container .caption-window,
-        ytm-reel-player-renderer .ytp-caption-window-container .caption-window,
-        ytm-shorts-player-container .ytp-caption-window-container .caption-window,
-        .reel-video-in-sequence .ytp-caption-window-container .caption-window,
-        #shorts-player .ytp-caption-window-container .caption-window {
-            top: auto !important;
-            bottom: 18% !important;
-            left: 50% !important;
-            transform: translateX(-50%) !important;
-            text-align: center !important;
-            margin-left: 0 !important;
-        }
     """.trimIndent()
 
     val YOUTUBE_SKIP_SCRIPT = """

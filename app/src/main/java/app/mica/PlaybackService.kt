@@ -2648,11 +2648,15 @@ class PlaybackService : MediaBrowserServiceCompat() {
         syncSubtitleTracks(name, persistName = true)
     }
 
+    private val convertedStreamSubPaths = mutableSetOf<String>()
+
     private fun isAuthoredOrBitmapTrack(tId: Int): Boolean {
         if (tId == 9999 || tId < 0) return false
         val cues = cuesForTrackId(tId)
         if (cues.isEmpty()) return true
-        val ext = externalSpuPathsById[tId]?.substringAfterLast('.')?.lowercase()
+        val extPath = externalSpuPathsById[tId]
+        if (extPath != null && extPath in convertedStreamSubPaths) return false
+        val ext = extPath?.substringAfterLast('.')?.lowercase()
         if (ext in listOf("ass", "ssa", "sup", "sub", "idx")) return true
         val subTracks = embeddedTracks.values.filter { it.type == 17 }.sortedBy { it.trackNumber }
         val internalIdx = internalSpuIdsOrdered.indexOf(tId)
@@ -3234,6 +3238,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 val baseName = java.io.File(path).nameWithoutExtension.replace(Regex("[^A-Za-z0-9_-]"), "_")
                 val assFile = java.io.File(cacheDir, "${baseName}_${System.currentTimeMillis()}.ass")
                 assFile.writeText(sb.toString())
+                convertedStreamSubPaths.add(assFile.absolutePath)
                 assFile.absolutePath
             }.getOrDefault(path)
         } else {
