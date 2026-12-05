@@ -3245,6 +3245,12 @@ class PlaybackService : MediaBrowserServiceCompat() {
             path
         }
 
+        if (selectExtra && parsed.isNotEmpty() && PlaybackRules.isStreamUrl(state.value.item?.uri ?: "")) {
+            loadAutoSubCues(parsed, userTriggered = true)
+            externalSubtitles.add(path)
+            return true
+        }
+
         val existingBefore = player.spuTracks?.map { it.id }?.filter { it >= 0 }?.toSet().orEmpty()
         val req = ExternalAddRequest(
             path = effectivePath,

@@ -1307,7 +1307,7 @@ fun App(activity: MainActivity) {
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "the universe of entertainment",
+                    "The Universe of Entertainment",
                     color = Color.White.copy(alpha = 0.75f),
                     fontSize = 13.sp,
                     letterSpacing = 2.sp

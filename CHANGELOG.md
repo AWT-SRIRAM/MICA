@@ -1,3 +1,8 @@
+v0.9.22
+• Streaming video subtitles (.srt/.vtt/.ass) now render directly via StrokeView matching local player
+• Ensured YouTube and Shorts CC captions stay visible in MICA Browser
+• Capitalized "The Universe of Entertainment" and added clean black corner edges to app logo
+
 v0.9.21
 • Restored YouTube video and Shorts captions in MICA Browser
 • Removed white top corners from the MICA app logo on playlists

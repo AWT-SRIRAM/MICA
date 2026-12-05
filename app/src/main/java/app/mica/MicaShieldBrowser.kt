@@ -147,6 +147,10 @@ object MicaAdShield {
             width: 100vw !important;
             max-width: 100vw !important;
         }
+        .ytp-caption-window-container, .caption-window, .ytp-caption-segment {
+            visibility: visible !important;
+            opacity: 1 !important;
+        }
     """.trimIndent()
 
     val YOUTUBE_SKIP_SCRIPT = """
