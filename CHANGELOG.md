@@ -1,3 +1,9 @@
+v0.9.18
+• Fixed streaming video .ass subtitles not loading across streams
+• Restored YouTube video and Shorts subtitles inside MICA Browser
+• Full-width responsive YouTube playback in portrait mode (like Brave and native YouTube)
+• Fixed custom playlists showing random thumbnails instead of playlist or track art
+
 v0.9.17
 • iOS 26 Liquid Glass dock bounce and smooth tab crossfade transitions
 • Updated two-arrow Loop icon in the Music Player

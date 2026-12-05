@@ -127,12 +127,11 @@ object MicaAdShield {
 
     val COSMETIC_CSS = """
         iframe[id*='google_ads'], .adsbygoogle, [class*='ad-banner'], 
-        [id*='ad-banner'], .ad-container, .ad-box, [class*='sponsor'], 
-        [id*='sponsor'], div[class*='ad_'], div[id*='ad_'], .banner-ad,
-        .pop-ad, .popup-overlay, #disqus_thread,
+        [id*='ad-banner'], .ad-container, .ad-box,
+        .banner-ad, .pop-ad, .popup-overlay, #disqus_thread,
         .modal-backdrop, [class*='telegram'], [class*='Telegram'],
         [class*='app-download'], [class*='download-app'],
-        [class*='mobile-app'], div[class*='popup'],
+        [class*='mobile-app'],
         ytm-promoted-sparkles-web-renderer, ytd-ad-slot-renderer,
         ytd-promoted-sparkles-web-renderer, ytm-companion-ad-renderer,
         .ytp-ad-module, .ytp-ad-overlay-container, #player-ads,
@@ -144,14 +143,9 @@ object MicaAdShield {
             opacity: 0 !important;
             pointer-events: none !important;
         }
-        ytm-reel-video-renderer .caption-window,
-        ytm-reel-player-renderer .caption-window,
-        ytm-shorts-player-container .caption-window,
-        .reel-video-in-sequence .caption-window,
-        #shorts-player .caption-window,
-        .caption-window.ytp-caption-window-top {
-            top: auto !important;
-            bottom: 16% !important;
+        #player-container-id, .player-container, ytm-player {
+            width: 100vw !important;
+            max-width: 100vw !important;
         }
     """.trimIndent()
 
@@ -176,13 +170,6 @@ object MicaAdShield {
                 } else if (video && video.playbackRate > 4.0) {
                     video.playbackRate = 1.0;
                     video.muted = false;
-                }
-                if (window.location.pathname.indexOf('/shorts') !== -1) {
-                    var caps = document.querySelectorAll('.caption-window, .ytp-caption-window-top');
-                    for (var c = 0; c < caps.length; c++) {
-                        caps[c].style.top = 'auto';
-                        caps[c].style.bottom = '16%';
-                    }
                 }
             }
             skipAd();
@@ -488,10 +475,22 @@ fun MicaShieldBrowserScreen(
             AndroidView(
                 factory = { ctx ->
                     WebView(ctx).apply {
+                        layoutParams = android.view.ViewGroup.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
                         webViewRef = this
+                        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                         settings.apply {
                             javaScriptEnabled = true
                             domStorageEnabled = true
+                            useWideViewPort = true
+                            loadWithOverviewMode = true
+                            textZoom = 100
+                            setSupportZoom(true)
+                            builtInZoomControls = true
+                            displayZoomControls = false
+                            layoutAlgorithm = WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
                             mediaPlaybackRequiresUserGesture = false
                             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                             userAgentString = "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"

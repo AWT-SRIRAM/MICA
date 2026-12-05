@@ -1175,16 +1175,36 @@ fun PlaylistRow(
     LaunchedEffect(title, isLikedPin, thumbRev) {
         if (!isLikedPin && coverBitmap == null) {
             val savedCover = Store.prefs(context).getString("playlist_cover_$title", null)
-            val bmp = TrackArtworkStore.resolveAndCacheCover(
-                context = context,
-                uri = "playlist://$title",
-                title = title,
-                artist = "Playlist",
-                existingThumbUri = savedCover
-            )
-            if (bmp != null) {
-                OnlineImageCache.put("playlist_art::$title".lowercase(), bmp)
-                coverBitmap = bmp
+            if (!savedCover.isNullOrBlank()) {
+                val bmp = TrackArtworkStore.resolveAndCacheCover(
+                    context = context,
+                    uri = "playlist://$title",
+                    title = title,
+                    artist = "Playlist",
+                    existingThumbUri = savedCover,
+                )
+                if (bmp != null) {
+                    OnlineImageCache.put("playlist_art::$title".lowercase(), bmp)
+                    coverBitmap = bmp
+                }
+            } else {
+                // Only fall back to the first track's actual cover inside this playlist; never search random artwork by playlist name
+                val firstEntry = withContext(Dispatchers.IO) {
+                    Store.db(context).dao().entries(title).firstOrNull()
+                }
+                if (firstEntry != null) {
+                    val bmp = TrackArtworkStore.resolveAndCacheCover(
+                        context = context,
+                        uri = firstEntry.uri,
+                        title = firstEntry.title,
+                        artist = "",
+                        existingThumbUri = null,
+                    )
+                    if (bmp != null) {
+                        OnlineImageCache.put("playlist_art::$title".lowercase(), bmp)
+                        coverBitmap = bmp
+                    }
+                }
             }
         }
     }

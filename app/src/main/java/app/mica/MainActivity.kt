@@ -1051,8 +1051,9 @@ class MainActivity : ComponentActivity() {
                     val body = conn.inputStream.bufferedReader().use { it.readText() }
                     val cues = PlaybackRules.parseSubtitleCues(body)
                     val st = SubtitleStyle.load(this@MainActivity)
+                    cacheDir.listFiles { f -> f.name.startsWith("stream_sub_") }?.forEach { runCatching { it.delete() } }
                     val subFile = if (cues.isNotEmpty()) {
-                        java.io.File(cacheDir, "stream_subtitles.ass").also { out ->
+                        java.io.File(cacheDir, "stream_sub_${System.currentTimeMillis()}.ass").also { out ->
                             val fontSize = ((st.size * st.scale) / 100f).toInt().coerceIn(16, 48)
                             val boldFlag = if (st.bold) -1 else 0
                             val outlinePx = st.outline.coerceIn(1, 4)
@@ -1079,13 +1080,12 @@ class MainActivity : ComponentActivity() {
                             runCatching { out.writeText(sb.toString()) }
                         }
                     } else {
-                        java.io.File(cacheDir, "stream_subtitles.vtt").also { runCatching { it.writeText(body) } }
+                        java.io.File(cacheDir, "stream_sub_${System.currentTimeMillis()}.vtt").also { runCatching { it.writeText(body) } }
                     }
                     withContext(Dispatchers.Main) {
-                        if (subFile.exists() && subFile.length() > 0) {
-                            service?.addSubtitle(subFile.absolutePath, selectExtra = true)
-                        }
-                        if (cues.isNotEmpty()) {
+                        val added = subFile.exists() && subFile.length() > 0 &&
+                            service?.addSubtitle(subFile.absolutePath, selectExtra = true) == true
+                        if (!added && cues.isNotEmpty()) {
                             service?.loadAutoSubCues(cues, userTriggered = false)
                         }
                     }
