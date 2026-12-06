@@ -132,4 +132,18 @@ class PlaybackRulesTest {
         assertEquals(5000L, cues[1].startMs)
         assertEquals("Second line", cues[1].text)
     }
+
+    @Test
+    fun parseSubtitleCuesHandlesBomAndCustomEventsFormat() {
+        val ass = "\uFEFF" + """
+            [Events]
+            Format: Layer, Start, End, Style, Text
+            Dialogue: 0,0:00:02.10,0:00:04.50,Default,Custom, with comma
+        """.trimIndent()
+        val cues = PlaybackRules.parseSubtitleCues(ass)
+        assertEquals(1, cues.size)
+        assertEquals(2100L, cues[0].startMs)
+        assertEquals(4500L, cues[0].endMs)
+        assertEquals("Custom, with comma", cues[0].text)
+    }
 }

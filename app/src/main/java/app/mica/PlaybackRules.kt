@@ -208,11 +208,16 @@ object PlaybackRules {
             if (cues.isNotEmpty()) return cues.sortedBy { it.startMs }
         }
 
-        val lines = raw.lines()
+        val lines = raw.removePrefix("\uFEFF").lines()
         var i = 0
         // Universal WebVTT & SRT timestamp regex supporting mm:ss.ms, hh:mm:ss.ms, and comma/period decimals
         val timeRegex = Regex("""((?:\d{1,2}:)?\d{1,2}:\d{2}[,.]\d{2,3})\s*-->\s*((?:\d{1,2}:)?\d{1,2}:\d{2}[,.]\d{2,3})""")
-        val ssaRegex = Regex("""^Dialogue:\s*[^,]*,(\d+):(\d{2}):(\d{2})\.(\d{1,3}),(\d+):(\d{2}):(\d{2})\.(\d{1,3}),[^,]*?,[^,]*?,[^,]*?,[^,]*?,[^,]*?,[^,]*?,(.*)$""")
+        val ssaTimeRegex = Regex("""^(\d+):(\d{2}):(\d{2})\.(\d{1,3})$""")
+        var inEventsSection = false
+        var assStartIdx = 1
+        var assEndIdx = 2
+        var assTextIdx = 9
+        var assColCount = 10
 
         fun parseTimestamp(str: String): Long {
             val s = str.trim()
@@ -266,19 +271,47 @@ object PlaybackRules {
                 continue
             }
 
-            val ssaMatch = ssaRegex.find(line)
-            if (ssaMatch != null) {
-                val (h1, m1, s1, cs1, h2, m2, s2, cs2, text) = ssaMatch.destructured
-                val startMs = h1.toLong() * 3600000L + m1.toLong() * 60000L + s1.toLong() * 1000L + cs1.padEnd(3, '0').take(3).toLong()
-                val endMs = h2.toLong() * 3600000L + m2.toLong() * 60000L + s2.toLong() * 1000L + cs2.padEnd(3, '0').take(3).toLong()
-                var cleanText = text.replace(Regex("""\{[^}]*\\p[1-9][^}]*\}.*?(\{[^}]*\\p0[^}]*\}|$)""", RegexOption.DOT_MATCHES_ALL), "")
-                    .replace(Regex("""\{[^}]*\}"""), "")
-                    .replace("\\N", "\n").replace("\\n", "\n").trim()
-                if (cleanText.matches(Regex("""^(?:[mnlbspc]\s+-?\d+(?:\s+-?\d+)*\s*)+$""", RegexOption.IGNORE_CASE))) {
-                    cleanText = ""
+            if (line.startsWith("[") && line.endsWith("]")) {
+                inEventsSection = line.equals("[Events]", ignoreCase = true)
+                i++
+                continue
+            }
+            if (inEventsSection && line.startsWith("Format:", ignoreCase = true)) {
+                val cols = line.substringAfter(":").split(',').map { it.trim().lowercase(java.util.Locale.ROOT) }
+                val sIdx = cols.indexOf("start")
+                val eIdx = cols.indexOf("end")
+                val tIdx = cols.indexOf("text")
+                if (sIdx >= 0 && eIdx >= 0 && tIdx >= 0) {
+                    assStartIdx = sIdx
+                    assEndIdx = eIdx
+                    assTextIdx = tIdx
+                    assColCount = cols.size
                 }
-                if (cleanText.isNotEmpty()) {
-                    cues += SubtitleCue(startMs, endMs, cleanText)
+                i++
+                continue
+            }
+            if (line.startsWith("Dialogue:", ignoreCase = true)) {
+                val payload = line.substringAfter(":").trimStart()
+                val parts = payload.split(',', limit = assColCount)
+                if (parts.size > maxOf(assStartIdx, assEndIdx, assTextIdx)) {
+                    val m1 = ssaTimeRegex.find(parts[assStartIdx].trim())
+                    val m2 = ssaTimeRegex.find(parts[assEndIdx].trim())
+                    if (m1 != null && m2 != null) {
+                        val (h1, min1, s1, cs1) = m1.destructured
+                        val (h2, min2, s2, cs2) = m2.destructured
+                        val startMs = h1.toLong() * 3600000L + min1.toLong() * 60000L + s1.toLong() * 1000L + cs1.padEnd(3, '0').take(3).toLong()
+                        val endMs = h2.toLong() * 3600000L + min2.toLong() * 60000L + s2.toLong() * 1000L + cs2.padEnd(3, '0').take(3).toLong()
+                        val text = parts[assTextIdx]
+                        var cleanText = text.replace(Regex("""\{[^}]*\\p[1-9][^}]*\}.*?(\{[^}]*\\p0[^}]*\}|$)""", RegexOption.DOT_MATCHES_ALL), "")
+                            .replace(Regex("""\{[^}]*\}"""), "")
+                            .replace("\\N", "\n").replace("\\n", "\n").trim()
+                        if (cleanText.matches(Regex("""^(?:[mnlbspc]\s+-?\d+(?:\s+-?\d+)*\s*)+$""", RegexOption.IGNORE_CASE))) {
+                            cleanText = ""
+                        }
+                        if (cleanText.isNotEmpty()) {
+                            cues += SubtitleCue(startMs, endMs, cleanText)
+                        }
+                    }
                 }
             }
             i++

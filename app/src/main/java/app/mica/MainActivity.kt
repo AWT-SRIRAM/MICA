@@ -1050,43 +1050,17 @@ class MainActivity : ComponentActivity() {
                 if (conn.responseCode in 200..299) {
                     val body = conn.inputStream.bufferedReader().use { it.readText() }
                     val cues = PlaybackRules.parseSubtitleCues(body)
-                    val st = SubtitleStyle.load(this@MainActivity)
-                    cacheDir.listFiles { f -> f.name.startsWith("stream_sub_") }?.forEach { runCatching { it.delete() } }
-                    val subFile = if (cues.isNotEmpty()) {
-                        java.io.File(cacheDir, "stream_sub_${System.currentTimeMillis()}.ass").also { out ->
-                            val fontSize = ((st.size * st.scale) / 100f).toInt().coerceIn(16, 48)
-                            val boldFlag = if (st.bold) -1 else 0
-                            val outlinePx = st.outline.coerceIn(1, 4)
-                            val shadowPx = st.shadowOffset.coerceIn(0, 4)
-                            val marginV = (st.bottomMargin + 22).coerceIn(16, 120)
-                            val bgr = String.format("%02X%02X%02X", st.color and 0xFF, (st.color shr 8) and 0xFF, (st.color shr 16) and 0xFF)
-                            fun fmtAss(ms: Long): String {
-                                val t = ms.coerceAtLeast(0L)
-                                val cs = (t % 1000L) / 10L
-                                val s = (t / 1000L) % 60L
-                                val m = (t / 60000L) % 60L
-                                val h = t / 3600000L
-                                return String.format("%d:%02d:%02d.%02d", h, m, s, cs)
-                            }
-                            val sb = StringBuilder()
-                            sb.append("[Script Info]\nScriptType: v4.00+\nPlayResX: 1280\nPlayResY: 720\nScaledBorderAndShadow: yes\n\n")
-                            sb.append("[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n")
-                            sb.append("Style: Default,Sans,$fontSize,&H00$bgr,&H00$bgr,&H00000000,&H80000000,$boldFlag,0,0,0,100,100,0,0,1,$outlinePx,$shadowPx,2,24,24,$marginV,1\n\n")
-                            sb.append("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
-                            cues.forEach { cue ->
-                                val cleanText = cue.text.replace("\r", "").replace("\n", "\\N")
-                                sb.append("Dialogue: 0,${fmtAss(cue.startMs)},${fmtAss(cue.endMs)},Default,,0,0,0,,$cleanText\n")
-                            }
-                            runCatching { out.writeText(sb.toString()) }
+                    if (cues.isNotEmpty()) {
+                        withContext(Dispatchers.Main) {
+                            service?.loadAutoSubCues(cues, userTriggered = false)
                         }
                     } else {
-                        java.io.File(cacheDir, "stream_sub_${System.currentTimeMillis()}.vtt").also { runCatching { it.writeText(body) } }
-                    }
-                    withContext(Dispatchers.Main) {
-                        val added = subFile.exists() && subFile.length() > 0 &&
-                            service?.addSubtitle(subFile.absolutePath, selectExtra = true) == true
-                        if (!added && cues.isNotEmpty()) {
-                            service?.loadAutoSubCues(cues, userTriggered = false)
+                        cacheDir.listFiles { f -> f.name.startsWith("stream_sub_") }?.forEach { runCatching { it.delete() } }
+                        val subFile = java.io.File(cacheDir, "stream_sub_${System.currentTimeMillis()}.vtt").also { runCatching { it.writeText(body) } }
+                        withContext(Dispatchers.Main) {
+                            if (subFile.exists() && subFile.length() > 0) {
+                                service?.addSubtitle(subFile.absolutePath, selectExtra = true)
+                            }
                         }
                     }
                 }
@@ -4264,6 +4238,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var showWhatsNew by remember { mutableStateOf(false) }
     var notifTick by remember { mutableIntStateOf(0) }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -4680,92 +4655,116 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                 }
             }
             item(key = "cloud_ai_access") {
+                var expandedCloudAi by remember { mutableStateOf(false) }
                 var aiUnlocked by remember(epoch) { mutableStateOf(AiAccessGate.isUnlocked(activity)) }
                 var totpInput by remember { mutableStateOf("") }
                 var totpError by remember { mutableStateOf<String?>(null) }
                 SettingsGlassCard(palette) {
-                    Text(
-                        "Cloud AI Access",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.accent,
-                    )
-                    Text(
-                        if (aiUnlocked) "Unlocked — Speech-to-Text, Translation & AI Personalize enabled"
-                        else "Restricted by default (Speech-to-Text, Translation, AI Personalize)",
-                        color = if (aiUnlocked) palette.accentSecondary else palette.textSecondary,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
-                    )
-                    if (aiUnlocked) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            TextButton(onClick = {
-                                AiAccessGate.lock(activity)
-                                aiUnlocked = false
-                                totpInput = ""
-                                totpError = null
-                                epoch++
-                            }) {
-                                Icon(Icons.Default.Lock, null, tint = palette.accent, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Lock AI Services", color = palette.accent)
-                            }
-                        }
-                    } else {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OutlinedTextField(
-                                value = totpInput,
-                                onValueChange = { raw ->
-                                    totpInput = raw.filter { it.isDigit() }.take(6)
-                                    totpError = null
-                                },
-                                label = { Text("6-digit Authenticator code") },
-                                singleLine = true,
-                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
-                                ),
-                                modifier = Modifier.weight(1f),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = palette.accent,
-                                    unfocusedBorderColor = palette.cardBorder,
-                                    focusedTextColor = palette.textPrimary,
-                                    unfocusedTextColor = palette.textPrimary,
-                                ),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { expandedCloudAi = !expandedCloudAi },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Cloud AI Access",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.accent,
                             )
-                            Button(
-                                enabled = totpInput.length == 6,
-                                onClick = {
-                                    if (AiAccessGate.verifyAndUnlock(activity, totpInput)) {
-                                        aiUnlocked = true
+                            Text(
+                                if (aiUnlocked) "Active (tap to expand)"
+                                else "Restricted (tap to expand)",
+                                fontSize = 12.sp,
+                                color = if (aiUnlocked) palette.accentSecondary else palette.textSecondary,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                        IconButton(onClick = { expandedCloudAi = !expandedCloudAi }) {
+                            Icon(
+                                if (expandedCloudAi) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                contentDescription = if (expandedCloudAi) "Collapse" else "Expand",
+                                tint = palette.accent,
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(visible = expandedCloudAi) {
+                        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                            if (aiUnlocked) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                ) {
+                                    TextButton(onClick = {
+                                        AiAccessGate.lock(activity)
+                                        aiUnlocked = false
                                         totpInput = ""
                                         totpError = null
                                         epoch++
-                                    } else {
-                                        totpError = "Invalid or expired code"
+                                    }) {
+                                        Icon(Icons.Default.Lock, null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Revoke Access", color = palette.accent)
                                     }
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.accent,
-                                    contentColor = Color.White,
-                                ),
-                            ) {
-                                Text("Unlock", fontWeight = FontWeight.SemiBold)
+                                }
+                            } else {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    OutlinedTextField(
+                                        value = totpInput,
+                                        onValueChange = { raw ->
+                                            totpInput = raw.filter { it.isDigit() }.take(6)
+                                            totpError = null
+                                        },
+                                        label = { Text("Access code") },
+                                        singleLine = true,
+                                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                                        ),
+                                        modifier = Modifier.weight(1f),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = palette.accent,
+                                            unfocusedBorderColor = palette.cardBorder,
+                                            focusedTextColor = palette.textPrimary,
+                                            unfocusedTextColor = palette.textPrimary,
+                                        ),
+                                    )
+                                    Button(
+                                        enabled = totpInput.length == 6,
+                                        onClick = {
+                                            if (AiAccessGate.verifyAndUnlock(activity, totpInput)) {
+                                                aiUnlocked = true
+                                                totpInput = ""
+                                                totpError = null
+                                                expandedCloudAi = false
+                                                epoch++
+                                            } else {
+                                                totpError = "Invalid or expired code"
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = palette.accent,
+                                            contentColor = Color.White,
+                                        ),
+                                    ) {
+                                        Text("Verify", fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                                if (totpError != null) {
+                                    Text(
+                                        totpError!!,
+                                        color = Color(0xFFEF4444),
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.padding(top = 6.dp),
+                                    )
+                                }
                             }
-                        }
-                        if (totpError != null) {
-                            Text(
-                                totpError!!,
-                                color = Color(0xFFEF4444),
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(top = 6.dp),
-                            )
                         }
                     }
                 }
@@ -4811,6 +4810,26 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                         Column(Modifier.weight(1f)) {
                             Text("Check for updates", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                             Text(if (checkingUpdate) "Checking releases..." else "Version ${BuildConfig.VERSION_NAME}", color = palette.accentSecondary, fontSize = 11.5.sp)
+                        }
+                        Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
+                    }
+                    val whatsNewSrc = remember { MutableInteractionSource() }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .iosLiquidPress(whatsNewSrc, scaleDown = 0.98f)
+                            .clickable(interactionSource = whatsNewSrc, indication = ripple()) {
+                                showWhatsNew = true
+                            }
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, null, tint = palette.accent, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("What's New", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text("Release notes for v${BuildConfig.VERSION_NAME}", color = palette.accentSecondary, fontSize = 11.5.sp)
                         }
                         Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
                     }
@@ -4930,6 +4949,36 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
             dismissButton = {
                 TextButton(onClick = { pendingGithubRedirect = false }) {
                     Text("Cancel", color = palette.textSecondary)
+                }
+            },
+            containerColor = palette.surface,
+        )
+    }
+    if (showWhatsNew) {
+        AlertDialog(
+            modifier = Modifier.fillMaxWidth(0.92f),
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+            onDismissRequest = { showWhatsNew = false },
+            title = {
+                Text(
+                    "What's New in MICA v${BuildConfig.VERSION_NAME}",
+                    color = palette.textPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.sp,
+                )
+            },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        BuildConfig.WHATS_NEW_NOTES.ifBlank { "No release notes available." },
+                        color = palette.textSecondary,
+                        fontSize = 13.sp,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showWhatsNew = false }) {
+                    Text("Close", color = palette.accent, fontWeight = FontWeight.SemiBold)
                 }
             },
             containerColor = palette.surface,
@@ -7826,7 +7875,7 @@ fun AutoSubDialog(
                                     )
                                     Text(
                                         when {
-                                            !AiAccessGate.isUnlocked(context) -> "Restricted — unlock in Settings"
+                                            !AiAccessGate.isUnlocked(context) -> "Restricted"
                                             ready -> "Cloud AI Ready"
                                             else -> "API key required"
                                         },
@@ -8326,7 +8375,7 @@ fun TranslateSubtitlesDialog(
                             colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White),
                         ) {
                             Text(
-                                if (aiUnlocked) "Translate to ${targetSpec.label}" else "Restricted (Settings)",
+                                if (aiUnlocked) "Translate to ${targetSpec.label}" else "Restricted",
                                 color = Color.White,
                                 fontWeight = FontWeight.SemiBold,
                             )

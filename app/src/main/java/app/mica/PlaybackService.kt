@@ -2919,7 +2919,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         val item = state.value.item ?: return
         if (autoSubStatus.value is AutoSubStatus.Processing) return
         if (!AiAccessGate.isUnlocked(context)) {
-            autoSubStatus.value = AutoSubStatus.Error("Cloud AI restricted — unlock in Settings")
+            autoSubStatus.value = AutoSubStatus.Error("Cloud AI restricted")
             return
         }
 
@@ -3087,7 +3087,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         val item = state.value.item ?: return
         if (autoSubStatus.value is AutoSubStatus.Processing) return
         if (!AiAccessGate.isUnlocked(context)) {
-            autoSubStatus.value = AutoSubStatus.Error("Cloud AI restricted — unlock in Settings")
+            autoSubStatus.value = AutoSubStatus.Error("Cloud AI restricted")
             return
         }
         val sourceCues = if (sourceTrackId != null) {

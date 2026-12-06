@@ -1,3 +1,9 @@
+v0.9.24
+• Restricted SubDL, SubSource, Wyzie, and TMDB keys behind Settings access gate (OpenSubtitles stays open)
+• Added offline "What's New" dialog in Settings → About
+• Fixed streaming .ass subtitle loading race and added dynamic [Events] Format parsing
+• Removed remaining white corner triangles on home screen widget icons
+
 v0.9.23
 • Added TOTP-restricted Cloud AI Access (Speech-to-Text, Translation, AI Personalize) unlocked only via Settings
 • Hardened .ass / .ssa subtitle Dialogue parsing for streaming subtitles

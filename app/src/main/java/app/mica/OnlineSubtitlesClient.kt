@@ -97,22 +97,22 @@ object OnlineSubtitlesClient {
     )
 
     fun activeSubDlKey(context: Context): String =
-        Store.prefs(context).getString("subdl_api_key", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_SUBDL_KEY
+        AiAccessGate.gatedKey(context, "subdl_api_key", DEFAULT_SUBDL_KEY)
 
     fun saveSubDlKey(context: Context, key: String) = saveKeyPref(context, "subdl_api_key", key)
 
     fun activeSubSourceKey(context: Context): String =
-        Store.prefs(context).getString("subsource_api_key", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_SUBSOURCE_KEY
+        AiAccessGate.gatedKey(context, "subsource_api_key", DEFAULT_SUBSOURCE_KEY)
 
     fun saveSubSourceKey(context: Context, key: String) = saveKeyPref(context, "subsource_api_key", key)
 
     fun activeWyzieKey(context: Context): String =
-        Store.prefs(context).getString("wyzie_api_key", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_WYZIE_KEY
+        AiAccessGate.gatedKey(context, "wyzie_api_key", DEFAULT_WYZIE_KEY)
 
     fun saveWyzieKey(context: Context, key: String) = saveKeyPref(context, "wyzie_api_key", key)
 
     fun activeTmdbKey(context: Context): String =
-        Store.prefs(context).getString("tmdb_api_key", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_TMDB_KEY
+        AiAccessGate.gatedKey(context, "tmdb_api_key", DEFAULT_TMDB_KEY)
 
     fun saveTmdbKey(context: Context, key: String) = saveKeyPref(context, "tmdb_api_key", key)
 
