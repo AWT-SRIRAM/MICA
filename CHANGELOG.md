@@ -1,4 +1,4 @@
-v0.1.0
+v1.0.0
 • Added YouTube json3 & /api/timedtext interception + DOM mirroring so manual, AI (ASR), and auto-translated captions render in MICA Browser & Video Player
 • Added SubtitleStyle.toBrowserOverlayCss() and a live Subtitle Style button in MICA Shield Browser
 • Fast-start stream resolution: first-winner parallel client racing, 2h video stream cache, background watch pre-warm, oEmbed skip, and adaptive nearoptimal ramp-up
