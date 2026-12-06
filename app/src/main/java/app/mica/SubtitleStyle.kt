@@ -69,10 +69,10 @@ data class SubtitleStyle(
             legacyFontFamily?.let { base.copy(family = it) } ?: base
         }
         val fontFamily = resolved.family.ifBlank { "sans-serif" }
-        val pxSize = ((size.coerceIn(10, 60) * scale.coerceIn(50, 300)) / 100f * 0.72f).roundToInt().coerceIn(12, 42)
+        val pxSize = ((size.coerceIn(10, 60) * scale.coerceIn(50, 300)) / 100f * 0.56f).roundToInt().coerceIn(11, 22)
         val weight = if (bold || resolved.forceBold) "700" else "400"
-        val lineHeight = (lineSpacing.coerceIn(80, 200) / 100f * 1.25f)
-        val bottomPct = (bottomMargin.coerceIn(0, 40) + 10).coerceIn(10, 50)
+        val lineHeight = (lineSpacing.coerceIn(80, 200) / 100f * 1.22f)
+        val bottomPct = (bottomMargin.coerceIn(0, 40) / 2 + 6).coerceIn(6, 26)
 
         fun rgba(rgb: Int, alpha0to255: Int): String {
             val r = (rgb shr 16) and 0xFF
@@ -103,12 +103,6 @@ data class SubtitleStyle(
         }.joinToString(", ").ifEmpty { "none" }
 
         return """
-            ytm-closed-captions-overlay, .ytm-caption-window-container, .caption-window, .caption-visual-line,
-            .ytp-caption-window-container, .ytp-caption-segment, .captions-text {
-                opacity: 0 !important;
-                visibility: hidden !important;
-                pointer-events: none !important;
-            }
             video::-webkit-media-text-track-container {
                 display: none !important;
             }
@@ -117,8 +111,10 @@ data class SubtitleStyle(
                 left: 50% !important;
                 bottom: $bottomPct% !important;
                 transform: translateX(-50%) !important;
-                max-width: 92% !important;
-                padding: 4px 10px !important;
+                max-width: 88% !important;
+                max-height: 32% !important;
+                overflow: hidden !important;
+                padding: 3px 9px !important;
                 border-radius: 6px !important;
                 background: $bgRgba !important;
                 color: $textColor !important;

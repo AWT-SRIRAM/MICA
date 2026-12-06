@@ -1,3 +1,7 @@
+v1.0.2
+• Restored crisp native YouTube captions across portrait, landscape, inline autoplay, and miniplayer (eliminated duplicate #mica-yt-captions box over native DOM captions)
+• Restricted #mica-yt-captions fallback to /watch and /shorts when native DOM captions are absent, capped to 2 lines
+
 v1.0.1
 • Kept Shield Browser toolbar clean (removed subtitle icon; browser captions silently inherit saved SubtitleStyle)
 • Eliminated double YouTube captions (removed duplicate loadStreamSubtitlesAsync calls, hid ::-webkit-media-text-track-container, and deduplicated rolling ASR cues)
