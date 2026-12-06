@@ -480,7 +480,10 @@ fun YourLibraryScreen(
                                     renamingPlaylist = name
                                     renameText = name
                                 },
-                                onChangeThumbnail = null,
+                                onChangeThumbnail = {
+                                    pendingThumbPlaylist = name
+                                    thumbPicker.launch("image/*")
+                                },
                                 onShare = {
                                     android.widget.Toast.makeText(context, "Creating shareable link...", android.widget.Toast.LENGTH_SHORT).show()
                                     scope.launch(Dispatchers.IO) {
@@ -1165,6 +1168,45 @@ fun PlaylistRow(
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
+    val thumbRev by Library.thumbnailRevision.collectAsState()
+    var coverBitmap by remember(title, isLikedPin, thumbRev) {
+        mutableStateOf(if (isLikedPin) null else OnlineImageCache.get("playlist_art::$title".lowercase()))
+    }
+    LaunchedEffect(title, isLikedPin, thumbRev) {
+        if (!isLikedPin && coverBitmap == null) {
+            val savedCover = Store.prefs(context).getString("playlist_cover_$title", null)
+            if (!savedCover.isNullOrBlank()) {
+                val bmp = TrackArtworkStore.resolveAndCacheCover(
+                    context = context,
+                    uri = "playlist://$title",
+                    title = title,
+                    artist = "Playlist",
+                    existingThumbUri = savedCover,
+                )
+                if (bmp != null) {
+                    OnlineImageCache.put("playlist_art::$title".lowercase(), bmp)
+                    coverBitmap = bmp
+                }
+            } else {
+                val firstEntry = withContext(Dispatchers.IO) {
+                    Store.db(context).dao().entries(title).firstOrNull()
+                }
+                if (firstEntry != null) {
+                    val bmp = TrackArtworkStore.resolveAndCacheCover(
+                        context = context,
+                        uri = firstEntry.uri,
+                        title = firstEntry.title,
+                        artist = "",
+                        existingThumbUri = null,
+                    )
+                    if (bmp != null) {
+                        OnlineImageCache.put("playlist_art::$title".lowercase(), bmp)
+                        coverBitmap = bmp
+                    }
+                }
+            }
+        }
+    }
     val rowBg = when {
         glassEnabled && palette.isLight -> Color.White.copy(alpha = 0.72f)
         glassEnabled -> Color.White.copy(alpha = 0.05f)
@@ -1202,7 +1244,14 @@ fun PlaylistRow(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                if (!isLikedPin) {
+                if (!isLikedPin && coverBitmap != null) {
+                    Image(
+                        bitmap = coverBitmap!!.asImageBitmap(),
+                        contentDescription = title,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else if (!isLikedPin) {
                     Image(
                         painter = androidx.compose.ui.res.painterResource(R.drawable.ic_mica_app_logo),
                         contentDescription = title,

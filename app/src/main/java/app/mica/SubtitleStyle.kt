@@ -1,4 +1,4 @@
-﻿package app.mica
+package app.mica
 
 import android.content.Context
 import kotlin.math.roundToInt

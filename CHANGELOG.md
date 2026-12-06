@@ -1,3 +1,8 @@
+v0.9.29
+• Fixed YouTube full-length watch video captions by targeting the active player video and checking real caption bounding boxes
+• Debounced ad-skip MutationObserver and guarded seeks to prevent video buffer stalls without refreshing
+• Restored playlist cover thumbnails (custom or first track art) with MICA logo fallback for fresh empty playlists
+
 v0.9.28
 • Added #mica-yt-captions overlay in MICA Browser so YouTube & Shorts CC captions display reliably
 • Removed (Primary) and (Secondary) labels from dual-subtitle selection in the Subtitle menu

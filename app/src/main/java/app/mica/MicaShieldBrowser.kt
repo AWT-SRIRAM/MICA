@@ -198,12 +198,15 @@ object MicaAdShield {
                 }
                 var overlayClose = document.querySelector('.ytp-ad-overlay-close-button');
                 if (overlayClose) { fireClick(overlayClose); }
-                var video = document.querySelector('video');
+                var video = document.querySelector('#movie_player video, .html5-main-video') || document.querySelector('video');
                 var adContainer = document.querySelector('.html5-video-player.ad-showing, .html5-video-player.ad-interrupting, .ad-showing, .ytp-ad-player-overlay, ytm-ad-player-overlay-renderer');
                 if (video && adContainer) {
                     video.muted = true;
                     if (isFinite(video.duration) && video.duration > 0.15) {
-                        video.currentTime = video.duration - 0.05;
+                        if (!video.seeking && video._micaLastSkippedDur !== video.duration) {
+                            video._micaLastSkippedDur = video.duration;
+                            video.currentTime = video.duration - 0.05;
+                        }
                     } else {
                         video.playbackRate = 16.0;
                     }
@@ -213,9 +216,16 @@ object MicaAdShield {
                 }
             }
             skipAd();
-            setInterval(skipAd, 150);
+            setInterval(skipAd, 250);
             try {
-                new MutationObserver(skipAd).observe(document.documentElement || document.body, { childList: true, subtree: true });
+                var _skipTimer = null;
+                new MutationObserver(function() {
+                    if (_skipTimer) return;
+                    _skipTimer = setTimeout(function() {
+                        _skipTimer = null;
+                        skipAd();
+                    }, 150);
+                }).observe(document.documentElement || document.body, { childList: true, subtree: true });
             } catch (e) {}
         })();
     """.trimIndent()
@@ -730,21 +740,37 @@ fun MicaShieldBrowserScreen(
                                                 var n = nodes[i];
                                                 if (n && n.offsetParent !== null && (n.textContent || '').trim().length > 0) {
                                                     var cs = window.getComputedStyle(n);
-                                                    if (cs && cs.visibility !== 'hidden' && cs.opacity !== '0') return true;
+                                                    var rect = n.getBoundingClientRect();
+                                                    if (cs && cs.visibility !== 'hidden' && cs.opacity !== '0' && rect.width > 2 && rect.height > 2) return true;
                                                 }
                                             }
                                             return false;
                                         }
+                                        function getActiveYtVideo() {
+                                            var mainVid = document.querySelector('#movie_player video, .html5-main-video');
+                                            if (mainVid && (mainVid.readyState > 0 || !mainVid.paused)) return mainVid;
+                                            var vids = document.querySelectorAll('video');
+                                            var best = mainVid || null;
+                                            var bestArea = 0;
+                                            for (var i = 0; i < vids.length; i++) {
+                                                var cand = vids[i];
+                                                var r = cand.getBoundingClientRect();
+                                                var area = (r.width > 0 && r.height > 0) ? (r.width * r.height) : 0;
+                                                if (!cand.paused && area > 0) return cand;
+                                                if (area > bestArea) { bestArea = area; best = cand; }
+                                            }
+                                            return best || vids[0] || null;
+                                        }
                                         function updateYtCaptionOverlay() {
                                             var hostUrl = (window.location.hostname || '').toLowerCase();
                                             if (hostUrl.indexOf('youtube.com') === -1 && hostUrl.indexOf('youtu.be') === -1) return;
-                                            var v = document.querySelector('video');
+                                            var v = getActiveYtVideo();
                                             var overlay = document.getElementById('mica-yt-captions');
                                             if (!v) {
                                                 if (overlay) { overlay.textContent = ''; overlay.style.display = 'none'; }
                                                 return;
                                             }
-                                            var host = document.querySelector('#player-container-id, ytm-player') || v.parentElement;
+                                            var host = (v.closest && v.closest('#movie_player, ytm-player, #player-container-id')) || document.querySelector('#player-container-id, ytm-player') || v.parentElement;
                                             if (!host) return;
                                             if (!overlay) {
                                                 overlay = document.createElement('div');

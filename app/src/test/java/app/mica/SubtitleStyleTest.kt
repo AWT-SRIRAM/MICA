@@ -1,4 +1,4 @@
-﻿package app.mica
+package app.mica
 import org.junit.Assert.*
 import org.junit.Test
 class SubtitleStyleTest {
