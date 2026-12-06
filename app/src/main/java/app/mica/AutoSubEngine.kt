@@ -10,7 +10,7 @@ import kotlin.math.max
  */
 object AutoSubEngine {
 
-    const val MAX_CHARS_PER_LINE: Int = 38
+    const val MAX_CHARS_PER_LINE: Int = 30
     const val MAX_CPS: Double = 20.0
     const val CPS_EXTENSION_LIMIT: Double = 1.5
     const val MIN_DURATION: Double = 1.0

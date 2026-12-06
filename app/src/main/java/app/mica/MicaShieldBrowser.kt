@@ -143,6 +143,7 @@ object MicaAdShield {
             opacity: 0 !important;
             pointer-events: none !important;
         }
+        ytm-closed-captions-overlay, .ytm-caption-window-container, .captions-text, .caption-visual-line,
         .ytp-caption-window-container, .caption-window, .ytp-caption-segment {
             visibility: visible !important;
             opacity: 1 !important;
@@ -688,6 +689,13 @@ fun MicaShieldBrowserScreen(
                                             var u = window.location.href;
                                             if (u.indexOf('/watch') !== -1 || u.indexOf('/shorts') !== -1) {
                                                 window.MicaSniffer.onYouTubeWatch(u, document.title || '');
+                                            }
+                                            if (!document.getElementById('mica-shield-css')) {
+                                                var st = document.createElement('style');
+                                                st.id = 'mica-shield-css';
+                                                st.type = 'text/css';
+                                                st.textContent = ${org.json.JSONObject.quote(MicaAdShield.COSMETIC_CSS.replace("\n", " "))};
+                                                (document.head || document.documentElement).appendChild(st);
                                             }
                                         });
                                         function getCleanPageTitle() {

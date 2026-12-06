@@ -1058,42 +1058,7 @@ object SpeechToTextClient {
     ): List<AutoSubEngine.WordInfo> {
         var lastErr: String? = null
 
-        // 1. Try Gemini (Strict Primary policy: Primary key first, secondary auto-scale)
-        val candidateGemini = geminiKeys.filter { it !in disabledPrimaryKeys }
-        if (candidateGemini.isNotEmpty()) {
-            val primaryKey = candidateGemini.first()
-            try {
-                val words = transcribeWithGemini(
-                    audioFile = chunk.file,
-                    apiKey = primaryKey,
-                    translateToEnglish = translateToEnglish,
-                    languageHint = languageHint
-                )
-                if (words.isNotEmpty()) return words
-            } catch (e: Exception) {
-                val msg = e.message ?: e::class.java.simpleName
-                lastErr = msg
-                if (isAuthFailure(msg)) disabledPrimaryKeys.add(primaryKey)
-                if (candidateGemini.size > 1) {
-                    val secondaryKey = candidateGemini[1]
-                    try {
-                        val words = transcribeWithGemini(
-                            audioFile = chunk.file,
-                            apiKey = secondaryKey,
-                            translateToEnglish = translateToEnglish,
-                            languageHint = languageHint
-                        )
-                        if (words.isNotEmpty()) return words
-                    } catch (e2: Exception) {
-                        val msg2 = e2.message ?: e2::class.java.simpleName
-                        lastErr = msg2
-                        if (isAuthFailure(msg2)) disabledPrimaryKeys.add(secondaryKey)
-                    }
-                }
-            }
-        }
-
-        // 2. Fallback to Groq pool
+        // 1. Primary: Groq Whisper (accurate acoustic word-level timestamps)
         val candidatePrimary = primaryKeys.filter { it !in disabledPrimaryKeys }
         if (candidatePrimary.isNotEmpty()) {
             val startIdx = chunkIndex % candidatePrimary.size
@@ -1101,7 +1066,6 @@ object SpeechToTextClient {
                 val key = candidatePrimary[(startIdx + offset) % candidatePrimary.size]
                 if (key in disabledPrimaryKeys) continue
                 try {
-                    hadBackupFallback.set(true)
                     return transcribeWithGroq(
                         audioFile = chunk.file,
                         apiKey = key,
@@ -1128,10 +1092,9 @@ object SpeechToTextClient {
                     }
                 }
             }
-        } else if (primaryKeys.isEmpty() && geminiKeys.isEmpty()) {
-            lastErr = "Primary AI Subtitles API key not configured"
         }
 
+        // 2. Backup: Deepgram Nova-2 (accurate acoustic word-level timestamps)
         lastErrorRef.compareAndSet(null, lastErr)
         val candidateBackup = if (translateToEnglish) emptyList() else backupKeys.filter { it !in disabledBackupKeys }
         if (candidateBackup.isNotEmpty()) {
@@ -1148,6 +1111,31 @@ object SpeechToTextClient {
                     if (isAuthFailure(msg)) disabledBackupKeys.add(bKey)
                 }
             }
+        }
+
+        // 3. Last-resort fallback: Gemini
+        val candidateGemini = geminiKeys.filter { it !in disabledPrimaryKeys }
+        if (candidateGemini.isNotEmpty()) {
+            for (gKey in candidateGemini) {
+                try {
+                    val words = transcribeWithGemini(
+                        audioFile = chunk.file,
+                        apiKey = gKey,
+                        translateToEnglish = translateToEnglish,
+                        languageHint = languageHint,
+                    )
+                    if (words.isNotEmpty()) {
+                        hadBackupFallback.set(true)
+                        return words
+                    }
+                } catch (e: Exception) {
+                    val msg = e.message ?: e::class.java.simpleName
+                    lastErr = msg
+                    if (isAuthFailure(msg)) disabledPrimaryKeys.add(gKey)
+                }
+            }
+        } else if (primaryKeys.isEmpty() && backupKeys.isEmpty()) {
+            lastErr = "Primary AI Subtitles API key not configured"
         }
 
         throw RuntimeException(sanitizeErrorMessage(lastErr))

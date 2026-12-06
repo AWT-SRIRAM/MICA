@@ -5549,7 +5549,6 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
     val aspectOption by service.aspectMode.collectAsState()
     val sleepMode by service.sleepTimerMode.collectAsState()
     val sleepRemaining by service.sleepTimerRemainingMs.collectAsState()
-    val chapters by service.chapters.collectAsState()
     var dragPosition by remember { mutableStateOf<Long?>(null) }
     var attachedLayout by remember { mutableStateOf<VLCVideoLayout?>(null) }
     val latest by rememberUpdatedState(state)
@@ -6003,26 +6002,6 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                             ) {
                                 Icon(Icons.Default.GraphicEq, "Audio effects", tint = Color.White, modifier = Modifier.size(20.dp))
                             }
-                            if (chapters.isNotEmpty()) {
-                                val chSrc = remember { MutableInteractionSource() }
-                                Box(
-                                    Modifier
-                                        .iosLiquidPress(chSrc, scaleDown = 0.92f)
-                                        .frostedGlassChrome(
-                                            enabled = glassEnabled,
-                                            shape = RoundedCornerShape(16.dp),
-                                            tint = Color(0x520D1828),
-                                            fallbackColor = Color(0x9912161E),
-                                        )
-                                        .clickable(interactionSource = chSrc, indication = ripple()) {
-                                            openPlayerMenu("Chapters")
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text("Chapters (${chapters.size})", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
                             if (sleepMode != "Off") {
                                 val slpSrc = remember { MutableInteractionSource() }
                                 Box(
@@ -6064,7 +6043,6 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                             dragPosition = dragPosition,
                             onDrag = { dragPosition = it },
                             onTouch = { touch() },
-                            onOpenChapters = { openPlayerMenu("Chapters") },
                         )
                         Box(
                             Modifier
@@ -6533,16 +6511,6 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
             activity = activity,
             onDismiss = { closePlayerMenu() }
         )
-    } else if (menu == "Chapters" && !activity.inPip) {
-        ChaptersDialog(
-            chapters = chapters,
-            currentPos = state.position,
-            onSelect = { idx ->
-                service.seekToChapter(idx)
-                closePlayerMenu()
-            },
-            onDismiss = { closePlayerMenu() }
-        )
     } else if (menu == "Decoder" && !activity.inPip) {
         SelectDecoderDialog(
             current = state.decoder,
@@ -6634,13 +6602,6 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                                 leadingIcon = { Icon(Icons.Default.Translate, null, tint = Cyan, modifier = Modifier.size(18.dp)) },
                                 onClick = { openPlayerMenu("TranslateSubtitles") },
                             )
-                            if (chapters.isNotEmpty()) {
-                                LiquidGlassPopupMenuItem(
-                                    text = { Text("Chapters (${chapters.size})") },
-                                    leadingIcon = { Icon(Icons.Default.Menu, null, tint = Cyan, modifier = Modifier.size(18.dp)) },
-                                    onClick = { openPlayerMenu("Chapters") },
-                                )
-                            }
                             LiquidGlassPopupMenuItem(
                                 text = {
                                     Text(
@@ -6805,10 +6766,8 @@ fun PlayerTimeline(
     dragPosition: Long?,
     onDrag: (Long?) -> Unit,
     onTouch: () -> Unit,
-    onOpenChapters: (() -> Unit)? = null,
 ) {
     val state by service.timeline.collectAsState()
-    val chapters by service.chapters.collectAsState()
     val glassEnabled by rememberGlassEnabled()
     // Own the commit value: a tap can finish before the caller recomposes.
     var sliderTarget by remember(service) { mutableStateOf<Long?>(null) }
@@ -6837,7 +6796,6 @@ fun PlayerTimeline(
             exit = fadeOut(tween(150)),
         ) {
             previewBitmap?.let { bitmap ->
-                val previewChapter = seekPos?.let { pos -> chapters.lastOrNull { it.startMs <= pos } }
                 Card(
                     modifier = Modifier.padding(bottom = 6.dp),
                     shape = RoundedCornerShape(8.dp),
@@ -6863,60 +6821,7 @@ fun PlayerTimeline(
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(top = 2.dp),
                         )
-                        if (previewChapter != null) {
-                            Text(
-                                previewChapter.title,
-                                fontSize = 10.sp,
-                                color = Color.White.copy(alpha = 0.85f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 128.dp).padding(top = 1.dp),
-                            )
-                        }
                     }
-                }
-            }
-        }
-        if (chapters.isNotEmpty()) {
-            val currentPos = sliderTarget ?: dragPosition ?: state.position
-            val activeIdx = chapters.indexOfLast { it.startMs <= currentPos }.coerceAtLeast(0)
-            val activeChapter = chapters[activeIdx]
-            Row(
-                Modifier
-                    .padding(horizontal = 16.dp, vertical = 2.dp)
-                    .frostedGlassChrome(
-                        enabled = glassEnabled,
-                        shape = RoundedCornerShape(14.dp),
-                        tint = Color(0x520B131F),
-                        fallbackColor = Color(0x8810141C),
-                    )
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                IconButton(
-                    onClick = { service.previousChapter(); onTouch() },
-                    modifier = Modifier.size(26.dp),
-                ) {
-                    Icon(Icons.Default.ChevronLeft, "Previous chapter", tint = Color.White, modifier = Modifier.size(18.dp))
-                }
-                Text(
-                    "${activeIdx + 1}/${chapters.size} · ${activeChapter.title}",
-                    color = Color.White,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .clickable(enabled = onOpenChapters != null) { onOpenChapters?.invoke() }
-                        .padding(horizontal = 4.dp),
-                )
-                IconButton(
-                    onClick = { service.nextChapter(); onTouch() },
-                    modifier = Modifier.size(26.dp),
-                ) {
-                    Icon(Icons.Default.ChevronRight, "Next chapter", tint = Color.White, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -6969,16 +6874,6 @@ fun PlayerTimeline(
                             Offset(size.width * fraction, y),
                             strokeWidth = 3.dp.toPx(),
                         )
-                        chapters.forEach { ch ->
-                            if (ch.startMs > 0L) {
-                                val chFrac = (ch.startMs.toFloat() / span).coerceIn(0f, 1f)
-                                drawCircle(
-                                    color = Color.White.copy(alpha = 0.88f),
-                                    radius = 2.4.dp.toPx(),
-                                    center = Offset(size.width * chFrac, y),
-                                )
-                            }
-                        }
                     }
                 },
                 value =

@@ -1,3 +1,8 @@
+v0.9.27
+• Removed Chapters UI from the local video player
+• Prioritized Groq Whisper & Deepgram over Gemini for accurate AI subtitle timestamp alignment and tightened line wrapping to 1–2 lines
+• Restored YouTube Mobile and Desktop captions visibility across SPA navigation in MICA Browser
+
 v0.9.26
 • Restored multi-subtitle selection (Primary + Secondary) in the local video player
 • Preserved full .ass / .ssa formatting via LibVLC native renderer for streaming and local .ass subtitles
