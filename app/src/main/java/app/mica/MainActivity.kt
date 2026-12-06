@@ -1049,17 +1049,29 @@ class MainActivity : ComponentActivity() {
                 }
                 if (conn.responseCode in 200..299) {
                     val body = conn.inputStream.bufferedReader().use { it.readText() }
-                    val cues = PlaybackRules.parseSubtitleCues(body)
-                    if (cues.isNotEmpty()) {
+                    val isAss = subtitleUrl.substringBefore('?').lowercase().let { it.endsWith(".ass") || it.endsWith(".ssa") } ||
+                        body.contains("[Script Info]", ignoreCase = true)
+                    if (isAss) {
+                        cacheDir.listFiles { f -> f.name.startsWith("stream_sub_") }?.forEach { runCatching { it.delete() } }
+                        val assFile = java.io.File(cacheDir, "stream_sub_${System.currentTimeMillis()}.ass").also { runCatching { it.writeText(body) } }
                         withContext(Dispatchers.Main) {
-                            service?.loadAutoSubCues(cues, userTriggered = false)
+                            if (assFile.exists() && assFile.length() > 0) {
+                                service?.addSubtitle(assFile.absolutePath, selectExtra = true)
+                            }
                         }
                     } else {
-                        cacheDir.listFiles { f -> f.name.startsWith("stream_sub_") }?.forEach { runCatching { it.delete() } }
-                        val subFile = java.io.File(cacheDir, "stream_sub_${System.currentTimeMillis()}.vtt").also { runCatching { it.writeText(body) } }
-                        withContext(Dispatchers.Main) {
-                            if (subFile.exists() && subFile.length() > 0) {
-                                service?.addSubtitle(subFile.absolutePath, selectExtra = true)
+                        val cues = PlaybackRules.parseSubtitleCues(body)
+                        if (cues.isNotEmpty()) {
+                            withContext(Dispatchers.Main) {
+                                service?.loadAutoSubCues(cues, userTriggered = false)
+                            }
+                        } else {
+                            cacheDir.listFiles { f -> f.name.startsWith("stream_sub_") }?.forEach { runCatching { it.delete() } }
+                            val subFile = java.io.File(cacheDir, "stream_sub_${System.currentTimeMillis()}.vtt").also { runCatching { it.writeText(body) } }
+                            withContext(Dispatchers.Main) {
+                                if (subFile.exists() && subFile.length() > 0) {
+                                    service?.addSubtitle(subFile.absolutePath, selectExtra = true)
+                                }
                             }
                         }
                     }

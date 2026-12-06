@@ -1,3 +1,7 @@
+v0.9.26
+• Restored multi-subtitle selection (Primary + Secondary) in the local video player
+• Preserved full .ass / .ssa formatting via LibVLC native renderer for streaming and local .ass subtitles
+
 v0.9.25
 • Restored Settings → About layout (removed offline What's New entry) and simplified Cloud AI Access subtitle
 • Pure #000000 black background on all launcher, adaptive foreground, and widget logo assets

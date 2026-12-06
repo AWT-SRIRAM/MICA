@@ -1656,11 +1656,23 @@ class PlaybackService : MediaBrowserServiceCompat() {
                                 }
                                 if (conn.responseCode in 200..299) {
                                     val body = conn.inputStream.bufferedReader().use { it.readText() }
-                                    val cues = PlaybackRules.parseSubtitleCues(body)
-                                    if (cues.isNotEmpty()) {
+                                    val isAss = item.subtitleUri.substringBefore('?').lowercase().let { it.endsWith(".ass") || it.endsWith(".ssa") } ||
+                                        body.contains("[Script Info]", ignoreCase = true)
+                                    if (isAss) {
+                                        val assFile = java.io.File(cacheDir, "stream_sub_native_${System.currentTimeMillis()}.ass")
+                                        runCatching { assFile.writeText(body) }
                                         withContext(Dispatchers.Main) {
-                                            if (state.value.item?.uri == item.uri) {
-                                                loadAutoSubCues(cues, userTriggered = false)
+                                            if (state.value.item?.uri == item.uri && assFile.exists() && assFile.length() > 0) {
+                                                addSubtitle(assFile.absolutePath, selectExtra = true)
+                                            }
+                                        }
+                                    } else {
+                                        val cues = PlaybackRules.parseSubtitleCues(body)
+                                        if (cues.isNotEmpty()) {
+                                            withContext(Dispatchers.Main) {
+                                                if (state.value.item?.uri == item.uri) {
+                                                    loadAutoSubCues(cues, userTriggered = false)
+                                                }
                                             }
                                         }
                                     }
@@ -2632,7 +2644,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
             if (id in selectedSubTracks) {
                 selectedSubTracks.remove(id)
             } else {
-                selectedSubTracks.clear()
+                if (selectedSubTracks.size >= 2) {
+                    selectedSubTracks.firstOrNull()?.let { selectedSubTracks.remove(it) }
+                }
                 selectedSubTracks.add(id)
             }
         }
@@ -2724,22 +2738,23 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
     fun updateSubtitleTextAt(position: Long) {
         val primaryHwTrack = resolvePrimaryHwTrack()
+        val secondaryTracks = selectedSubTracks.filter { it != primaryHwTrack }
+        val hasSecondarySoftwareCues = secondaryTracks.any { cuesForTrackId(it).isNotEmpty() } ||
+            (selectedSubTracks.isEmpty() && legacyFolderCues.isNotEmpty())
         val hasSoftwareCues = autoSubCues.isNotEmpty() || legacyFolderCues.isNotEmpty() || selectedSubTracks.any { cuesForTrackId(it).isNotEmpty() }
-        if (primaryHwTrack >= 0 || (player.spuTrack >= 0 && !hasSoftwareCues)) {
-            // When LibVLC native SPU is rendering subtitles (e.g. online video streams or bitmap PGS/VobSub),
-            // mute the Compose StrokeView text overlay so subtitles never render twice!
+        if ((primaryHwTrack >= 0 && !hasSecondarySoftwareCues) || (primaryHwTrack < 0 && player.spuTrack >= 0 && !hasSoftwareCues)) {
+            // When LibVLC native SPU is rendering subtitles alone, mute StrokeView so subtitles never render twice!
             if (activeSubtitleText.value != null || dualSubtitleLines.value.primary != null || dualSubtitleLines.value.secondary != null) {
                 activeSubtitleText.value = null
                 dualSubtitleLines.value = SubtitleOverlayLines(primary = null, secondary = null)
             }
             return
         }
-        // When software StrokeView has active cues, ensure LibVLC native SPU is turned off so they never overlap!
-        if (hasSoftwareCues && player.spuTrack >= 0) {
+        // Only turn off LibVLC native SPU when no primary hardware track is selected
+        if (primaryHwTrack < 0 && hasSoftwareCues && player.spuTrack >= 0) {
             player.spuTrack = -1
         }
         val effectivePos = position - state.value.subtitleDelay
-        val secondaryTracks = selectedSubTracks.filter { it != primaryHwTrack }
         val primaryLines = mutableListOf<String>()
         val extraLines = mutableListOf<String>()
 
