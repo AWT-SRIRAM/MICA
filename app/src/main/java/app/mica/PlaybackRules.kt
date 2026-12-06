@@ -184,6 +184,35 @@ object PlaybackRules {
     fun parseSubtitleCues(raw: String): List<SubtitleCue> {
         val cues = ArrayList<SubtitleCue>()
 
+        // 0. YouTube json3 timedtext support (handles manual, AI ASR, and &tlang auto-translated captions)
+        val trimmedRaw = raw.removePrefix("\uFEFF").trimStart()
+        if (trimmedRaw.startsWith("{") && trimmedRaw.contains("\"events\"")) {
+            runCatching {
+                val root = OpenSubtitlesClient.JsonLite.parseObject(trimmedRaw)
+                val events = root["events"] as? List<*>
+                if (events != null) {
+                    for (evRaw in events) {
+                        val ev = evRaw as? Map<*, *> ?: continue
+                        val segs = ev["segs"] as? List<*> ?: continue
+                        val startMs = (ev["tStartMs"] as? Number)?.toLong() ?: -1L
+                        if (startMs < 0L) continue
+                        val durMs = ((ev["dDurationMs"] as? Number)?.toLong() ?: 2500L).coerceAtLeast(200L)
+                        val sb = StringBuilder()
+                        for (segRaw in segs) {
+                            val seg = segRaw as? Map<*, *> ?: continue
+                            val u = seg["utf8"]?.toString()
+                            if (u != null) sb.append(u)
+                        }
+                        val clean = sb.toString().replace("\r", "").trim()
+                        if (clean.isNotEmpty() && clean != "\n") {
+                            cues += SubtitleCue(startMs, startMs + durMs, clean)
+                        }
+                    }
+                }
+            }
+            if (cues.isNotEmpty()) return cues.sortedBy { it.startMs }
+        }
+
         // 1. YouTube / Streaming XML TimedText support (<transcript><text start="1.5" dur="2.0">...</text>)
         if (raw.contains("<text start=") || raw.contains("<transcript>")) {
             val xmlRegex = Regex("""<text\s+start="([\d\.]+)"(?:\s+dur="([\d\.]+)")?[^>]*>([\s\S]*?)<\/text>""")

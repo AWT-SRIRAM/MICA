@@ -6951,7 +6951,7 @@ fun NativeSubtitleOverlay(
                     applyStyle(
                         style = style,
                         isControlsVisible = controlsVisible,
-                        dockTop = false,
+                        dockTop = style.secondaryTop,
                         liftAbovePrimarySpu = playerState.hasPrimaryHwSubtitle,
                         controlsBottomReservedPx = controlsTopPx,
                     )
@@ -6963,7 +6963,7 @@ fun NativeSubtitleOverlay(
                 view.applyStyle(
                     style = style,
                     isControlsVisible = controlsVisible,
-                    dockTop = false,
+                    dockTop = style.secondaryTop,
                     liftAbovePrimarySpu = playerState.hasPrimaryHwSubtitle,
                     controlsBottomReservedPx = controlsTopPx,
                 )

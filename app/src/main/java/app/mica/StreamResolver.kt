@@ -177,7 +177,13 @@ object StreamResolver {
                 }
 
                 val stream: YtResolvedStream? = ytStreamDeferred.await()
-                val meta: Triple<String, String, String>? = runCatching { withTimeoutOrNull(800) { oembedDeferred.await() } }.getOrNull()
+                val needsOembed = stream == null || stream.title.isBlank()
+                val meta: Triple<String, String, String>? = if (needsOembed) {
+                    runCatching { withTimeoutOrNull(800) { oembedDeferred.await() } }.getOrNull()
+                } else {
+                    oembedDeferred.cancel()
+                    null
+                }
                 Pair(stream, meta)
             }
 

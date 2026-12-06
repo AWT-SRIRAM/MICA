@@ -146,4 +146,20 @@ class PlaybackRulesTest {
         assertEquals(4500L, cues[0].endMs)
         assertEquals("Custom, with comma", cues[0].text)
     }
+
+    @Test
+    fun parseSubtitleCuesHandlesYouTubeJson3Captions() {
+        val json3 = """
+            {"events":[
+              {"tStartMs":1200,"dDurationMs":2300,"segs":[{"utf8":"Hello "},{"utf8":"AI captions"}]},
+              {"tStartMs":4000,"dDurationMs":1500,"segs":[{"utf8":"Auto translated"}]}
+            ]}
+        """.trimIndent()
+        val cues = PlaybackRules.parseSubtitleCues(json3)
+        assertEquals(2, cues.size)
+        assertEquals(1200L, cues[0].startMs)
+        assertEquals(3500L, cues[0].endMs)
+        assertEquals("Hello AI captions", cues[0].text)
+        assertEquals("Auto translated", cues[1].text)
+    }
 }

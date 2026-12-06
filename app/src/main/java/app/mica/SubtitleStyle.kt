@@ -64,6 +64,72 @@ data class SubtitleStyle(
         return sb.toString()
     }
 
+    fun toBrowserOverlayCss(): String {
+        val resolved = SubtitleFonts.resolve(font).let { base ->
+            legacyFontFamily?.let { base.copy(family = it) } ?: base
+        }
+        val fontFamily = resolved.family.ifBlank { "sans-serif" }
+        val pxSize = ((size.coerceIn(10, 60) * scale.coerceIn(50, 300)) / 100f * 0.72f).roundToInt().coerceIn(12, 42)
+        val weight = if (bold || resolved.forceBold) "700" else "400"
+        val lineHeight = (lineSpacing.coerceIn(80, 200) / 100f * 1.25f)
+        val bottomPct = (bottomMargin.coerceIn(0, 40) + 10).coerceIn(10, 50)
+
+        fun rgba(rgb: Int, alpha0to255: Int): String {
+            val r = (rgb shr 16) and 0xFF
+            val g = (rgb shr 8) and 0xFF
+            val b = rgb and 0xFF
+            val a = (alpha0to255.coerceIn(0, 255) / 255.0)
+            return String.format(java.util.Locale.US, "rgba(%d,%d,%d,%.2f)", r, g, b, a)
+        }
+
+        val textColor = rgba(color, 255)
+        val outlinePx = outline.coerceIn(0, 6)
+        val borderRgba = rgba(borderColor, borderOpacity)
+        val shadowOff = shadowOffset.coerceIn(0, 10)
+        val shadowRgba = rgba(0, shadow)
+        val bgRgba = if (background) rgba(backgroundColor, backgroundOpacity) else "rgba(0,0,0,0.75)"
+
+        val shadows = buildList {
+            if (outlinePx > 0) {
+                val o = outlinePx
+                add("-${o}px -${o}px 0 $borderRgba")
+                add("${o}px -${o}px 0 $borderRgba")
+                add("-${o}px ${o}px 0 $borderRgba")
+                add("${o}px ${o}px 0 $borderRgba")
+            }
+            if (shadow > 0 && shadowOff > 0) {
+                add("${shadowOff}px ${shadowOff}px ${shadowOff + 1}px $shadowRgba")
+            }
+        }.joinToString(", ").ifEmpty { "none" }
+
+        return """
+            .ytp-caption-window-container, .ytp-caption-segment, .ytm-caption-window-container, .captions-text {
+                opacity: 0 !important;
+                pointer-events: none !important;
+            }
+            #mica-yt-captions {
+                position: absolute !important;
+                left: 50% !important;
+                bottom: $bottomPct% !important;
+                transform: translateX(-50%) !important;
+                max-width: 92% !important;
+                padding: 4px 10px !important;
+                border-radius: 6px !important;
+                background: $bgRgba !important;
+                color: $textColor !important;
+                font-family: '$fontFamily', sans-serif !important;
+                font-size: ${pxSize}px !important;
+                font-weight: $weight !important;
+                line-height: ${String.format(java.util.Locale.US, "%.2f", lineHeight)} !important;
+                text-shadow: $shadows !important;
+                text-align: center !important;
+                white-space: pre-line !important;
+                pointer-events: none !important;
+                z-index: 99999 !important;
+            }
+        """.trimIndent()
+    }
+
     fun options(): List<String> = renderOptions(SubtitleFonts.resolve(font).let { resolved -> legacyFontFamily?.let { resolved.copy(family=it) } ?: resolved })
     // Geometry is deliberately absent: moving subtitles must not recreate the renderer.
     fun renderOptions(resolved: SubtitleFont): List<String> = listOf(

@@ -1937,19 +1937,19 @@ class PlaybackService : MediaBrowserServiceCompat() {
                             m.setHWDecoderEnabled(decoderMode != "Software", decoderMode == "Hardware")
                             if (PlaybackRules.isStreamUrl(activeItem.uri)) {
                                 val cachingMs = when {
-                                    activeItem.folder == "MICA Jam Room" -> 450
-                                    activeItem.audio -> 400
-                                    else -> 450
+                                    activeItem.folder == "MICA Jam Room" -> 350
+                                    activeItem.audio -> 250
+                                    else -> 250
                                 }
                                 m.addOption(":network-caching=$cachingMs")
-                                m.addOption(":live-caching=450")
+                                m.addOption(":live-caching=250")
                                 m.addOption(":clock-jitter=0")
                                 m.addOption(":clock-synchro=0")
                                 m.addOption(":http-reconnect=1")
                                 m.addOption(":http-forward-cookies")
-                                // Prefer up to 4K / 2160p high definition for HLS/DASH video streams
+                                // Fast-start adaptive ramp-up up to 4K / 2160p without stalling on frame 1
                                 m.addOption(":adaptive-maxheight=2160")
-                                m.addOption(":adaptive-logic=highest")
+                                m.addOption(":adaptive-logic=nearoptimal")
                                 // Force HLS VOD streams to start at the first segment, not the live edge
                                 m.addOption(":no-hls-live-edge")
                                 m.addOption(":hls-live-edge=0")

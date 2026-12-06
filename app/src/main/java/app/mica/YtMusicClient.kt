@@ -5,8 +5,11 @@ import android.util.Log
 import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -1176,25 +1179,43 @@ object YtMusicClient {
         }.getOrDefault(emptyList())
     }
 
+    private val videoStreamCache = ConcurrentHashMap<String, Pair<YtResolvedStream, Long>>()
+    private const val VIDEO_CACHE_TTL_MS = 2L * 60L * 60L * 1000L
+
     suspend fun resolveVideoStreamUrlWithUa(videoId: String): YtResolvedStream? = withContext(Dispatchers.IO) {
         if (videoId.isBlank()) return@withContext null
-        coroutineScope {
+        val cached = videoStreamCache[videoId]
+        if (cached != null && (System.currentTimeMillis() - cached.second) < VIDEO_CACHE_TTL_MS) {
+            return@withContext cached.first
+        }
+        val winner: YtResolvedStream? = coroutineScope {
             val clients = orderedClients(listOf("VISIONOS", "IOS", "ANDROID_VR", "VISIONOS_1_04", "TV_EMBEDDED", "ANDROID_TESTSUITE", "ANDROID"))
-            // Race top 3 clients in parallel on cold start for near-instant startup
-            if (lastWorkedClient == null && clients.size >= 3) {
+            // True first-winner parallel racing across top 3 clients for instant startup
+            if (clients.size >= 3) {
                 val top3 = clients.take(3)
-                val defs = top3.map { c -> c to async { fetchVideoStreamWithClient(videoId, c) } }
-                for ((c, d) in defs) {
-                    val r = d.await()
-                    if (r != null && r.url.isNotBlank() && r.isVideo && verifyStreamReachable(r.url, r.userAgent, c)) {
-                        markClientWorked(c)
-                        return@coroutineScope r
+                val ch = Channel<Pair<String, YtResolvedStream>>(Channel.UNLIMITED)
+                val jobs = top3.map { c ->
+                    launch {
+                        val r = runCatching { fetchVideoStreamWithClient(videoId, c) }.getOrNull()
+                        if (r != null && r.url.isNotBlank() && r.isVideo) {
+                            ch.trySend(c to r)
+                        }
                     }
                 }
+                launch {
+                    jobs.forEach { it.join() }
+                    ch.close()
+                }
+                val first = ch.receiveCatching().getOrNull()
+                if (first != null) {
+                    jobs.forEach { it.cancel() }
+                    markClientWorked(first.first)
+                    return@coroutineScope first.second
+                }
             }
-            for (client in clients) {
+            for (client in clients.drop(3)) {
                 val resolved = fetchVideoStreamWithClient(videoId, client)
-                if (resolved != null && resolved.url.isNotBlank() && resolved.isVideo && verifyStreamReachable(resolved.url, resolved.userAgent, client)) {
+                if (resolved != null && resolved.url.isNotBlank() && resolved.isVideo) {
                     markClientWorked(client)
                     return@coroutineScope resolved
                 } else {
@@ -1207,6 +1228,10 @@ object YtMusicClient {
             if (invRes != null && invRes.url.isNotBlank()) return@coroutineScope invRes
             fetchVideoFromWatchHtml(videoId)
         }
+        if (winner != null && winner.url.isNotBlank()) {
+            videoStreamCache[videoId] = winner to System.currentTimeMillis()
+        }
+        winner
     }
 
     private fun fetchVideoFromWatchHtml(videoId: String): YtResolvedStream? {
@@ -1295,10 +1320,22 @@ object YtMusicClient {
                 val captions = root.optJSONObject("captions")
                 val captionTracks = captions?.optJSONObject("playerCaptionsTracklistRenderer")?.optJSONArray("captionTracks")
                 if (captionTracks != null && captionTracks.length() > 0) {
-                    val firstTrack = captionTracks.optJSONObject(0)
-                    val rawBase = firstTrack?.optString("baseUrl", "")
+                    // Prefer manual non-ASR track if present, otherwise include AI ASR track, requested in json3 for full cue fidelity
+                    var picked: JSONObject? = null
+                    for (idx in 0 until captionTracks.length()) {
+                        val tr = captionTracks.optJSONObject(idx) ?: continue
+                        val kind = tr.optString("kind", "")
+                        if (picked == null || (!kind.equals("asr", ignoreCase = true) && picked.optString("kind", "").equals("asr", ignoreCase = true))) {
+                            picked = tr
+                        }
+                    }
+                    val rawBase = picked?.optString("baseUrl", "")
                     if (!rawBase.isNullOrBlank()) {
-                        subUrl = if (rawBase.contains("fmt=")) rawBase else "$rawBase&fmt=vtt"
+                        subUrl = if (rawBase.contains("fmt=")) {
+                            rawBase.replace(Regex("""fmt=[^&]+"""), "fmt=json3")
+                        } else {
+                            "$rawBase&fmt=json3"
+                        }
                     }
                 }
 
