@@ -18,18 +18,17 @@ class SpeechToTextClientTest {
                 {"word": "world", "start": 0.5, "end": 1.0},
                 {"word": "welcome", "start": 1.2, "end": 1.8},
                 {"word": "to", "start": 1.8, "end": 2.0},
-                {"word": "MS", "start": 2.0, "end": 2.3},
-                {"word": "PLAYER", "start": 2.3, "end": 3.0}
+                {"word": "MICA", "start": 2.0, "end": 3.0}
               ]
             }
         """.trimIndent()
 
         val words = SpeechToTextClient.parseVerboseJson(sampleJson)
-        assertEquals(6, words.size)
+        assertEquals(5, words.size)
         assertEquals("Hello", words[0].word)
         assertEquals(0.0, words[0].start, 0.001)
         assertEquals(0.5, words[0].end, 0.001)
-        assertEquals("PLAYER", words.last().word)
+        assertEquals("MICA", words.last().word)
 
         val cues = SpeechToTextClient.buildSubtitleCues(words)
         assertTrue(cues.isNotEmpty())

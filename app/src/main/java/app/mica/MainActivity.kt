@@ -6336,14 +6336,7 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                             Column {
                                 sortedSubs.forEach { (id, name) ->
                                     val isSelected = id in state.selectedSubtitleTracks
-                                    val isPrimary = state.selectedSubtitleTracks.firstOrNull() == id
-                                    val isSecondary = state.selectedSubtitleTracks.drop(1).firstOrNull() == id
-                                    val label = when {
-                                        state.selectedSubtitleTracks.size > 1 && isPrimary -> "$name (Primary)"
-                                        state.selectedSubtitleTracks.size > 1 && isSecondary -> "$name (Secondary)"
-                                        else -> name
-                                    }
-                                    TrackChoice(label, isSelected, subtitle = true) {
+                                    TrackChoice(name, isSelected, subtitle = true) {
                                         service.toggleSubtitleTrack(id, name)
                                     }
                                 }

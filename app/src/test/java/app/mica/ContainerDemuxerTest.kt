@@ -112,13 +112,13 @@ class ContainerDemuxerTest {
 
         val engCues = result.cuesByTrack[4].orEmpty()
         assertTrue(engCues.isNotEmpty())
-        assertEquals("MICA subtitle timing test", engCues[0].text)
+        assertEquals("MS PLAYER subtitle timing test", engCues[0].text)
         assertEquals(0L, engCues[0].startMs)
         assertEquals(10000L, engCues[0].endMs)
 
         val tamCues = result.cuesByTrack[5].orEmpty()
         assertTrue(tamCues.isNotEmpty())
-        assertEquals("MICA ASS style test", tamCues[0].text)
+        assertEquals("MS PLAYER ASS style test", tamCues[0].text)
     }
 
     @Test

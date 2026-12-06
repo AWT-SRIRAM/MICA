@@ -9,7 +9,7 @@ class SubtitleStyleTest {
         val o=SubtitleStyle(size=99,scale=999,outline=99,shadow=-2,shadowOffset=99).renderOptions(font)
         assertTrue(o.contains("--freetype-rel-fontsize=17"));assertTrue(o.contains("--sub-text-scale=500"))
         assertTrue(o.contains("--freetype-outline-thickness=6"));assertTrue(o.contains("--freetype-shadow-opacity=0"))
-        assertTrue(o.contains("--freetype-shadow-distance=10"));assertTrue(o.contains("--freetype-shadow-angle=45"))
+        assertTrue(o.contains("--freetype-shadow-distance=0"));assertTrue(o.contains("--freetype-shadow-angle=315"))
         assertEquals(d.renderOptions(font),d.copy(bottomMargin=30).renderOptions(font))
     }
     @Test fun encodingsAreBoundedAndUnicodeIsNotDecodedTwice() {

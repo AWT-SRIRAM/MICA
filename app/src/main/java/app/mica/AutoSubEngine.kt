@@ -1,4 +1,4 @@
-﻿package app.mica
+package app.mica
 
 import java.util.Locale
 import kotlin.math.max

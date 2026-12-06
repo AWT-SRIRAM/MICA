@@ -29,8 +29,8 @@ class AiAccessGateTest {
     }
 
     @Test
-    fun verifyTotp_handlesUserSecretFormat() {
-        val secret = "MYGOJVEGXDDSL26S"
+    fun verifyTotp_handlesStandardBase32SecretFormat() {
+        val secret = "JBSWY3DPEHPK3PXP"
         val bytes = AiAccessGate.decodeBase32(secret)!!
         val code = AiAccessGate.generateTotpAtStep(bytes, 1_000_000L)
         assertTrue(AiAccessGate.verifyTotp(secret, code, epochSeconds = 30_000_000L))

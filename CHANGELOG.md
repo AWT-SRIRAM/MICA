@@ -1,3 +1,9 @@
+v0.9.28
+• Added #mica-yt-captions overlay in MICA Browser so YouTube & Shorts CC captions display reliably
+• Removed (Primary) and (Secondary) labels from dual-subtitle selection in the Subtitle menu
+• Unified SubtitleStyle → .ass conversion for streaming .srt/.vtt subtitles to match local playback
+• Security & CI hygiene: strict http/https JS bridge validation, scrubbed personal paths/secrets, and enabled unit tests in CI
+
 v0.9.27
 • Removed Chapters UI from the local video player
 • Prioritized Groq Whisper & Deepgram over Gemini for accurate AI subtitle timestamp alignment and tightened line wrapping to 1–2 lines

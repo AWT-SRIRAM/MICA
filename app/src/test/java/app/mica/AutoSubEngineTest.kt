@@ -39,8 +39,7 @@ class AutoSubEngineTest {
         val words = listOf(
             AutoSubEngine.WordInfo("Welcome", 0.0, 0.5),
             AutoSubEngine.WordInfo("to", 0.5, 0.8),
-            AutoSubEngine.WordInfo("MS", 0.8, 1.2),
-            AutoSubEngine.WordInfo("PLAYER", 1.2, 1.8),
+            AutoSubEngine.WordInfo("MICA", 0.8, 1.8),
             // Silence gap > 0.4s to force block flush
             AutoSubEngine.WordInfo("Enjoy", 2.5, 3.0),
             AutoSubEngine.WordInfo("the", 3.0, 3.3),

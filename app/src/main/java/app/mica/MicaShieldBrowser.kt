@@ -148,6 +148,25 @@ object MicaAdShield {
             visibility: visible !important;
             opacity: 1 !important;
         }
+        #mica-yt-captions {
+            position: absolute !important;
+            left: 50% !important;
+            bottom: 12% !important;
+            transform: translateX(-50%) !important;
+            max-width: 90% !important;
+            padding: 4px 10px !important;
+            border-radius: 6px !important;
+            background: rgba(0, 0, 0, 0.8) !important;
+            color: #ffffff !important;
+            font-family: sans-serif !important;
+            font-size: 14px !important;
+            line-height: 1.35 !important;
+            text-align: center !important;
+            white-space: pre-line !important;
+            pointer-events: none !important;
+            z-index: 99999 !important;
+            display: none;
+        }
     """.trimIndent()
 
     val YOUTUBE_SKIP_SCRIPT = """
@@ -497,10 +516,15 @@ fun MicaShieldBrowserScreen(
                         }
 
                         // Stream sniffer JS interface
+                        fun isSafeHttpUrl(u: String?): Boolean {
+                            if (u.isNullOrBlank()) return false
+                            val scheme = runCatching { Uri.parse(u).scheme?.lowercase() }.getOrNull()
+                            return scheme == "http" || scheme == "https"
+                        }
                         addJavascriptInterface(object {
                             @JavascriptInterface
                             fun onVideoFound(videoUrl: String, videoTitle: String) {
-                                if (videoUrl.isNotBlank() && !videoUrl.startsWith("blob:")) {
+                                if (isSafeHttpUrl(videoUrl)) {
                                     post {
                                         val clean = (if (videoTitle.isNotBlank()) videoTitle else pageTitle)
                                             .replace(Regex("""(?i)\s*[-|]\s*reaper.*"""), "")
@@ -522,7 +546,7 @@ fun MicaShieldBrowserScreen(
 
                             @JavascriptInterface
                             fun onSubtitleFound(subUrl: String, label: String) {
-                                if (subUrl.isNotBlank() && !subUrl.startsWith("blob:")) {
+                                if (isSafeHttpUrl(subUrl)) {
                                     post {
                                         detectedSubtitleUrl = subUrl
                                     }
@@ -532,7 +556,7 @@ fun MicaShieldBrowserScreen(
                             @JavascriptInterface
                             fun onYouTubeWatch(watchUrl: String, watchTitle: String) {
                                 post {
-                                    if (isYouTubeWatchUrl(watchUrl)) {
+                                    if (isSafeHttpUrl(watchUrl) && isYouTubeWatchUrl(watchUrl)) {
                                         currentUrl = watchUrl
                                         if (watchTitle.isNotBlank()) pageTitle = watchTitle
                                     }
@@ -697,7 +721,80 @@ fun MicaShieldBrowserScreen(
                                                 st.textContent = ${org.json.JSONObject.quote(MicaAdShield.COSMETIC_CSS.replace("\n", " "))};
                                                 (document.head || document.documentElement).appendChild(st);
                                             }
+                                            var capEl = document.getElementById('mica-yt-captions');
+                                            if (capEl) { capEl.textContent = ''; capEl.style.display = 'none'; }
                                         });
+                                        function hasVisibleDomCaptions() {
+                                            var nodes = document.querySelectorAll('.ytp-caption-segment, .captions-text');
+                                            for (var i = 0; i < nodes.length; i++) {
+                                                var n = nodes[i];
+                                                if (n && n.offsetParent !== null && (n.textContent || '').trim().length > 0) {
+                                                    var cs = window.getComputedStyle(n);
+                                                    if (cs && cs.visibility !== 'hidden' && cs.opacity !== '0') return true;
+                                                }
+                                            }
+                                            return false;
+                                        }
+                                        function updateYtCaptionOverlay() {
+                                            var hostUrl = (window.location.hostname || '').toLowerCase();
+                                            if (hostUrl.indexOf('youtube.com') === -1 && hostUrl.indexOf('youtu.be') === -1) return;
+                                            var v = document.querySelector('video');
+                                            var overlay = document.getElementById('mica-yt-captions');
+                                            if (!v) {
+                                                if (overlay) { overlay.textContent = ''; overlay.style.display = 'none'; }
+                                                return;
+                                            }
+                                            var host = document.querySelector('#player-container-id, ytm-player') || v.parentElement;
+                                            if (!host) return;
+                                            if (!overlay) {
+                                                overlay = document.createElement('div');
+                                                overlay.id = 'mica-yt-captions';
+                                            }
+                                            if (overlay.parentElement !== host) {
+                                                if (window.getComputedStyle(host).position === 'static') {
+                                                    host.style.position = 'relative';
+                                                }
+                                                host.appendChild(overlay);
+                                            }
+                                            if (v.textTracks && !v._micaTracksBound) {
+                                                v._micaTracksBound = true;
+                                                for (var t = 0; t < v.textTracks.length; t++) {
+                                                    try { v.textTracks[t].addEventListener('cuechange', updateYtCaptionOverlay); } catch (_) {}
+                                                }
+                                                try {
+                                                    v.textTracks.addEventListener('addtrack', function(e) {
+                                                        if (e && e.track) {
+                                                            try { e.track.addEventListener('cuechange', updateYtCaptionOverlay); } catch (_) {}
+                                                        }
+                                                    });
+                                                } catch (_) {}
+                                            }
+                                            if (hasVisibleDomCaptions()) {
+                                                overlay.textContent = '';
+                                                overlay.style.display = 'none';
+                                                return;
+                                            }
+                                            var lines = [];
+                                            if (v.textTracks) {
+                                                for (var idx = 0; idx < v.textTracks.length; idx++) {
+                                                    var tr = v.textTracks[idx];
+                                                    if (tr && tr.mode === 'showing' && tr.activeCues && tr.activeCues.length > 0) {
+                                                        for (var c = 0; c < tr.activeCues.length; c++) {
+                                                            var rawTxt = (tr.activeCues[c].text || '').replace(/<[^>]+>/g, '').trim();
+                                                            if (rawTxt) lines.push(rawTxt);
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if (lines.length > 0) {
+                                                overlay.textContent = lines.join('\n');
+                                                overlay.style.display = 'block';
+                                            } else {
+                                                overlay.textContent = '';
+                                                overlay.style.display = 'none';
+                                            }
+                                        }
+                                        setInterval(updateYtCaptionOverlay, 200);
                                         function getCleanPageTitle() {
                                             var heading = document.querySelector('h1, h2, .anime-title, .title, .film-name, .entry-title');
                                             var raw = (heading ? (heading.innerText || heading.textContent) : '') || document.title || '';

@@ -18,6 +18,52 @@ data class SubtitleStyle(
     val secondaryScale: Int = 90,
 ) {
     val textScale: Int get() = (scale.coerceIn(50, 300) * size.coerceIn(10, 60) / 23f).roundToInt().coerceIn(10, 500)
+    fun toAssDocument(cues: List<PlaybackRules.SubtitleCue>): String {
+        val resolved = SubtitleFonts.resolve(font).let { base ->
+            legacyFontFamily?.let { base.copy(family = it) } ?: base
+        }
+        val fontName = resolved.family.ifBlank { "sans-serif" }
+        val fontSize = ((size.coerceIn(10, 60) * scale.coerceIn(50, 300)) / 100f).roundToInt().coerceIn(14, 72)
+        val boldFlag = if (bold || resolved.forceBold) -1 else 0
+        val borderStyle = if (background) 3 else 1
+        val outlinePx = outline.coerceIn(0, 6)
+        val shadowPx = if (background) 0 else shadowOffset.coerceIn(0, 10)
+        val marginV = (bottomMargin.coerceIn(0, 40) * 5 + 24).coerceIn(20, 240)
+
+        fun assColor(rgb: Int, alpha0to255: Int): String {
+            // ASS alpha is inverted: 00 = opaque, FF = transparent
+            val assAlpha = (255 - alpha0to255.coerceIn(0, 255)) and 0xFF
+            val r = (rgb shr 16) and 0xFF
+            val g = (rgb shr 8) and 0xFF
+            val b = rgb and 0xFF
+            return String.format("&H%02X%02X%02X%02X", assAlpha, b, g, r)
+        }
+
+        fun fmtAss(ms: Long): String {
+            val t = ms.coerceAtLeast(0L)
+            val cs = (t % 1000L) / 10L
+            val s = (t / 1000L) % 60L
+            val m = (t / 60000L) % 60L
+            val h = t / 3600000L
+            return String.format("%d:%02d:%02d.%02d", h, m, s, cs)
+        }
+
+        val primaryCol = assColor(color, 255)
+        val outlineCol = if (background) assColor(backgroundColor, backgroundOpacity) else assColor(borderColor, borderOpacity)
+        val backCol = if (background) assColor(backgroundColor, backgroundOpacity) else assColor(0, shadow)
+
+        val sb = StringBuilder()
+        sb.append("[Script Info]\nScriptType: v4.00+\nPlayResX: 1280\nPlayResY: 720\nScaledBorderAndShadow: yes\n\n")
+        sb.append("[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n")
+        sb.append("Style: Default,$fontName,$fontSize,$primaryCol,$primaryCol,$outlineCol,$backCol,$boldFlag,0,0,0,100,100,0,0,$borderStyle,$outlinePx,$shadowPx,2,24,24,$marginV,1\n\n")
+        sb.append("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
+        cues.forEach { cue ->
+            val cleanText = cue.text.replace("\r", "").replace("\n", "\\N")
+            sb.append("Dialogue: 0,${fmtAss(cue.startMs)},${fmtAss(cue.endMs)},Default,,0,0,0,,$cleanText\n")
+        }
+        return sb.toString()
+    }
+
     fun options(): List<String> = renderOptions(SubtitleFonts.resolve(font).let { resolved -> legacyFontFamily?.let { resolved.copy(family=it) } ?: resolved })
     // Geometry is deliberately absent: moving subtitles must not recreate the renderer.
     fun renderOptions(resolved: SubtitleFont): List<String> = listOf(
