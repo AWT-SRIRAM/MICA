@@ -1,3 +1,7 @@
+v0.9.25
+• Restored Settings → About layout (removed offline What's New entry) and simplified Cloud AI Access subtitle
+• Pure #000000 black background on all launcher, adaptive foreground, and widget logo assets
+
 v0.9.24
 • Restricted SubDL, SubSource, Wyzie, and TMDB keys behind Settings access gate (OpenSubtitles stays open)
 • Added offline "What's New" dialog in Settings → About

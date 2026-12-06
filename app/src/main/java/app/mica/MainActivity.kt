@@ -4238,7 +4238,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
-    var showWhatsNew by remember { mutableStateOf(false) }
     var notifTick by remember { mutableIntStateOf(0) }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -4675,8 +4674,8 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                                 color = palette.accent,
                             )
                             Text(
-                                if (aiUnlocked) "Active (tap to expand)"
-                                else "Restricted (tap to expand)",
+                                if (aiUnlocked) "Active"
+                                else "Restricted",
                                 fontSize = 12.sp,
                                 color = if (aiUnlocked) palette.accentSecondary else palette.textSecondary,
                                 modifier = Modifier.padding(top = 2.dp),
@@ -4813,26 +4812,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                         }
                         Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
                     }
-                    val whatsNewSrc = remember { MutableInteractionSource() }
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .iosLiquidPress(whatsNewSrc, scaleDown = 0.98f)
-                            .clickable(interactionSource = whatsNewSrc, indication = ripple()) {
-                                showWhatsNew = true
-                            }
-                            .padding(vertical = 8.dp, horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Default.AutoAwesome, null, tint = palette.accent, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("What's New", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            Text("Release notes for v${BuildConfig.VERSION_NAME}", color = palette.accentSecondary, fontSize = 11.5.sp)
-                        }
-                        Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
-                    }
                     val tourSrc = remember { MutableInteractionSource() }
                     Row(
                         Modifier
@@ -4949,36 +4928,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
             dismissButton = {
                 TextButton(onClick = { pendingGithubRedirect = false }) {
                     Text("Cancel", color = palette.textSecondary)
-                }
-            },
-            containerColor = palette.surface,
-        )
-    }
-    if (showWhatsNew) {
-        AlertDialog(
-            modifier = Modifier.fillMaxWidth(0.92f),
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-            onDismissRequest = { showWhatsNew = false },
-            title = {
-                Text(
-                    "What's New in MICA v${BuildConfig.VERSION_NAME}",
-                    color = palette.textPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 17.sp,
-                )
-            },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(
-                        BuildConfig.WHATS_NEW_NOTES.ifBlank { "No release notes available." },
-                        color = palette.textSecondary,
-                        fontSize = 13.sp,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showWhatsNew = false }) {
-                    Text("Close", color = palette.accent, fontWeight = FontWeight.SemiBold)
                 }
             },
             containerColor = palette.surface,

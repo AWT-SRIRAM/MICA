@@ -32,16 +32,8 @@ android {
         applicationId = "app.mica"
         minSdk = 26
         targetSdk = 36
-        versionCode = 62
-        versionName = "0.9.24"
-        val whatsNewText = rootProject.file("CHANGELOG.md")
-            .takeIf { it.isFile }
-            ?.readLines()
-            ?.take(25)
-            ?.joinToString("\\n") {
-                it.replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "")
-            } ?: ""
-        buildConfigField("String", "WHATS_NEW_NOTES", "\"$whatsNewText\"")
+        versionCode = 63
+        versionName = "0.9.25"
         ndk { abiFilters += (project.findProperty("testAbi")?.toString() ?: "arm64-v8a") }
         testInstrumentationRunner = "app.mica.SafeTestRunner"
         manifestPlaceholders["appLabel"] = "MICA"
