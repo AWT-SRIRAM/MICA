@@ -32,8 +32,8 @@ android {
         applicationId = "app.mica"
         minSdk = 26
         targetSdk = 36
-        versionCode = 60
-        versionName = "0.9.22"
+        versionCode = 61
+        versionName = "0.9.23"
         ndk { abiFilters += (project.findProperty("testAbi")?.toString() ?: "arm64-v8a") }
         testInstrumentationRunner = "app.mica.SafeTestRunner"
         manifestPlaceholders["appLabel"] = "MICA"
@@ -46,6 +46,7 @@ android {
         buildConfigField("String", "DEFAULT_SUBSOURCE_KEY", "\"${localSecret("MICA_SUBSOURCE_KEY")}\"")
         buildConfigField("String", "DEFAULT_WYZIE_KEY", "\"${localSecret("MICA_WYZIE_KEY")}\"")
         buildConfigField("String", "DEFAULT_TMDB_KEY", "\"${localSecret("MICA_TMDB_KEY")}\"")
+        buildConfigField("String", "AI_TOTP_SECRET", "\"${localSecret("MICA_AI_TOTP_SECRET")}\"")
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

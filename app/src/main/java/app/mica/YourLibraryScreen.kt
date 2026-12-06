@@ -1451,9 +1451,11 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
 }
 
 private fun loadAllMicaPlaylists(context: Context, dao: PlayerDao): List<String> {
-    val dbLists = dao.playlists().filter { it != "Favorites" }
+    val dbLists = dao.playlists().filter { !it.equals("Favorites", ignoreCase = true) && !it.equals("Liked Songs", ignoreCase = true) }
     val customLists = Store.prefs(context).getStringSet("custom_playlists_v1", emptySet()).orEmpty()
-    return (dbLists + customLists).filter { it.isNotBlank() && it != "Favorites" }.distinct()
+    return (dbLists + customLists)
+        .filter { it.isNotBlank() && !it.equals("Favorites", ignoreCase = true) && !it.equals("Liked Songs", ignoreCase = true) }
+        .distinct()
 }
 
 private fun addCustomMicaPlaylist(context: Context, name: String) {

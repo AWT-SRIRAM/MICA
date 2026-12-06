@@ -1,3 +1,9 @@
+v0.9.23
+• Added TOTP-restricted Cloud AI Access (Speech-to-Text, Translation, AI Personalize) unlocked only via Settings
+• Hardened .ass / .ssa subtitle Dialogue parsing for streaming subtitles
+• Enabled WebView databaseEnabled and removed player-container width clipping for YouTube captions
+• Pure black #000000 icon bezel and removed duplicate Liked Songs entry in Library
+
 v0.9.22
 • Streaming video subtitles (.srt/.vtt/.ass) now render directly via StrokeView matching local player
 • Ensured YouTube and Shorts CC captions stay visible in MICA Browser

@@ -1,4 +1,4 @@
-﻿package app.mica
+package app.mica
 
 object PlaybackRules {
     fun displayDimensions(width: Int, height: Int, orientation: Int = 0, sarNum: Int = 1, sarDen: Int = 1): Pair<Int, Int> {
@@ -212,7 +212,7 @@ object PlaybackRules {
         var i = 0
         // Universal WebVTT & SRT timestamp regex supporting mm:ss.ms, hh:mm:ss.ms, and comma/period decimals
         val timeRegex = Regex("""((?:\d{1,2}:)?\d{1,2}:\d{2}[,.]\d{2,3})\s*-->\s*((?:\d{1,2}:)?\d{1,2}:\d{2}[,.]\d{2,3})""")
-        val ssaRegex = Regex("""^Dialogue:\s*\d+,(\d+):(\d{2}):(\d{2})\.(\d{2}),(\d+):(\d{2}):(\d{2})\.(\d{2}),[^,]*?,[^,]*?,[^,]*?,[^,]*?,[^,]*?,[^,]*?,(.*)$""")
+        val ssaRegex = Regex("""^Dialogue:\s*[^,]*,(\d+):(\d{2}):(\d{2})\.(\d{1,3}),(\d+):(\d{2}):(\d{2})\.(\d{1,3}),[^,]*?,[^,]*?,[^,]*?,[^,]*?,[^,]*?,[^,]*?,(.*)$""")
 
         fun parseTimestamp(str: String): Long {
             val s = str.trim()
@@ -269,8 +269,8 @@ object PlaybackRules {
             val ssaMatch = ssaRegex.find(line)
             if (ssaMatch != null) {
                 val (h1, m1, s1, cs1, h2, m2, s2, cs2, text) = ssaMatch.destructured
-                val startMs = h1.toLong() * 3600000L + m1.toLong() * 60000L + s1.toLong() * 1000L + cs1.toLong() * 10L
-                val endMs = h2.toLong() * 3600000L + m2.toLong() * 60000L + s2.toLong() * 1000L + cs2.toLong() * 10L
+                val startMs = h1.toLong() * 3600000L + m1.toLong() * 60000L + s1.toLong() * 1000L + cs1.padEnd(3, '0').take(3).toLong()
+                val endMs = h2.toLong() * 3600000L + m2.toLong() * 60000L + s2.toLong() * 1000L + cs2.padEnd(3, '0').take(3).toLong()
                 var cleanText = text.replace(Regex("""\{[^}]*\\p[1-9][^}]*\}.*?(\{[^}]*\\p0[^}]*\}|$)""", RegexOption.DOT_MATCHES_ALL), "")
                     .replace(Regex("""\{[^}]*\}"""), "")
                     .replace("\\N", "\n").replace("\\n", "\n").trim()

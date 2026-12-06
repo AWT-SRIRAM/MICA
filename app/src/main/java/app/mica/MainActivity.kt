@@ -4679,6 +4679,97 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     }
                 }
             }
+            item(key = "cloud_ai_access") {
+                var aiUnlocked by remember(epoch) { mutableStateOf(AiAccessGate.isUnlocked(activity)) }
+                var totpInput by remember { mutableStateOf("") }
+                var totpError by remember { mutableStateOf<String?>(null) }
+                SettingsGlassCard(palette) {
+                    Text(
+                        "Cloud AI Access",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.accent,
+                    )
+                    Text(
+                        if (aiUnlocked) "Unlocked — Speech-to-Text, Translation & AI Personalize enabled"
+                        else "Restricted by default (Speech-to-Text, Translation, AI Personalize)",
+                        color = if (aiUnlocked) palette.accentSecondary else palette.textSecondary,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+                    )
+                    if (aiUnlocked) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            TextButton(onClick = {
+                                AiAccessGate.lock(activity)
+                                aiUnlocked = false
+                                totpInput = ""
+                                totpError = null
+                                epoch++
+                            }) {
+                                Icon(Icons.Default.Lock, null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Lock AI Services", color = palette.accent)
+                            }
+                        }
+                    } else {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = totpInput,
+                                onValueChange = { raw ->
+                                    totpInput = raw.filter { it.isDigit() }.take(6)
+                                    totpError = null
+                                },
+                                label = { Text("6-digit Authenticator code") },
+                                singleLine = true,
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                                ),
+                                modifier = Modifier.weight(1f),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = palette.accent,
+                                    unfocusedBorderColor = palette.cardBorder,
+                                    focusedTextColor = palette.textPrimary,
+                                    unfocusedTextColor = palette.textPrimary,
+                                ),
+                            )
+                            Button(
+                                enabled = totpInput.length == 6,
+                                onClick = {
+                                    if (AiAccessGate.verifyAndUnlock(activity, totpInput)) {
+                                        aiUnlocked = true
+                                        totpInput = ""
+                                        totpError = null
+                                        epoch++
+                                    } else {
+                                        totpError = "Invalid or expired code"
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.accent,
+                                    contentColor = Color.White,
+                                ),
+                            ) {
+                                Text("Unlock", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        if (totpError != null) {
+                            Text(
+                                totpError!!,
+                                color = Color(0xFFEF4444),
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                        }
+                    }
+                }
+            }
             item(key = "about") {
                 SettingsGlassCard(palette) {
                     Text("MICA ${BuildConfig.VERSION_NAME}", color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -7734,7 +7825,11 @@ fun AutoSubDialog(
                                             )
                                     )
                                     Text(
-                                        if (ready) "Cloud AI Ready" else "API key required",
+                                        when {
+                                            !AiAccessGate.isUnlocked(context) -> "Restricted — unlock in Settings"
+                                            ready -> "Cloud AI Ready"
+                                            else -> "API key required"
+                                        },
                                         color = Color(0xFFE2E8F0),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium,
@@ -7986,7 +8081,8 @@ fun TranslateSubtitlesDialog(
     val isProcessing = subStatus is AutoSubStatus.Processing
     val progressPercent = (subStatus as? AutoSubStatus.Processing)?.percent ?: 0
     val progressStage = (subStatus as? AutoSubStatus.Processing)?.stage ?: "Ready"
-    val canTranslate = !isProcessing && (selectedSourceId != null || fallbackCues.isNotEmpty())
+    val aiUnlocked = remember { AiAccessGate.isUnlocked(context) }
+    val canTranslate = aiUnlocked && !isProcessing && (selectedSourceId != null || fallbackCues.isNotEmpty())
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -8229,7 +8325,11 @@ fun TranslateSubtitlesDialog(
                             modifier = Modifier.iosLiquidPress(runSrc, enabled = canTranslate, scaleDown = 0.93f),
                             colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White),
                         ) {
-                            Text("Translate to ${targetSpec.label}", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (aiUnlocked) "Translate to ${targetSpec.label}" else "Restricted (Settings)",
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
                     } else {
                         TextButton(onClick = onDismiss) { Text("Hide", color = Accent) }

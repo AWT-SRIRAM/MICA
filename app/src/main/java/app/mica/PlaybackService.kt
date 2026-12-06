@@ -2918,6 +2918,10 @@ class PlaybackService : MediaBrowserServiceCompat() {
     ) {
         val item = state.value.item ?: return
         if (autoSubStatus.value is AutoSubStatus.Processing) return
+        if (!AiAccessGate.isUnlocked(context)) {
+            autoSubStatus.value = AutoSubStatus.Error("Cloud AI restricted — unlock in Settings")
+            return
+        }
 
         val useDirectWhisperEnglish = translateToEnglish ||
             (translateAfterTo?.code == "en" && spokenLanguageHint.isNullOrBlank())
@@ -3082,6 +3086,10 @@ class PlaybackService : MediaBrowserServiceCompat() {
     ) {
         val item = state.value.item ?: return
         if (autoSubStatus.value is AutoSubStatus.Processing) return
+        if (!AiAccessGate.isUnlocked(context)) {
+            autoSubStatus.value = AutoSubStatus.Error("Cloud AI restricted — unlock in Settings")
+            return
+        }
         val sourceCues = if (sourceTrackId != null) {
             cuesForTrackId(sourceTrackId).ifEmpty { activeSubtitleCues() }
         } else {

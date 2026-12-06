@@ -1,4 +1,4 @@
-﻿package app.mica
+package app.mica
 
 import android.content.Context
 import android.media.MediaCodec
@@ -77,13 +77,13 @@ object SpeechToTextClient {
             .distinct()
 
     fun activeGroqKey(context: Context): String =
-        Store.prefs(context).getString("groq_api_key", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_GROQ_KEY
+        AiAccessGate.gatedKey(context, "groq_api_key", DEFAULT_GROQ_KEY)
 
     fun activeDeepgramKey(context: Context): String =
-        Store.prefs(context).getString("deepgram_api_key", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_DEEPGRAM_KEY
+        AiAccessGate.gatedKey(context, "deepgram_api_key", DEFAULT_DEEPGRAM_KEY)
 
     fun activeGeminiKey(context: Context): String =
-        Store.prefs(context).getString("gemini_api_key", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_GEMINI_KEY
+        AiAccessGate.gatedKey(context, "gemini_api_key", DEFAULT_GEMINI_KEY)
 
     fun generateMultipartBoundary(seed: Long = System.currentTimeMillis()): String =
         "MSPlayerBoundary$seed"

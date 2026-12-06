@@ -1,4 +1,4 @@
-﻿package app.mica
+package app.mica
 
 import org.junit.Assert.*
 import org.junit.Test
@@ -114,5 +114,22 @@ class PlaybackRulesTest {
                 null,
             ),
         )
+    }
+
+    @Test
+    fun parseSubtitleCuesHandlesAssAndMarkedDialogueLines() {
+        val ass = """
+            [Events]
+            Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+            Dialogue: 0,0:00:01.50,0:00:04.25,Default,,0,0,0,,{\i1}Hello\NWorld{\i0}
+            Dialogue: Marked=0,0:00:05.00,0:00:07.50,Default,,0,0,0,,Second line
+        """.trimIndent()
+        val cues = PlaybackRules.parseSubtitleCues(ass)
+        assertEquals(2, cues.size)
+        assertEquals(1500L, cues[0].startMs)
+        assertEquals(4250L, cues[0].endMs)
+        assertEquals("Hello\nWorld", cues[0].text)
+        assertEquals(5000L, cues[1].startMs)
+        assertEquals("Second line", cues[1].text)
     }
 }

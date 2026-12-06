@@ -81,6 +81,7 @@ jobs:
           MSPLAYER_SUBSOURCE_KEY: ${{ secrets.MSPLAYER_SUBSOURCE_KEY }}
           MSPLAYER_WYZIE_KEY: ${{ secrets.MSPLAYER_WYZIE_KEY }}
           MSPLAYER_TMDB_KEY: ${{ secrets.MSPLAYER_TMDB_KEY }}
+          MICA_AI_TOTP_SECRET: ${{ secrets.MICA_AI_TOTP_SECRET }}
         run: ./gradlew assembleDebug --no-daemon
 
       - name: Build Signed Release APK (if keystore secret is set)
@@ -97,6 +98,7 @@ jobs:
           MSPLAYER_SUBSOURCE_KEY: ${{ secrets.MSPLAYER_SUBSOURCE_KEY }}
           MSPLAYER_WYZIE_KEY: ${{ secrets.MSPLAYER_WYZIE_KEY }}
           MSPLAYER_TMDB_KEY: ${{ secrets.MSPLAYER_TMDB_KEY }}
+          MICA_AI_TOTP_SECRET: ${{ secrets.MICA_AI_TOTP_SECRET }}
         run: ./gradlew assembleRelease --no-daemon
 
       - name: Upload APK Artifacts

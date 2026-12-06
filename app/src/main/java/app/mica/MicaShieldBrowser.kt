@@ -143,10 +143,6 @@ object MicaAdShield {
             opacity: 0 !important;
             pointer-events: none !important;
         }
-        #player-container-id, .player-container, ytm-player {
-            width: 100vw !important;
-            max-width: 100vw !important;
-        }
         .ytp-caption-window-container, .caption-window, .ytp-caption-segment {
             visibility: visible !important;
             opacity: 1 !important;
@@ -483,6 +479,8 @@ fun MicaShieldBrowserScreen(
                         settings.apply {
                             javaScriptEnabled = true
                             domStorageEnabled = true
+                            @Suppress("DEPRECATION")
+                            databaseEnabled = true
                             useWideViewPort = true
                             loadWithOverviewMode = true
                             textZoom = 100
