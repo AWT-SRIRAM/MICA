@@ -802,8 +802,7 @@ class MainActivity : ComponentActivity() {
                 val isYouTubeMusic = uriStr.contains("music.youtube.com", ignoreCase = true)
                 val isYouTube = !isYouTubeMusic && (uriStr.contains("youtube.com") || uriStr.contains("youtu.be") || resolved.streamUrl.contains("googlevideo.com"))
                 val isAudio = if (isYouTube) false else !resolved.isVideo
-                loadStreamSubtitlesAsync(resolved.subtitleUrl)
-                val mItem = MediaItem(resolved.streamUrl, resolved.title, artist = resolved.author, folder = "Network Streams", size = 0L, audio = isAudio, thumbUri = resolved.thumbUrl.ifBlank { null }, streamUserAgent = resolved.userAgent)
+                val mItem = MediaItem(resolved.streamUrl, resolved.title, artist = resolved.author, folder = "Network Streams", size = 0L, audio = isAudio, thumbUri = resolved.thumbUrl.ifBlank { null }, streamUserAgent = resolved.userAgent, subtitleUri = resolved.subtitleUrl)
                 if (isAudio) {
                     pendingTargetTab = "Audio"
                     targetTabTrigger++
@@ -1022,9 +1021,6 @@ class MainActivity : ComponentActivity() {
             subtitleUri = subtitleUrl
         )
         startMedia(listOf(item), item)
-        if (!subtitleUrl.isNullOrBlank()) {
-            loadStreamSubtitlesAsync(subtitleUrl)
-        }
     }
 
     fun loadStreamSubtitlesAsync(subtitleUrl: String?) {
@@ -1409,9 +1405,6 @@ fun App(activity: MainActivity) {
                     onBack = { activity.activeBrowserUrl = null },
                     onPlayInMica = { item ->
                         activity.startMedia(listOf(item), item)
-                        if (!item.subtitleUri.isNullOrBlank()) {
-                            activity.loadStreamSubtitlesAsync(item.subtitleUri)
-                        }
                     }
                 )
             }

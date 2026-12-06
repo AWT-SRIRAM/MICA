@@ -345,7 +345,18 @@ object PlaybackRules {
             }
             i++
         }
-        return cues.sortedBy { it.startMs }
+        val sorted = cues.sortedBy { it.startMs }
+        if (sorted.size <= 1) return sorted
+        val deduped = ArrayList<SubtitleCue>(sorted.size)
+        for (cue in sorted) {
+            val prev = deduped.lastOrNull()
+            if (prev != null && prev.text == cue.text && cue.startMs <= prev.endMs + 200L) {
+                deduped[deduped.lastIndex] = prev.copy(endMs = maxOf(prev.endMs, cue.endMs))
+            } else {
+                deduped += cue
+            }
+        }
+        return deduped
     }
 
     fun parseCueTimestamps(text: String): List<Long> {

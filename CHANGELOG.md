@@ -1,3 +1,7 @@
+v1.0.1
+• Kept Shield Browser toolbar clean (removed subtitle icon; browser captions silently inherit saved SubtitleStyle)
+• Eliminated double YouTube captions (removed duplicate loadStreamSubtitlesAsync calls, hid ::-webkit-media-text-track-container, and deduplicated rolling ASR cues)
+
 v1.0.0
 • Added YouTube json3 & /api/timedtext interception + DOM mirroring so manual, AI (ASR), and auto-translated captions render in MICA Browser & Video Player
 • Added SubtitleStyle.toBrowserOverlayCss() and a live Subtitle Style button in MICA Shield Browser

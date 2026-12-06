@@ -42,7 +42,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -144,11 +143,6 @@ object MicaAdShield {
             width: 0 !important; 
             opacity: 0 !important;
             pointer-events: none !important;
-        }
-        ytm-closed-captions-overlay, .ytm-caption-window-container, .captions-text, .caption-visual-line,
-        .ytp-caption-window-container, .caption-window, .ytp-caption-segment {
-            visibility: visible !important;
-            opacity: 1 !important;
         }
         #mica-yt-captions {
             position: absolute !important;
@@ -264,8 +258,7 @@ fun MicaShieldBrowserScreen(
     var fullscreenView by remember { mutableStateOf<android.view.View?>(null) }
     var fullscreenCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     val browserContext = androidx.compose.ui.platform.LocalContext.current
-    var showBrowserSubtitleStyle by remember { mutableStateOf(false) }
-    var browserSubStyle by remember { mutableStateOf(SubtitleStyle.load(browserContext)) }
+    val browserSubStyle = remember { SubtitleStyle.load(browserContext) }
     fun pushBrowserSubtitleCss(style: SubtitleStyle) {
         val cssJs = "(function(){var el=document.getElementById('mica-subtitle-style-css');" +
             "if(!el){el=document.createElement('style');el.id='mica-subtitle-style-css';el.type='text/css';" +
@@ -485,10 +478,6 @@ fun MicaShieldBrowserScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                }
-
-                IconButton(onClick = { showBrowserSubtitleStyle = true }) {
-                    Icon(Icons.Rounded.Subtitles, "Subtitle style", tint = Color.White, modifier = Modifier.size(20.dp))
                 }
 
                 IconButton(onClick = { webViewRef?.reload() }) {
@@ -906,7 +895,7 @@ fun MicaShieldBrowserScreen(
                                                     if (tr && tr.mode === 'showing' && tr.activeCues && tr.activeCues.length > 0) {
                                                         for (var c = 0; c < tr.activeCues.length; c++) {
                                                             var rawTxt = (tr.activeCues[c].text || '').replace(/<[^>]+>/g, '').trim();
-                                                            if (rawTxt) lines.push(rawTxt);
+                                                            if (rawTxt && lines.indexOf(rawTxt) === -1) lines.push(rawTxt);
                                                         }
                                                     }
                                                 }
@@ -923,7 +912,7 @@ fun MicaShieldBrowserScreen(
                                                     var ttCues = window._micaYtTimedTextCues;
                                                     for (var ci = 0; ci < ttCues.length; ci++) {
                                                         if (nowMs >= ttCues[ci].startMs && nowMs <= ttCues[ci].endMs) {
-                                                            lines.push(ttCues[ci].text);
+                                                            if (lines.indexOf(ttCues[ci].text) === -1) lines.push(ttCues[ci].text);
                                                         }
                                                     }
                                                 }
@@ -1152,18 +1141,5 @@ fun MicaShieldBrowserScreen(
             factory = { fullscreenHost },
             modifier = Modifier.fillMaxSize()
         )
-
-        if (showBrowserSubtitleStyle) {
-            SubtitleTextDialog(
-                browserSubStyle,
-                cancel = { showBrowserSubtitleStyle = false },
-                apply = { updated ->
-                    updated.save(browserContext)
-                    browserSubStyle = updated
-                    pushBrowserSubtitleCss(updated)
-                    showBrowserSubtitleStyle = false
-                },
-            )
-        }
     }
 }

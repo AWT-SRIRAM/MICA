@@ -103,9 +103,14 @@ data class SubtitleStyle(
         }.joinToString(", ").ifEmpty { "none" }
 
         return """
-            .ytp-caption-window-container, .ytp-caption-segment, .ytm-caption-window-container, .captions-text {
+            ytm-closed-captions-overlay, .ytm-caption-window-container, .caption-window, .caption-visual-line,
+            .ytp-caption-window-container, .ytp-caption-segment, .captions-text {
                 opacity: 0 !important;
+                visibility: hidden !important;
                 pointer-events: none !important;
+            }
+            video::-webkit-media-text-track-container {
+                display: none !important;
             }
             #mica-yt-captions {
                 position: absolute !important;
