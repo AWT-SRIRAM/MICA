@@ -1803,7 +1803,20 @@ private fun LibraryHome(
                     if (searching)
                         OutlinedTextField(
                             search,
-                            { onSearchChange(it) },
+                            { next ->
+                                val trimmed = next.trim()
+                                if ((trimmed.contains("youtube.com", ignoreCase = true) || trimmed.contains("youtu.be", ignoreCase = true)) &&
+                                    !trimmed.contains("music.youtube.com", ignoreCase = true) &&
+                                    trimmed.contains("/")
+                                ) {
+                                    onSearchingChange(false)
+                                    onSearchChange("")
+                                    val targetUrl = if (trimmed.startsWith("http", ignoreCase = true)) trimmed else "https://$trimmed"
+                                    activity.openBrowser(targetUrl, "YouTube")
+                                } else {
+                                    onSearchChange(next)
+                                }
+                            },
                             Modifier.weight(1f),
                             singleLine = true,
                             placeholder = { Text("Search") },
@@ -4270,7 +4283,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
             item(key = "appearance") {
                 SettingsGlassCard(palette) {
                     Text("Appearance", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
-                    Text("Theme (Also personalizes Music recommendations)", fontSize = 12.5.sp, color = palette.textSecondary, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
+                    Text("Theme", fontSize = 12.5.sp, color = palette.textSecondary, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
                     val rows = AppThemeMode.entries.chunked(2)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         rows.forEach { pair ->
@@ -4348,14 +4361,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     ) {
                         Column(Modifier.weight(1f).padding(end = 8.dp)) {
                             Text("Control Center media card", color = palette.textPrimary, fontSize = 14.5.sp)
-                            Text(
-                                if (notificationsOn) "Enabled — single clean 5-button card with album art"
-                                else "Disabled — enable for Control Center art & controls",
-                                color = if (notificationsOn) palette.accentSecondary else warnColor,
-                                fontSize = 12.sp,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                            )
                         }
                         TextButton(onClick = {
                             val intent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
@@ -4403,14 +4408,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                         ) {
                             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                                 Text("Camera pill overlay", color = palette.textPrimary, fontSize = 14.5.sp)
-                                Text(
-                                    if (islandOn) "Enabled — floating mini player"
-                                    else "Disabled — uses native system capsule",
-                                    color = if (islandOn) palette.accentSecondary else palette.textSecondary,
-                                    fontSize = 12.sp,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
                             }
                             Switch(
                                 checked = islandOn,
@@ -4470,14 +4467,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     ) {
                         Column(Modifier.weight(1f).padding(end = 12.dp)) {
                             Text("High Refresh Rate (120Hz)", color = palette.textPrimary, fontSize = 14.5.sp)
-                            Text(
-                                if (highRefreshRate) "Enabled — ultra-fluid 120Hz animations for flagship displays"
-                                else "Standard 60fps (Default) — saves battery and ensures smooth stability across all devices",
-                                color = if (highRefreshRate) palette.accentSecondary else palette.textSecondary,
-                                fontSize = 12.sp,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                            )
                         }
                         Switch(
                             checked = highRefreshRate,
@@ -4530,7 +4519,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     ) {
                         Column(Modifier.weight(1f).padding(end = 12.dp)) {
                             Text("Continue Watching card", color = palette.textPrimary, fontSize = 14.5.sp)
-                            Text("Show resume banner at top of Local videos", color = palette.textSecondary, fontSize = 11.5.sp)
                         }
                         Switch(
                             checked = Store.continueWatchingEnabled(activity),
@@ -4555,7 +4543,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Web & Streaming", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
-                            Text("Custom streaming portals in Search Hub (tap to expand)", fontSize = 12.sp, color = palette.textSecondary, modifier = Modifier.padding(top = 2.dp))
                         }
                         IconButton(onClick = { expandedWebStreaming = !expandedWebStreaming }) {
                             Icon(
@@ -4646,13 +4633,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f).padding(end = 8.dp)) {
                             Text("Additional settings", color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Resume playback, Auto PiP, Background audio, All files access, Seek step, Repeat, Decoder",
-                                color = palette.textSecondary,
-                                fontSize = 11.5.sp,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                            )
                         }
                         Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary, modifier = Modifier.size(20.dp))
                     }
@@ -4834,7 +4814,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Feature Tour & Intro", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            Text("Explore gestures, lossless audio, streams & MICA JAM", color = palette.accentSecondary, fontSize = 11.5.sp)
                         }
                         Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
                     }
@@ -4872,7 +4851,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Open-source licenses", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            Text("Clear summary of libraries & legal notices", color = palette.textSecondary, fontSize = 11.5.sp)
                         }
                         Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
                     }
@@ -4964,10 +4942,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     when {
                         info?.isAvailable == true -> {
                             Text("A new release (${info.latestVersion}) is available on GitHub.", color = palette.textSecondary, fontSize = 13.5.sp)
-                            if (info.changelog.isNotBlank()) {
-                                Spacer(Modifier.height(4.dp))
-                                Text(info.changelog.take(1500), color = palette.textSecondary.copy(alpha = 0.85f), fontSize = 12.sp)
-                            }
                         }
                         info?.checkSucceeded == true -> {
                             Text("MICA v${BuildConfig.VERSION_NAME} is the latest version (GitHub latest: v${info.latestVersion}).", color = palette.textSecondary, fontSize = 13.5.sp)
@@ -6370,7 +6344,6 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                         Icon(Icons.Default.Translate, null, tint = Cyan, modifier = Modifier.size(18.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Translate Subtitles", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Full-length · ${SubtitleTranslator.supportedLanguages.size} languages", color = Cyan.copy(alpha = 0.85f), fontSize = 11.sp)
                         }
                         Icon(Icons.Default.ChevronRight, null, tint = Cyan, modifier = Modifier.size(18.dp))
                     }
@@ -6380,7 +6353,7 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                     ) {
                         Icon(Icons.Default.AutoAwesome, null)
                         Spacer(Modifier.width(10.dp))
-                        Text("Auto-Generate (AI)")
+                        Text("Transcribe")
                     }
                     TextButton(
                         colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
@@ -7541,7 +7514,7 @@ fun AutoSubDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(Icons.Default.AutoAwesome, null, tint = Accent)
-                    Text("AI Subtitles", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text("Transcribe", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     if (onOpenTranslator != null && service.translatableSubtitleTracks().isNotEmpty()) {
                         TextButton(
                             onClick = onOpenTranslator,
@@ -7702,31 +7675,7 @@ fun AutoSubDialog(
                                     fontSize = 13.sp,
                                 )
                             }
-                            else -> {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Box(
-                                        Modifier
-                                            .size(8.dp)
-                                            .background(
-                                                if (ready) Color(0xFF4CAF50) else Color(0xFFFFB74D),
-                                                CircleShape,
-                                            )
-                                    )
-                                    Text(
-                                        when {
-                                            !AiAccessGate.isUnlocked(context) -> "Restricted"
-                                            ready -> "Cloud AI Ready"
-                                            else -> "API key required"
-                                        },
-                                        color = Color(0xFFE2E8F0),
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                }
-                            }
+                            else -> {}
                         }
                     } else {
                         Column(
@@ -8006,7 +7955,6 @@ fun TranslateSubtitlesDialog(
                     Icon(Icons.Default.Translate, null, tint = Cyan)
                     Column(Modifier.weight(1f)) {
                         Text("Translate Subtitles", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Full-length · ${SubtitleTranslator.supportedLanguages.size} languages", color = Muted, fontSize = 11.5.sp)
                     }
                 }
                 Column(
@@ -8217,7 +8165,7 @@ fun TranslateSubtitlesDialog(
                             colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White),
                         ) {
                             Text(
-                                if (aiUnlocked) "Translate to ${targetSpec.label}" else "Restricted",
+                                "Translate to ${targetSpec.label}",
                                 color = Color.White,
                                 fontWeight = FontWeight.SemiBold,
                             )

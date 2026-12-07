@@ -150,6 +150,15 @@ fun SearchHubScreen(
     fun executeSearch(q: String) {
         val query = q.trim()
         if (query.isBlank()) return
+        if ((query.contains("youtube.com", ignoreCase = true) || query.contains("youtu.be", ignoreCase = true)) &&
+            !query.contains("music.youtube.com", ignoreCase = true)
+        ) {
+            focusManager.clearFocus()
+            showSuggestions = false
+            val targetUrl = if (query.startsWith("http", ignoreCase = true)) query else "https://$query"
+            onOpenBrowser(targetUrl, "YouTube")
+            return
+        }
         focusManager.clearFocus()
         showSuggestions = false
         isSearching = true

@@ -407,23 +407,51 @@ fun MicaShieldBrowserScreen(
         }
     }
 
+    val isYouTube = currentUrl.contains("youtube.com", ignoreCase = true) || currentUrl.contains("youtu.be", ignoreCase = true)
+    val isShorts = currentUrl.contains("/shorts", ignoreCase = true)
+
+    androidx.compose.runtime.LaunchedEffect(isShorts) {
+        browserActivity?.let { act ->
+            val controller = androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView)
+            if (isShorts) {
+                controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            } else if (fullscreenView == null) {
+                controller.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        webViewRef?.onResume()
+        onDispose {
+            browserActivity?.let { act ->
+                androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView)
+                    .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF0A0E1A))
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .then(
+                if (isShorts) Modifier
+                else Modifier.statusBarsPadding().navigationBarsPadding()
+            )
     ) {
         Column(Modifier.fillMaxSize()) {
-            // Linear Top Bar: Back | URL | Refresh | X
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .background(Color(0xFF111827))
-                    .padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            // Linear Top Bar: Back | URL | Refresh | X (hidden on YouTube like native YT app)
+            if (!isYouTube) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .background(Color(0xFF111827))
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                 IconButton(onClick = { navigateBackSafely() }) {
                     Icon(Icons.Rounded.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(20.dp))
                 }
@@ -484,8 +512,9 @@ fun MicaShieldBrowserScreen(
                     Icon(Icons.Rounded.Refresh, "Refresh", tint = Color.White, modifier = Modifier.size(20.dp))
                 }
 
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Rounded.Close, "Close", tint = Color.White, modifier = Modifier.size(20.dp))
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Rounded.Close, "Close", tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
                 }
             }
 

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Open in MICA</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at top, #0f172a 0%, #05070e 70%);
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 380px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 22px;
+      padding: 28px 24px;
+      text-align: center;
+      backdrop-filter: blur(18px);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+    h1 { font-size: 22px; font-weight: 700; letter-spacing: 0.4px; margin-bottom: 8px; }
+    p { font-size: 13.5px; color: #94a3b8; margin-bottom: 22px; }
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 13px 16px;
+      border-radius: 14px;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 14.5px;
+      margin-bottom: 10px;
+    }
+    .primary { background: #38bdf8; color: #05070e; }
+    .secondary { background: rgba(255, 255, 255, 0.08); color: #e2e8f0; border: 1px solid rgba(255, 255, 255, 0.14); }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>MICA</h1>
+    <p id="status">Opening in MICA...</p>
+    <a id="openBtn" class="btn primary" href="#">Open in MICA</a>
+    <a class="btn secondary" href="https://github.com/AWT-SRIRAM/MICA/releases/latest">Download MICA APK</a>
+  </div>
+  <script>
+    (function () {
+      var path = window.location.pathname || "/MICA/";
+      var search = window.location.search || "";
+      var hash = window.location.hash || "";
+      var hostPath = window.location.host + path + search + hash;
+      var intentUrl = "intent://" + hostPath + "#Intent;scheme=https;package=app.mica;S.browser_fallback_url=" + encodeURIComponent("https://github.com/AWT-SRIRAM/MICA/releases/latest") + ";end";
+      var params = new URLSearchParams(search);
+      var micaUrl = params.get("c")
+        ? ("mica://p?c=" + encodeURIComponent(params.get("c")))
+        : ("mica://open" + search);
+      var openBtn = document.getElementById("openBtn");
+      var isAndroid = /Android/i.test(navigator.userAgent || "");
+      openBtn.href = isAndroid ? intentUrl : micaUrl;
+      if (isAndroid) {
+        window.location.replace(intentUrl);
+        setTimeout(function () {
+          document.getElementById("status").textContent = "Tap Open in MICA or download the latest APK.";
+        }, 1200);
+      }
+    })();
+  </script>
+</body>
+</html>

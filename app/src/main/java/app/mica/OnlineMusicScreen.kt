@@ -436,6 +436,14 @@ fun OnlineMusicScreen(
         if (isLink) {
             Store.recordStream(context, q)
             val listId = Regex("""[?&]list=([\w-]+)""").find(q)?.groupValues?.getOrNull(1)
+            val isYouTubeVideo = !q.contains("music.youtube.com", ignoreCase = true) &&
+                listId == null &&
+                (q.contains("youtube.com", ignoreCase = true) || q.contains("youtu.be", ignoreCase = true))
+            if (isYouTubeVideo) {
+                val url = q.trim().let { if (it.startsWith("http", true)) it else "https://$it" }
+                activity.openBrowser(url, "YouTube")
+                return
+            }
             if (listId != null) {
                 scope.launch {
                     isSearching = true
