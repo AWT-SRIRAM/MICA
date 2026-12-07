@@ -664,7 +664,7 @@ fun YourLibraryScreen(
                         isImportingSpotify = true
                         importError = null
                         scope.launch(Dispatchers.IO) {
-                            val resolvedInput = url.trim()
+                            var resolvedInput = url.trim()
                             val isMicaLink = resolvedInput.contains("awt-sriram.github.io/MICA", ignoreCase = true) ||
                                 resolvedInput.contains("mica://", ignoreCase = true) ||
                                 resolvedInput.contains("MICA:PLAYLIST:", ignoreCase = true) ||
