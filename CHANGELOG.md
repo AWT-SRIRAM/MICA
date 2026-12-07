@@ -1,3 +1,9 @@
+## v1.0.7
+- Instant YouTube and Shorts captions via playerResponse and reel_item_watch prefetch with per-video cache
+- Fixed Open in MICA deep-link guard so webpage links never open a blank video player
+- Compact v2 playlist share links and in-app Shared Playlist Preview (Play Now / Save to Library)
+- Removed on-screen quality pill from YouTube and Shorts browser
+
 ## v1.0.6
 - Short awt-sriram.github.io/MICA playlist links
 - Blocked YouTube Home and Feed sponsored ad cards

@@ -281,8 +281,7 @@ fun MicaShieldBrowserScreen(
     var fullscreenCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     val browserContext = androidx.compose.ui.platform.LocalContext.current
     val browserSubStyle = remember { SubtitleStyle.load(browserContext) }
-    var ytQuality by remember { mutableStateOf(Store.prefs(browserContext).getString("yt_preferred_quality", "auto") ?: "auto") }
-    var showQualityMenu by remember { mutableStateOf(false) }
+    val ytQuality = remember { Store.prefs(browserContext).getString("yt_preferred_quality", "auto") ?: "auto" }
     fun buildYtQualityJs(q: String): String {
         val safeQ = if (q == "auto") "auto" else q
         return "(function(){try{var q='$safeQ';" +
@@ -773,8 +772,36 @@ fun MicaShieldBrowserScreen(
                                 (function() {
                                     if (window._micaTimedTextHooked) return;
                                     window._micaTimedTextHooked = true;
+                                    window._micaCaptionCache = {};
+                                    window._micaCaptionKeys = [];
+                                    window._micaPendingPrefetch = {};
                                     window._micaYtTimedTextCues = [];
-                                    window._micaParseTimedTextBody = function(body) {
+                                    window._micaCurrentYtVideoId = function() {
+                                        try {
+                                            var u = new URL(window.location.href);
+                                            var v = u.searchParams.get('v');
+                                            if (v) return v;
+                                            var m = (u.pathname || '').match(/\/shorts\/([A-Za-z0-9_-]{6,})/);
+                                            if (m && m[1]) return m[1];
+                                        } catch (_) {}
+                                        return window.location.pathname || 'default';
+                                    };
+                                    window._micaCacheCues = function(vid, cues) {
+                                        if (!vid || !cues || cues.length === 0) return;
+                                        cues.sort(function(a, b) { return a.startMs - b.startMs; });
+                                        window._micaCaptionCache[vid] = cues;
+                                        var idx = window._micaCaptionKeys.indexOf(vid);
+                                        if (idx !== -1) window._micaCaptionKeys.splice(idx, 1);
+                                        window._micaCaptionKeys.push(vid);
+                                        if (window._micaCaptionKeys.length > 30) {
+                                            var old = window._micaCaptionKeys.shift();
+                                            delete window._micaCaptionCache[old];
+                                        }
+                                        if (vid === window._micaCurrentYtVideoId()) {
+                                            window._micaYtTimedTextCues = cues;
+                                        }
+                                    };
+                                    window._micaParseTimedTextBody = function(body, vidOverride) {
                                         try {
                                             var t = (body || '').trim();
                                             if (!t) return;
@@ -806,7 +833,54 @@ fun MicaShieldBrowserScreen(
                                                     if (txt) parsed.push({ startMs: st, endMs: st + du, text: txt });
                                                 }
                                             }
-                                            if (parsed.length > 0) window._micaYtTimedTextCues = parsed;
+                                            if (parsed.length > 0) {
+                                                window._micaCacheCues(vidOverride || window._micaCurrentYtVideoId(), parsed);
+                                            }
+                                        } catch (_) {}
+                                    };
+                                    window._micaPrefetchFromPlayerResp = function(resp, vidHint) {
+                                        try {
+                                            if (!resp) return;
+                                            var vid = vidHint || (resp.videoDetails && resp.videoDetails.videoId) || window._micaCurrentYtVideoId();
+                                            if (!vid || window._micaCaptionCache[vid] || window._micaPendingPrefetch[vid]) return;
+                                            var tracks = resp.captions && resp.captions.playerCaptionsTracklistRenderer && resp.captions.playerCaptionsTracklistRenderer.captionTracks;
+                                            if (!tracks || !tracks.length) return;
+                                            var chosen = null;
+                                            for (var i = 0; i < tracks.length; i++) {
+                                                if (tracks[i].languageCode && tracks[i].languageCode.indexOf('en') === 0 && tracks[i].kind !== 'asr') { chosen = tracks[i]; break; }
+                                            }
+                                            if (!chosen) {
+                                                for (var j = 0; j < tracks.length; j++) {
+                                                    if (tracks[j].languageCode && tracks[j].languageCode.indexOf('en') === 0) { chosen = tracks[j]; break; }
+                                                }
+                                            }
+                                            if (!chosen) chosen = tracks[0];
+                                            if (!chosen || !chosen.baseUrl) return;
+                                            window._micaPendingPrefetch[vid] = true;
+                                            var u = chosen.baseUrl;
+                                            if (u.indexOf('fmt=') === -1) u += (u.indexOf('?') === -1 ? '?' : '&') + 'fmt=json3';
+                                            fetch(u, { credentials: 'include' })
+                                                .then(function(r) { return r.text(); })
+                                                .then(function(txt) { window._micaParseTimedTextBody(txt, vid); })
+                                                .catch(function() { delete window._micaPendingPrefetch[vid]; });
+                                        } catch (_) {}
+                                    };
+                                    window._micaScanPlayerCaptions = function() {
+                                        try {
+                                            var vid = window._micaCurrentYtVideoId();
+                                            if (vid && window._micaCaptionCache[vid]) {
+                                                window._micaYtTimedTextCues = window._micaCaptionCache[vid];
+                                                return;
+                                            }
+                                            if (window.ytInitialPlayerResponse) {
+                                                window._micaPrefetchFromPlayerResp(window.ytInitialPlayerResponse, null);
+                                            }
+                                            var ps = document.querySelectorAll('#movie_player, ytm-player, #shorts-player, ytm-shorts-player');
+                                            for (var i = 0; i < ps.length; i++) {
+                                                if (ps[i] && ps[i].getPlayerResponse) {
+                                                    window._micaPrefetchFromPlayerResp(ps[i].getPlayerResponse(), null);
+                                                }
+                                            }
                                         } catch (_) {}
                                     };
                                     var origFetch = window.fetch;
@@ -817,7 +891,13 @@ fun MicaShieldBrowserScreen(
                                                 var reqUrl = typeof arguments[0] === 'string' ? arguments[0] : (arguments[0] && arguments[0].url) || '';
                                                 if (reqUrl.indexOf('/api/timedtext') !== -1) {
                                                     p.then(function(res) {
-                                                        if (res && res.clone) res.clone().text().then(window._micaParseTimedTextBody);
+                                                        if (res && res.clone) res.clone().text().then(function(t) { window._micaParseTimedTextBody(t, null); });
+                                                    }).catch(function(){});
+                                                } else if (reqUrl.indexOf('/youtubei/v1/player') !== -1 || reqUrl.indexOf('/youtubei/v1/reel/reel_item_watch') !== -1) {
+                                                    p.then(function(res) {
+                                                        if (res && res.clone) res.clone().json().then(function(j) {
+                                                            window._micaPrefetchFromPlayerResp(j && (j.playerResponse || j), null);
+                                                        }).catch(function(){});
                                                     }).catch(function(){});
                                                 }
                                             } catch (_) {}
@@ -831,10 +911,22 @@ fun MicaShieldBrowserScreen(
                                         return origOpen.apply(this, arguments);
                                     };
                                     XMLHttpRequest.prototype.send = function() {
-                                        if (this._micaUrl && String(this._micaUrl).indexOf('/api/timedtext') !== -1) {
-                                            this.addEventListener('load', function() {
-                                                if (this.status >= 200 && this.status < 300) window._micaParseTimedTextBody(this.responseText);
-                                            });
+                                        if (this._micaUrl) {
+                                            var uStr = String(this._micaUrl);
+                                            if (uStr.indexOf('/api/timedtext') !== -1) {
+                                                this.addEventListener('load', function() {
+                                                    if (this.status >= 200 && this.status < 300) window._micaParseTimedTextBody(this.responseText, null);
+                                                });
+                                            } else if (uStr.indexOf('/youtubei/v1/player') !== -1 || uStr.indexOf('/youtubei/v1/reel/reel_item_watch') !== -1) {
+                                                this.addEventListener('load', function() {
+                                                    if (this.status >= 200 && this.status < 300) {
+                                                        try {
+                                                            var j = JSON.parse(this.responseText);
+                                                            window._micaPrefetchFromPlayerResp(j && (j.playerResponse || j), null);
+                                                        } catch (_) {}
+                                                    }
+                                                });
+                                            }
                                         }
                                         return origSend.apply(this, arguments);
                                     };
@@ -900,7 +992,9 @@ fun MicaShieldBrowserScreen(
                                             }
                                             var capEl = document.getElementById('mica-yt-captions');
                                             if (capEl) { capEl.textContent = ''; capEl.style.display = 'none'; }
-                                            window._micaYtTimedTextCues = [];
+                                            var curVid = window._micaCurrentYtVideoId ? window._micaCurrentYtVideoId() : '';
+                                            window._micaYtTimedTextCues = (curVid && window._micaCaptionCache && window._micaCaptionCache[curVid]) ? window._micaCaptionCache[curVid] : [];
+                                            if (window._micaScanPlayerCaptions) window._micaScanPlayerCaptions();
                                         });
                                         function hasVisibleDomCaptions() {
                                             var nodes = document.querySelectorAll('.ytp-caption-segment, .captions-text, ytm-closed-captions-overlay');
@@ -957,7 +1051,7 @@ fun MicaShieldBrowserScreen(
                                                 if (overlay) { overlay.textContent = ''; overlay.style.display = 'none'; }
                                                 return;
                                             }
-                                            var host = (v.closest && v.closest('#movie_player, ytm-player, #player-container-id')) || document.querySelector('#player-container-id, ytm-player') || v.parentElement;
+                                            var host = (v.closest && v.closest('#shorts-player, ytm-shorts-player, ytm-reel-video-renderer[is-active], #movie_player, ytm-player, #player-container-id')) || document.querySelector('#shorts-player, ytm-shorts-player, #player-container-id, ytm-player') || v.parentElement;
                                             if (!host) return;
                                             if (!overlay) {
                                                 overlay = document.createElement('div');
@@ -968,6 +1062,15 @@ fun MicaShieldBrowserScreen(
                                                     host.style.position = 'relative';
                                                 }
                                                 host.appendChild(overlay);
+                                            }
+                                            if (!v._micaEventsBound) {
+                                                v._micaEventsBound = true;
+                                                v.addEventListener('timeupdate', updateYtCaptionOverlay);
+                                                v.addEventListener('seeking', updateYtCaptionOverlay);
+                                                v.addEventListener('loadedmetadata', function() {
+                                                    if (window._micaScanPlayerCaptions) window._micaScanPlayerCaptions();
+                                                    updateYtCaptionOverlay();
+                                                });
                                             }
                                             if (v.textTracks && !v._micaTracksBound) {
                                                 v._micaTracksBound = true;
@@ -994,18 +1097,32 @@ fun MicaShieldBrowserScreen(
                                                     }
                                                 }
                                             }
-                                            if (lines.length === 0 && window._micaYtTimedTextCues && window._micaYtTimedTextCues.length > 0) {
-                                                var ccExplicitlyOff = false;
-                                                var ccBtn = document.querySelector('.ytp-subtitles-button, button[aria-label*="Captions" i], button[aria-label*="Subtitles" i]');
-                                                if (ccBtn && ccBtn.getAttribute('aria-pressed') === 'false') {
-                                                    ccExplicitlyOff = true;
-                                                }
-                                                if (!ccExplicitlyOff) {
-                                                    var nowMs = (v.currentTime || 0) * 1000;
-                                                    var ttCues = window._micaYtTimedTextCues;
-                                                    for (var ci = 0; ci < ttCues.length; ci++) {
-                                                        if (nowMs >= ttCues[ci].startMs && nowMs <= ttCues[ci].endMs) {
-                                                            if (lines.indexOf(ttCues[ci].text) === -1) lines.push(ttCues[ci].text);
+                                            if (lines.length === 0) {
+                                                if (window._micaScanPlayerCaptions) window._micaScanPlayerCaptions();
+                                                var ttCues = window._micaYtTimedTextCues;
+                                                if (ttCues && ttCues.length > 0) {
+                                                    var ccExplicitlyOff = false;
+                                                    var ccBtn = document.querySelector('.ytp-subtitles-button, button[aria-label*="Captions" i], button[aria-label*="Subtitles" i]');
+                                                    if (ccBtn && ccBtn.getAttribute('aria-pressed') === 'false') {
+                                                        ccExplicitlyOff = true;
+                                                    }
+                                                    if (!ccExplicitlyOff) {
+                                                        var nowMs = (v.currentTime || 0) * 1000;
+                                                        var lo = 0, hi = ttCues.length - 1, startIdx = 0;
+                                                        while (lo <= hi) {
+                                                            var mid = (lo + hi) >> 1;
+                                                            if (ttCues[mid].endMs < nowMs) {
+                                                                lo = mid + 1;
+                                                            } else {
+                                                                startIdx = mid;
+                                                                hi = mid - 1;
+                                                            }
+                                                        }
+                                                        for (var ci = startIdx; ci < ttCues.length; ci++) {
+                                                            if (ttCues[ci].startMs > nowMs) break;
+                                                            if (nowMs >= ttCues[ci].startMs && nowMs <= ttCues[ci].endMs) {
+                                                                if (lines.indexOf(ttCues[ci].text) === -1) lines.push(ttCues[ci].text);
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -1018,7 +1135,12 @@ fun MicaShieldBrowserScreen(
                                                 overlay.style.display = 'none';
                                             }
                                         }
-                                        setInterval(updateYtCaptionOverlay, 200);
+                                        if (window._micaScanPlayerCaptions) window._micaScanPlayerCaptions();
+                                        updateYtCaptionOverlay();
+                                        setInterval(function() {
+                                            if (window._micaScanPlayerCaptions) window._micaScanPlayerCaptions();
+                                            updateYtCaptionOverlay();
+                                        }, 500);
                                         function getCleanPageTitle() {
                                             var heading = document.querySelector('h1, h2, .anime-title, .title, .film-name, .entry-title');
                                             var raw = (heading ? (heading.innerText || heading.textContent) : '') || document.title || '';
@@ -1106,79 +1228,6 @@ fun MicaShieldBrowserScreen(
                     .fillMaxWidth()
                     .weight(1f)
             )
-        }
-
-        // Compact translucent quality pill when watching Shorts or YouTube videos
-        if (fullscreenView == null && (isShorts || currentUrl.contains("/watch", ignoreCase = true))) {
-            val qualityLabel = when (ytQuality) {
-                "hd1080" -> "1080p"
-                "hd720" -> "720p"
-                "large" -> "480p"
-                "medium" -> "360p"
-                else -> "Auto"
-            }
-            Column(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = if (isShorts) 14.dp else 56.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(100.dp))
-                        .background(Color.Black.copy(alpha = 0.48f))
-                        .border(0.8.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(100.dp))
-                        .clickable { showQualityMenu = !showQualityMenu }
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                ) {
-                    Text(
-                        qualityLabel,
-                        color = Color.White,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                AnimatedVisibility(visible = showQualityMenu) {
-                    Row(
-                        modifier = Modifier
-                            .padding(top = 6.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.Black.copy(alpha = 0.78f))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        listOf(
-                            "auto" to "Auto",
-                            "hd1080" to "1080p",
-                            "hd720" to "720p",
-                            "large" to "480p",
-                            "medium" to "360p",
-                        ).forEach { (qKey, qTitle) ->
-                            val isSel = ytQuality == qKey
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSel) Color(0xFF38BDF8).copy(alpha = 0.35f) else Color.Transparent)
-                                    .clickable {
-                                        ytQuality = qKey
-                                        showQualityMenu = false
-                                        Store.prefs(browserContext).edit().putString("yt_preferred_quality", qKey).apply()
-                                        webViewRef?.evaluateJavascript(buildYtQualityJs(qKey), null)
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                            ) {
-                                Text(
-                                    qTitle,
-                                    color = if (isSel) Color(0xFF38BDF8) else Color.White,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
         }
 
         // Animated Stream Sniffer Floating Banner: "▶ Play in Mica Video Player"

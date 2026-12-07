@@ -1448,6 +1448,10 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
             val fullArtist = parts.getOrNull(2).orEmpty().ifBlank { if (t.contains(" • ")) t.substringAfter(" • ") else "" }
             val primaryArtist = fullArtist.substringBefore(',').substringBefore('&').trim()
             sb.append("s\t").append(id).append('\t').append(title).append('\t').append(primaryArtist).append('\n')
+        } else if (u.startsWith("resolve://audio/") || u.contains("saavncdn.com", ignoreCase = true) || u.contains("googlevideo.com", ignoreCase = true)) {
+            val songTitle = if (u.startsWith("resolve://audio/")) u.removePrefix("resolve://audio/").substringBefore("::").ifBlank { t.substringBefore(" • ") } else t.substringBefore(" • ")
+            val songArtist = if (u.startsWith("resolve://audio/")) u.removePrefix("resolve://audio/").substringAfter("::", "").substringBefore(',').trim() else if (t.contains(" • ")) t.substringAfter(" • ").substringBefore(',').trim() else ""
+            sb.append("q\t").append(songTitle).append('\t').append(songArtist).append('\n')
         } else {
             sb.append(u).append('\t').append(t).append('\n')
         }
@@ -1461,6 +1465,11 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
     )
     val payload = "MICA:PLAYLIST:$encoded"
     playlistShareLinkCache.get(payload)?.let { return it }
+    if (encoded.length <= 280) {
+        val directUrl = "https://awt-sriram.github.io/MICA/p?c=$encoded"
+        playlistShareLinkCache.put(payload, directUrl)
+        return directUrl
+    }
     val dpasteId = runCatching {
         val formBody = ("content=" + java.net.URLEncoder.encode(payload, "UTF-8") + "&syntax=text&expiry_days=365").toByteArray(Charsets.UTF_8)
         val conn = (java.net.URL("https://dpaste.org/api/").openConnection() as java.net.HttpURLConnection).apply {
@@ -1562,16 +1571,54 @@ fun buildMicaSongShareLink(title: String, artist: String, thumbUri: String = "")
     return httpsDeepLink
 }
 
+data class SharedPlaylistTrack(
+    val uri: String,
+    val title: String,
+    val artist: String = "",
+)
+
 sealed class MicaDeepLinkResult {
     data class Song(val title: String, val artist: String, val thumbUri: String) : MicaDeepLinkResult()
-    data class Playlist(val name: String, val trackCount: Int) : MicaDeepLinkResult()
+    data class Playlist(val name: String, val tracks: List<SharedPlaylistTrack>) : MicaDeepLinkResult()
+}
+
+fun saveSharedPlaylistToLibrary(
+    context: Context,
+    name: String,
+    tracks: List<SharedPlaylistTrack>,
+): Pair<String, Int> {
+    val targetName = when {
+        name.equals("Liked Songs", ignoreCase = true) -> "Shared Liked Songs"
+        name.equals("Favorites", ignoreCase = true) -> "Shared Favorites"
+        else -> name.ifBlank { "Shared MICA Playlist" }
+    }
+    val dao = Store.db(context).dao()
+    val existingUris = dao.playlistEntries(targetName).map { it.uri }.toHashSet()
+    val now = System.currentTimeMillis()
+    var addedCount = 0
+    tracks.forEachIndexed { i, tr ->
+        if (tr.uri.isNotBlank() && tr.title.isNotBlank() && existingUris.add(tr.uri)) {
+            dao.add(PlaylistEntry().apply {
+                playlist = targetName
+                uri = tr.uri
+                title = tr.title
+                added = now + i
+            })
+            addedCount++
+        }
+    }
+    addCustomMicaPlaylist(context, targetName)
+    return targetName to addedCount
 }
 
 /** Resolves a mica://, paste.rs, dpaste.org, or awt-sriram.github.io/MICA link into a MICA song or playlist. */
 fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
     var resolved = rawUri.trim()
-    val shortDpasteId = Regex("""[?&]d=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
-    val shortPasteRsId = Regex("""[?&]r=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
+    val parsedInput = runCatching { Uri.parse(resolved) }.getOrNull()
+    val shortDpasteId = parsedInput?.getQueryParameter("d")?.takeIf { it.isNotBlank() }
+        ?: Regex("""[?&]d=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
+    val shortPasteRsId = parsedInput?.getQueryParameter("r")?.takeIf { it.isNotBlank() }
+        ?: Regex("""[?&]r=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
     val shortFetchUrl = when {
         shortDpasteId != null -> "https://dpaste.org/$shortDpasteId/raw"
         shortPasteRsId != null -> "https://paste.rs/$shortPasteRsId"
@@ -1588,29 +1635,28 @@ fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
                 connectTimeout = 6000
                 readTimeout = 6000
                 instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "MICA-Android/1.0")
             }
             if (c.responseCode in 200..299) c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() } else null
         }.getOrNull()
         if (!fetched.isNullOrBlank()) resolved = fetched
     }
 
-    val songUriMatch = Regex("""(?:mica://s|https://awt-sriram\.github\.io/MICA/s)\?[^\s]+""").find(resolved)?.value
-    if (songUriMatch != null) {
-        val parsed = Uri.parse(songUriMatch)
-        val songTitle = parsed.getQueryParameter("t").orEmpty().trim()
-        val songArtist = parsed.getQueryParameter("a").orEmpty().trim()
-        val songThumb = parsed.getQueryParameter("i").orEmpty().trim()
-        if (songTitle.isNotBlank()) {
-            return MicaDeepLinkResult.Song(songTitle, songArtist, songThumb)
-        }
+    val parsedResolved = runCatching { Uri.parse(resolved) }.getOrNull()
+    val songTitleParam = parsedResolved?.getQueryParameter("t")?.trim().orEmpty()
+    if (songTitleParam.isNotBlank() && (resolved.contains("/s?") || resolved.startsWith("mica://s", ignoreCase = true))) {
+        val songArtist = parsedResolved?.getQueryParameter("a").orEmpty().trim()
+        val songThumb = parsedResolved?.getQueryParameter("i").orEmpty().trim()
+        return MicaDeepLinkResult.Song(songTitleParam, songArtist, songThumb)
     }
 
-    val micaTextMatch = Regex("""MICA:PLAYLIST:([A-Za-z0-9_-]+)""").find(resolved)
-    val micaMatch = micaTextMatch ?: Regex("""(?:mica://|https://awt-sriram\.github\.io/MICA/)(?:playlist|p)?\?(c)=([A-Za-z0-9_-]+)""").find(resolved)
-    if (micaMatch != null) {
-        val b64 = if (micaTextMatch != null) micaTextMatch.groupValues[1] else micaMatch.groupValues[2]
+    val micaTextMatch = Regex("""MICA:PLAYLIST:([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
+    val cParam = micaTextMatch
+        ?: parsedResolved?.getQueryParameter("c")?.takeIf { it.isNotBlank() }
+        ?: Regex("""[?&]c=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
+    if (!cParam.isNullOrBlank()) {
         return runCatching {
-            val rawBytes = Base64.decode(b64, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+            val rawBytes = Base64.decode(cParam, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
             val inflater = java.util.zip.Inflater(true)
             val text = java.util.zip.InflaterInputStream(java.io.ByteArrayInputStream(rawBytes), inflater)
                 .bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -1618,30 +1664,38 @@ fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
             val plTitle = lines.firstOrNull()?.trim()?.ifBlank { "Shared MICA Playlist" } ?: "Shared MICA Playlist"
             val trackLines = lines.drop(1).filter { it.isNotBlank() }
             if (trackLines.isEmpty()) return@runCatching null
-            val dao = Store.db(context).dao()
-            val now = System.currentTimeMillis()
-            var count = 0
-            trackLines.forEachIndexed { i, line ->
+            val tracks = trackLines.mapNotNull { line ->
                 val cols = line.split('\t')
-                val (u, t) = if (cols.firstOrNull() == "s" && cols.size >= 4) {
-                    val id = cols[1]
-                    val songT = cols[2]
-                    val songA = cols[3]
-                    "resolve://spotify/$id::$songT::$songA" to (if (songA.isNotBlank()) "$songT • $songA" else songT)
-                } else if (cols.size >= 2) {
-                    cols[0].trim() to cols[1].trim()
-                } else "" to ""
-                if (u.isNotBlank() && t.isNotBlank()) {
-                    dao.add(PlaylistEntry().apply {
-                        playlist = plTitle
-                        uri = u
-                        title = t
-                        added = now + i
-                    })
-                    count++
+                when {
+                    cols.firstOrNull() == "s" && cols.size >= 4 -> {
+                        val id = cols[1]
+                        val songT = cols[2]
+                        val songA = cols[3]
+                        val display = if (songA.isNotBlank()) "$songT • $songA" else songT
+                        SharedPlaylistTrack("resolve://spotify/$id::$songT::$songA", display, songA)
+                    }
+                    cols.firstOrNull() == "q" && cols.size >= 3 -> {
+                        val songT = cols[1].trim()
+                        val songA = cols.getOrNull(2).orEmpty().trim()
+                        val display = if (songA.isNotBlank()) "$songT • $songA" else songT
+                        SharedPlaylistTrack("resolve://audio/$songT::$songA", display, songA)
+                    }
+                    cols.firstOrNull() == "y" && cols.size >= 3 -> {
+                        val songT = cols[1].trim()
+                        val songA = cols.getOrNull(2).orEmpty().trim()
+                        val display = if (songA.isNotBlank()) "$songT • $songA" else songT
+                        SharedPlaylistTrack("resolve://audio/$songT::$songA", display, songA)
+                    }
+                    cols.size >= 2 -> {
+                        val u = cols[0].trim()
+                        val t = cols[1].trim()
+                        val a = if (t.contains(" • ")) t.substringAfter(" • ").trim() else ""
+                        if (u.isNotBlank() && t.isNotBlank()) SharedPlaylistTrack(u, t, a) else null
+                    }
+                    else -> null
                 }
             }
-            if (count > 0) MicaDeepLinkResult.Playlist(plTitle, count) else null
+            if (tracks.isNotEmpty()) MicaDeepLinkResult.Playlist(plTitle, tracks) else null
         }.getOrNull()
     }
     return null
