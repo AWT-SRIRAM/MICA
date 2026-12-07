@@ -1,3 +1,8 @@
+## v1.1.0.1
+- Removed custom YouTube caption overlays so native YouTube captions work cleanly just like Brave
+- Native aspect ratio on YouTube Shorts, mini-player, portrait videos, and smart portrait/landscape fullscreen
+- Pure MICA webpage playlist sharing for 60 to 500+ songs without third-party paste sites
+
 ## v1.1.0
 - Each YouTube Short now shows its own captions instead of keeping the first Short's captions
 - Shared playlist links now work everywhere: tapping a link, sharing to MICA, or pasting in Import Playlist

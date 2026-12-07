@@ -1491,55 +1491,10 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
     )
     val payload = "MICA:PLAYLIST:$encoded"
     playlistShareLinkCache.get(payload)?.let { return it }
-    if (encoded.length <= 1800) {
-        val directUrl = "https://awt-sriram.github.io/MICA/p?c=$encoded"
-        playlistShareLinkCache.put(payload, directUrl)
-        return directUrl
-    }
-    val dpasteId = runCatching {
-        val formBody = ("content=" + java.net.URLEncoder.encode(payload, "UTF-8") + "&syntax=text&expiry_days=365").toByteArray(Charsets.UTF_8)
-        val conn = (java.net.URL("https://dpaste.org/api/").openConnection() as java.net.HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 4000
-            readTimeout = 4000
-            doOutput = true
-            setFixedLengthStreamingMode(formBody.size)
-            setRequestProperty("User-Agent", "MICA-Android/1.0")
-            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-        }
-        conn.outputStream.use { it.write(formBody) }
-        if (conn.responseCode in 200..299) {
-            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
-                .trim('"', '/')
-                .substringAfterLast('/')
-                .takeIf { it.isNotBlank() && it.all { ch -> ch.isLetterOrDigit() || ch == '-' || ch == '_' } }
-        } else null
-    }.getOrNull()
-    val pasteRsId = if (dpasteId == null) {
-        runCatching {
-            val payloadBytes = payload.toByteArray(Charsets.UTF_8)
-            val conn = (java.net.URL("https://paste.rs/").openConnection() as java.net.HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 4000
-                readTimeout = 4000
-                doOutput = true
-                setFixedLengthStreamingMode(payloadBytes.size)
-                setRequestProperty("User-Agent", "MICA-Android/1.0")
-                setRequestProperty("Content-Type", "text/plain; charset=utf-8")
-            }
-            conn.outputStream.use { it.write(payloadBytes) }
-            if (conn.responseCode in 200..299) {
-                conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
-                    .trim('/')
-                    .substringAfterLast('/')
-                    .takeIf { it.isNotBlank() && it.all { ch -> ch.isLetterOrDigit() || ch == '-' || ch == '_' } }
-            } else null
-        }.getOrNull()
-    } else null
-    val shareUrl = when {
-        dpasteId != null -> "https://awt-sriram.github.io/MICA/p?d=$dpasteId"
-        pasteRsId != null -> "https://awt-sriram.github.io/MICA/p?r=$pasteRsId"
-        else -> "https://awt-sriram.github.io/MICA/p?c=$encoded"
+    val shareUrl = if (encoded.length <= 2400) {
+        "https://awt-sriram.github.io/MICA/p?c=$encoded"
+    } else {
+        "https://awt-sriram.github.io/MICA/p#c=$encoded"
     }
     playlistShareLinkCache.put(payload, shareUrl)
     return shareUrl
@@ -1686,7 +1641,7 @@ fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
     val micaTextMatch = Regex("""MICA:PLAYLIST:([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
     val cParam = micaTextMatch
         ?: parsedResolved?.getQueryParameter("c")?.takeIf { it.isNotBlank() }
-        ?: Regex("""[?&]c=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
+        ?: Regex("""[?&#]c=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
     if (!cParam.isNullOrBlank()) {
         return runCatching {
             val rawBytes = Base64.decode(cParam, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
@@ -1699,7 +1654,7 @@ fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
                     val read = iis.read(buf)
                     if (read <= 0) break
                     total += read
-                    if (total > 512 * 1024) error("Payload too large")
+                    if (total > 2 * 1024 * 1024) error("Payload too large")
                     out.write(buf, 0, read)
                 }
             }
