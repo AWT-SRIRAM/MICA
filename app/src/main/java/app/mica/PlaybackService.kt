@@ -1390,6 +1390,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 MediaPlayer.Event.EncounteredError -> {
                     val currentItem = state.value.item
                     val isOnlineAudio = currentItem?.audio == true && (PlaybackRules.isStreamUrl(currentItem.uri) || isLazyOnlineUri(currentItem.uri))
+                    if (isOnlineAudio) {
+                        AudioStreamResolver.invalidate(currentItem!!.title, currentItem.artist, extractVideoId(currentItem))
+                    }
                     if (isOnlineAudio && !retried) {
                         handleOnlineAudioFallback(currentItem)
                         return@setEventListener
@@ -3469,6 +3472,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
         val isLiveFlac = currentItem.sourceVideoId.startsWith("flac_") || currentItem.uri.contains("flac", true) || currentItem.uri.contains("motherearth", true)
         if (isLiveFlac) return
         retried = true
+        opening?.cancel()
+        AudioStreamResolver.invalidate(currentItem.title, currentItem.artist, extractVideoId(currentItem))
         state.value = state.value.copy(buffering = true, error = null)
         val failedIndex = index
         val failedUri = currentItem.uri

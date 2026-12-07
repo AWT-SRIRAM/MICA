@@ -1,4 +1,4 @@
-﻿package app.mica
+package app.mica
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility

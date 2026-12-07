@@ -482,11 +482,11 @@ fun MusicPlayerScreen(
                     )
                 }
 
-                // 3-Dots More Menu (Opens Track Options: Audio Effects, Equalizer, Details, Sleep Timer)
+                // 3-Dots More Menu (Opens Track Options)
                 IconButton(onClick = { panel = "Options" }) {
                     Icon(
                         Icons.Rounded.MoreVert,
-                        "Options & Audio Effects",
+                        "Options",
                         tint = Color.White,
                         modifier = Modifier.size(24.dp)
                     )
@@ -1130,9 +1130,8 @@ fun MusicPlayerScreen(
         }
     }
 
-    // Panels Overlay (Queue, Effects, Lyrics, Speed, Options)
+    // Panels Overlay (Queue, Lyrics, Speed, Options)
     when (panel) {
-        "Effects" -> PlayerSidePanel("Audio effects", { panel = null }) { AudioEffectsControls(service) }
         "Queue" -> PlayerSidePanel("Playing Queue", { panel = null }, scrollable = false) {
             if (autoQueueActive || autoQueueLoading) {
                 Row(
@@ -1293,28 +1292,6 @@ fun MusicPlayerScreen(
                         Text("Bitrate, sample rate, channels, codec format", color = Color.White.copy(alpha = 0.70f), fontSize = 12.sp)
                     }
                 }
-
-                // 2. Audio Equalizer
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.White.copy(alpha = 0.10f))
-                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
-                        .clickable {
-                            panel = null
-                            panel = "Effects"
-                        }
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Rounded.GraphicEq, null, tint = Accent, modifier = Modifier.size(26.dp))
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text("Audio Equalizer & Sound Effects", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("10-band EQ, bass boost, spatializer presets", color = Color.White.copy(alpha = 0.70f), fontSize = 12.sp)
-                    }
-                }
             }
         }
         "Information" -> PlayerSidePanel("Information", { panel = null }) {
@@ -1446,30 +1423,7 @@ fun MusicPlayerScreen(
                     Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.5f))
                 }
 
-                // 3. Audio Equalizer & Sound Effects
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.White.copy(alpha = 0.10f))
-                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
-                        .clickable {
-                            panel = null
-                            panel = "Effects"
-                        }
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Rounded.GraphicEq, null, tint = Accent, modifier = Modifier.size(26.dp))
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Equalizer & Sound Effects", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("10-band EQ, bass boost, spatializer presets", color = Color.White.copy(alpha = 0.70f), fontSize = 12.sp)
-                    }
-                    Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.5f))
-                }
-
-                // 4. MICA JAM — Listen Together
+                // 3. MICA JAM — Listen Together
                 Row(
                     Modifier
                         .fillMaxWidth()

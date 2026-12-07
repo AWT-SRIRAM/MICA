@@ -4282,57 +4282,83 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
         ) {
             item(key = "appearance") {
                 SettingsGlassCard(palette) {
-                    Text("Appearance", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
-                    Text("Theme", fontSize = 12.5.sp, color = palette.textSecondary, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
-                    val rows = AppThemeMode.entries.chunked(2)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        rows.forEach { pair ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                pair.forEach { mode ->
-                                    val isSel = currentThemeMode == mode
-                                    val swatchColor = when (mode) {
-                                        AppThemeMode.LIGHT -> Color(0xFFF8FAFC)
-                                        AppThemeMode.DARK -> Color(0xFF0B0F17)
-                                        AppThemeMode.DARK_LIQUID_GLASS -> Color(0xFF0A2444)
-                                        AppThemeMode.WHITE_LIQUID_GLASS -> Color(0xFFE0F2FE)
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(
-                                                if (isSel) palette.accent.copy(alpha = if (palette.isLight) 0.16f else 0.24f)
-                                                else if (palette.isLight) Color.White.copy(alpha = 0.65f)
-                                                else Color.White.copy(alpha = 0.06f)
+                    var expandedAppearance by remember { mutableStateOf(false) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { expandedAppearance = !expandedAppearance },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Appearance", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+                            Text(
+                                "Theme: ${currentThemeMode.label} · Choose app glass & color style",
+                                color = palette.textSecondary,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        IconButton(onClick = { expandedAppearance = !expandedAppearance }) {
+                            Icon(
+                                if (expandedAppearance) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                contentDescription = if (expandedAppearance) "Collapse" else "Expand",
+                                tint = palette.accent,
+                            )
+                        }
+                    }
+                    AnimatedVisibility(visible = expandedAppearance) {
+                        Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val rows = AppThemeMode.entries.chunked(2)
+                            rows.forEach { pair ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    pair.forEach { mode ->
+                                        val isSel = currentThemeMode == mode
+                                        val swatchColor = when (mode) {
+                                            AppThemeMode.LIGHT -> Color(0xFFF8FAFC)
+                                            AppThemeMode.DARK -> Color(0xFF0B0F17)
+                                            AppThemeMode.DARK_LIQUID_GLASS -> Color(0xFF0A2444)
+                                            AppThemeMode.WHITE_LIQUID_GLASS -> Color(0xFFE0F2FE)
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(
+                                                    if (isSel) palette.accent.copy(alpha = if (palette.isLight) 0.16f else 0.24f)
+                                                    else if (palette.isLight) Color.White.copy(alpha = 0.65f)
+                                                    else Color.White.copy(alpha = 0.06f)
+                                                )
+                                                .border(
+                                                    width = if (isSel) 1.4.dp else 0.8.dp,
+                                                    color = if (isSel) palette.accent else if (palette.isLight) palette.cardBorder else Color.White.copy(alpha = 0.14f),
+                                                    shape = RoundedCornerShape(14.dp),
+                                                )
+                                                .clickable {
+                                                    GlassTheme.setThemeMode(activity, mode)
+                                                    epoch++
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Box(
+                                                Modifier
+                                                    .size(16.dp)
+                                                    .clip(CircleShape)
+                                                    .background(swatchColor)
+                                                    .border(1.dp, if (isSel) palette.accent else palette.textSecondary.copy(alpha = 0.4f), CircleShape)
                                             )
-                                            .border(
-                                                width = if (isSel) 1.4.dp else 0.8.dp,
-                                                color = if (isSel) palette.accent else if (palette.isLight) palette.cardBorder else Color.White.copy(alpha = 0.14f),
-                                                shape = RoundedCornerShape(14.dp),
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                mode.label,
+                                                color = if (isSel) palette.accent else palette.textPrimary,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
-                                            .clickable {
-                                                GlassTheme.setThemeMode(activity, mode)
-                                                epoch++
-                                            }
-                                            .padding(horizontal = 10.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Box(
-                                            Modifier
-                                                .size(16.dp)
-                                                .clip(CircleShape)
-                                                .background(swatchColor)
-                                                .border(1.dp, if (isSel) palette.accent else palette.textSecondary.copy(alpha = 0.4f), CircleShape)
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            mode.label,
-                                            color = if (isSel) palette.accent else palette.textPrimary,
-                                            fontSize = 12.5.sp,
-                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                        }
                                     }
                                 }
                             }
@@ -4348,102 +4374,133 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                 }
                 val warnColor = if (palette.isLight) Color(0xFFB45309) else Color(0xFFFBBF24)
                 SettingsGlassCard(palette) {
-                    Text(
-                        "Notifications & Dynamic Island",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.accent,
-                    )
+                    var expandedNotifs by remember { mutableStateOf(false) }
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { expandedNotifs = !expandedNotifs },
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Control Center media card", color = palette.textPrimary, fontSize = 14.5.sp)
-                        }
-                        TextButton(onClick = {
-                            val intent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, activity.packageName)
-                            }
-                            runCatching { activity.startActivity(intent) }
-                        }) {
-                            Text(if (notificationsOn) "Manage" else "Enable", color = palette.accent)
-                        }
-                    }
-                    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.divider)
-                    if (!overlayGranted) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text("Liquid Glass Dynamic Island", color = palette.textPrimary, fontSize = 14.5.sp)
-                                Text(
-                                    "Allow display over apps for Dynamic Island without double notification",
-                                    color = warnColor,
-                                    fontSize = 12.sp,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            TextButton(onClick = {
-                                val overlayIntent = Intent(
-                                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    Uri.parse("package:${activity.packageName}"),
-                                )
-                                runCatching { activity.startActivity(overlayIntent) }
-                            }) {
-                                Text("Enable", color = palette.accent)
-                            }
-                        }
-                    } else {
-                        var islandOn by remember(notifTick, epoch) {
-                            mutableStateOf(prefs.getBoolean("dynamic_island_overlay", false))
-                        }
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text("Camera pill overlay", color = palette.textPrimary, fontSize = 14.5.sp)
-                            }
-                            Switch(
-                                checked = islandOn,
-                                onCheckedChange = { enabled ->
-                                    islandOn = enabled
-                                    prefs.edit().putBoolean("dynamic_island_overlay", enabled).apply()
-                                    activity.service?.refreshNotification()
-                                },
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Notifications & Dynamic Island",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.accent,
+                            )
+                            Text(
+                                "Control Center media card & Dynamic Island pill",
+                                color = palette.textSecondary,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (islandOn) {
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = palette.cardBorder.copy(alpha = 0.5f))
-                            var notchLevel by remember(notifTick, epoch) {
-                                mutableStateOf(prefs.getBoolean("dynamic_island_notch_level", false))
-                            }
+                        IconButton(onClick = { expandedNotifs = !expandedNotifs }) {
+                            Icon(
+                                if (expandedNotifs) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                contentDescription = if (expandedNotifs) "Collapse" else "Expand",
+                                tint = palette.accent,
+                            )
+                        }
+                    }
+                    AnimatedVisibility(visible = expandedNotifs) {
+                        Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                             Row(
                                 Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                                    Text("Align with camera notch", color = palette.textPrimary, fontSize = 14.sp)
-                                    Text(
-                                        if (notchLevel) "Positioned directly around camera cutout"
-                                        else "Positioned cleanly below status bar",
-                                        color = palette.textSecondary,
-                                        fontSize = 12.sp,
+                                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text("Control Center media card", color = palette.textPrimary, fontSize = 14.5.sp)
+                                    Text("Show playback controls in notification shade", color = palette.textSecondary, fontSize = 12.sp)
+                                }
+                                TextButton(onClick = {
+                                    val intent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                        putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, activity.packageName)
+                                    }
+                                    runCatching { activity.startActivity(intent) }
+                                }) {
+                                    Text(if (notificationsOn) "Manage" else "Enable", color = palette.accent)
+                                }
+                            }
+                            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.divider)
+                            if (!overlayGranted) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Text("Liquid Glass Dynamic Island", color = palette.textPrimary, fontSize = 14.5.sp)
+                                        Text(
+                                            "Allow display over apps for Dynamic Island without double notification",
+                                            color = warnColor,
+                                            fontSize = 12.sp,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    TextButton(onClick = {
+                                        val overlayIntent = Intent(
+                                            android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                            Uri.parse("package:${activity.packageName}"),
+                                        )
+                                        runCatching { activity.startActivity(overlayIntent) }
+                                    }) {
+                                        Text("Enable", color = palette.accent)
+                                    }
+                                }
+                            } else {
+                                var islandOn by remember(notifTick, epoch) {
+                                    mutableStateOf(prefs.getBoolean("dynamic_island_overlay", false))
+                                }
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                                        Text("Camera pill overlay", color = palette.textPrimary, fontSize = 14.5.sp)
+                                        Text("Floating Liquid Glass mini-player pill", color = palette.textSecondary, fontSize = 12.sp)
+                                    }
+                                    Switch(
+                                        checked = islandOn,
+                                        onCheckedChange = { enabled ->
+                                            islandOn = enabled
+                                            prefs.edit().putBoolean("dynamic_island_overlay", enabled).apply()
+                                            activity.service?.refreshNotification()
+                                        },
                                     )
                                 }
-                                Switch(
-                                    checked = notchLevel,
-                                    onCheckedChange = { enabled ->
-                                        notchLevel = enabled
-                                        prefs.edit().putBoolean("dynamic_island_notch_level", enabled).apply()
-                                        activity.service?.refreshNotification()
-                                    },
-                                )
+                                if (islandOn) {
+                                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = palette.cardBorder.copy(alpha = 0.5f))
+                                    var notchLevel by remember(notifTick, epoch) {
+                                        mutableStateOf(prefs.getBoolean("dynamic_island_notch_level", false))
+                                    }
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                                            Text("Align with camera notch", color = palette.textPrimary, fontSize = 14.sp)
+                                            Text(
+                                                if (notchLevel) "Positioned directly around camera cutout"
+                                                else "Positioned cleanly below status bar",
+                                                color = palette.textSecondary,
+                                                fontSize = 12.sp,
+                                            )
+                                        }
+                                        Switch(
+                                            checked = notchLevel,
+                                            onCheckedChange = { enabled ->
+                                                notchLevel = enabled
+                                                prefs.edit().putBoolean("dynamic_island_notch_level", enabled).apply()
+                                                activity.service?.refreshNotification()
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -4467,6 +4524,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     ) {
                         Column(Modifier.weight(1f).padding(end = 12.dp)) {
                             Text("High Refresh Rate (120Hz)", color = palette.textPrimary, fontSize = 14.5.sp)
+                            Text("Use 120Hz for smoother scrolling when supported", color = palette.textSecondary, fontSize = 12.sp)
                         }
                         Switch(
                             checked = highRefreshRate,
@@ -4519,6 +4577,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     ) {
                         Column(Modifier.weight(1f).padding(end = 12.dp)) {
                             Text("Continue Watching card", color = palette.textPrimary, fontSize = 14.5.sp)
+                            Text("Show your last played video on the Home screen", color = palette.textSecondary, fontSize = 12.sp)
                         }
                         Switch(
                             checked = Store.continueWatchingEnabled(activity),
@@ -4543,6 +4602,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Web & Streaming", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+                            Text("Shorts quality & custom streaming links", color = palette.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         IconButton(onClick = { expandedWebStreaming = !expandedWebStreaming }) {
                             Icon(
@@ -4555,6 +4615,32 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
 
                     AnimatedVisibility(visible = expandedWebStreaming) {
                         Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                            var ytQuality by remember { mutableStateOf(Store.prefs(activity).getString("yt_preferred_quality", "auto") ?: "auto") }
+                            Text("YouTube / Shorts Quality", color = palette.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                            Text("Preferred playback quality for Shorts & YouTube", color = palette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
+                            val ytQualities = listOf(
+                                "auto" to "Auto",
+                                "hd1080" to "1080p",
+                                "hd720" to "720p",
+                                "large" to "480p",
+                                "medium" to "360p",
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ytQualities.forEach { (key, label) ->
+                                    val isSel = ytQuality == key
+                                    FilterChip(
+                                        selected = isSel,
+                                        onClick = {
+                                            ytQuality = key
+                                            Store.prefs(activity).edit().putString("yt_preferred_quality", key).apply()
+                                        },
+                                        label = { Text(label, fontSize = 12.sp) },
+                                    )
+                                }
+                            }
                             var animeUrl by remember { mutableStateOf(Store.prefs(activity).getString("mica_anime_url", "https://myanimes.in/") ?: "https://myanimes.in/") }
                             var cartoonUrl by remember { mutableStateOf(Store.prefs(activity).getString("mica_tamilcartoons_url", "https://tamilcartoonsrare.in/") ?: "https://tamilcartoonsrare.in/") }
 
@@ -4814,6 +4900,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Feature Tour & Intro", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text("Replay the MICA welcome & feature walkthrough", color = palette.textSecondary, fontSize = 11.5.sp)
                         }
                         Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
                     }
@@ -4942,6 +5029,11 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     when {
                         info?.isAvailable == true -> {
                             Text("A new release (${info.latestVersion}) is available on GitHub.", color = palette.textSecondary, fontSize = 13.5.sp)
+                            if (info.changelog.isNotBlank()) {
+                                Spacer(Modifier.height(6.dp))
+                                Text("What's New", color = palette.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text(info.changelog, color = palette.textPrimary, fontSize = 12.5.sp)
+                            }
                         }
                         info?.checkSucceeded == true -> {
                             Text("MICA v${BuildConfig.VERSION_NAME} is the latest version (GitHub latest: v${info.latestVersion}).", color = palette.textSecondary, fontSize = 13.5.sp)
@@ -5951,24 +6043,6 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
-                            val fxSrc = remember { MutableInteractionSource() }
-                            Box(
-                                Modifier
-                                    .size(38.dp)
-                                    .iosLiquidPress(fxSrc, scaleDown = 0.88f)
-                                    .frostedGlassChrome(
-                                        enabled = glassEnabled,
-                                        shape = CircleShape,
-                                        tint = Accent.copy(alpha = 0.42f),
-                                        fallbackColor = Color(0xCC22579A),
-                                    )
-                                    .clickable(interactionSource = fxSrc, indication = ripple()) {
-                                        openPlayerMenu("Audio effects")
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(Icons.Default.GraphicEq, "Audio effects", tint = Color.White, modifier = Modifier.size(20.dp))
-                            }
                             if (sleepMode != "Off") {
                                 val slpSrc = remember { MutableInteractionSource() }
                                 Box(
@@ -6211,7 +6285,7 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
             }
         }
     }
-    if (menu in listOf("Audio", "Subtitles", "Audio effects", "Sleep") && !activity.inPip) {
+    if (menu in listOf("Audio", "Subtitles", "Sleep") && !activity.inPip) {
         val sideTitle = when (menu) {
             "Audio" -> "Audio Track"
             "Subtitles" -> "Subtitle"
@@ -6253,12 +6327,6 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                     }
                     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Muted.copy(alpha = .3f))
                     DelayControls("Synchronization", state.audioDelay) { service.audioDelay(it) }
-                    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Muted.copy(alpha = .3f))
-                    TextButton(onClick = { openPlayerMenu("Audio effects") }) {
-                        Icon(Icons.Default.GraphicEq, null)
-                        Spacer(Modifier.width(12.dp))
-                        Text("Equalizer & Effects")
-                    }
                 }
                 "Subtitles" -> {
                     val context = LocalContext.current
@@ -6441,7 +6509,6 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                         }
                     }
                 }
-                "Audio effects" -> AudioEffectsControls(service)
                 "Sleep" -> SleepTimerPanelContent(service = service, onDismiss = { closePlayerMenu() })
             }
         }
@@ -7497,7 +7564,7 @@ fun AutoSubDialog(
             val maxH = (maxHeight - 16.dp).coerceAtLeast(240.dp)
             Column(
                 Modifier
-                    .widthIn(min = 320.dp, max = 520.dp)
+                    .widthIn(min = 320.dp, max = 600.dp)
                     .heightIn(max = maxH)
                     .fillMaxWidth()
                     .frostedGlassChrome(
@@ -7506,8 +7573,8 @@ fun AutoSubDialog(
                         tint = Color(0xCC0B121D),
                         fallbackColor = Color(0xFF1B1F26),
                     )
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -7905,7 +7972,7 @@ fun TranslateSubtitlesDialog(
         SubtitleTranslator.findLanguage(favCode) ?: SubtitleTranslator.defaultOwnLanguage()
     }
     var targetCode by rememberSaveable { mutableStateOf(defaultTarget.code) }
-    var dualMode by rememberSaveable { mutableStateOf(false) }
+    var dualMode by rememberSaveable { mutableStateOf(true) }
     var showLangPicker by remember { mutableStateOf(false) }
     val targetSpec = remember(targetCode) {
         SubtitleTranslator.findLanguage(targetCode) ?: SubtitleTranslator.defaultOwnLanguage()
@@ -7936,7 +8003,7 @@ fun TranslateSubtitlesDialog(
             val maxH = (maxHeight - 16.dp).coerceAtLeast(260.dp)
             Column(
                 Modifier
-                    .widthIn(min = 320.dp, max = 540.dp)
+                    .widthIn(min = 320.dp, max = 600.dp)
                     .heightIn(max = maxH)
                     .fillMaxWidth()
                     .frostedGlassChrome(
@@ -7945,8 +8012,8 @@ fun TranslateSubtitlesDialog(
                         tint = Color(0xCC0B121D),
                         fallbackColor = Color(0xFF1B1F26),
                     )
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -8033,20 +8100,6 @@ fun TranslateSubtitlesDialog(
                                     selected = false,
                                     onClick = { showLangPicker = true },
                                     label = { Text("All ${SubtitleTranslator.supportedLanguages.size}...", fontSize = 12.sp, color = Cyan) },
-                                )
-                            }
-
-                            Text("Display Mode", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(
-                                    selected = !dualMode,
-                                    onClick = { dualMode = false },
-                                    label = { Text("Replace track", fontSize = 12.sp) },
-                                )
-                                FilterChip(
-                                    selected = dualMode,
-                                    onClick = { dualMode = true },
-                                    label = { Text("Dual subtitles", fontSize = 12.sp) },
                                 )
                             }
                         }

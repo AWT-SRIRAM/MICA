@@ -252,10 +252,19 @@ object FeedCacheManager {
             .trim()
     }
 
+    fun isLikelyPodcastOrEpisode(track: YtTrack): Boolean {
+        val artist = track.artist.trim()
+        val title = track.title.trim()
+        if (artist.startsWith("Episode,", ignoreCase = true)) return true
+        if (artist.contains("Podcast", ignoreCase = true) || title.contains("Full Episode", ignoreCase = true)) return true
+        return false
+    }
+
     fun List<YtTrack>.deduplicated(): List<YtTrack> {
         val seenTitles = mutableSetOf<String>()
         val seenVids = mutableSetOf<String>()
         return filter { track ->
+            if (isLikelyPodcastOrEpisode(track)) return@filter false
             val norm = normalizeTrackTitle(track.title)
             val isUnique = (norm.isBlank() || seenTitles.add(norm)) && seenVids.add(track.videoId)
             isUnique

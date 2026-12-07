@@ -442,8 +442,8 @@ fun MicaShieldBrowserScreen(
             )
     ) {
         Column(Modifier.fillMaxSize()) {
-            // Linear Top Bar: Back | URL | Refresh | X (hidden on YouTube like native YT app)
-            if (!isYouTube) {
+            // Linear Top Bar: Back | URL | Refresh | X (hidden on YouTube Shorts for full screen)
+            if (!isShorts) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -762,6 +762,16 @@ fun MicaShieldBrowserScreen(
 
                                 // Inject YouTube skip script
                                 view?.evaluateJavascript(MicaAdShield.YOUTUBE_SKIP_SCRIPT, null)
+                                val prefQ = Store.prefs(browserContext).getString("yt_preferred_quality", "auto") ?: "auto"
+                                if (prefQ != "auto") {
+                                    val qJs = "(function(){try{var q='$prefQ';" +
+                                        "localStorage.setItem('yt-player-quality',JSON.stringify({data:q,expiration:Date.now()+2592000000,creation:Date.now()}));" +
+                                        "var p=document.getElementById('movie_player')||document.querySelector('ytm-player,ytm-shorts-player');" +
+                                        "if(p&&p.setPlaybackQualityRange){p.setPlaybackQualityRange(q,q);}" +
+                                        "if(p&&p.setPlaybackQuality){p.setPlaybackQuality(q);}" +
+                                        "}catch(_){}})();"
+                                    view?.evaluateJavascript(qJs, null)
+                                }
 
                                 // Inject HTML5 video, iframe & subtitle track listener for anime & cartoons (ReaperClubz)
                                 val videoSniffScript = """

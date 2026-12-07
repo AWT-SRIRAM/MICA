@@ -3,32 +3,78 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Open in MICA</title>
+  <title>MICA — The Universe of Entertainment</title>
+  <meta name="theme-color" content="#05070e" />
   <style>
+    :root {
+      --bg: #05070e;
+      --card: rgba(15, 23, 42, 0.72);
+      --border: rgba(56, 189, 248, 0.24);
+      --accent: #38bdf8;
+      --accent2: #818cf8;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       min-height: 100vh;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: radial-gradient(circle at top, #0f172a 0%, #05070e 70%);
-      color: #f8fafc;
+      background:
+        radial-gradient(600px circle at 20% 10%, rgba(56, 189, 248, 0.18), transparent 60%),
+        radial-gradient(500px circle at 85% 85%, rgba(129, 140, 248, 0.16), transparent 60%),
+        var(--bg);
+      color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       padding: 20px;
     }
-    .card {
+    .shell {
       width: 100%;
-      max-width: 380px;
-      background: rgba(15, 23, 42, 0.78);
-      border: 1px solid rgba(56, 189, 248, 0.28);
-      border-radius: 22px;
+      max-width: 440px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 26px;
       padding: 28px 24px;
-      text-align: center;
-      backdrop-filter: blur(18px);
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
     }
-    h1 { font-size: 22px; font-weight: 700; letter-spacing: 0.4px; margin-bottom: 8px; }
-    p { font-size: 13.5px; color: #94a3b8; margin-bottom: 22px; }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .logo {
+      width: 54px;
+      height: 54px;
+      border-radius: 14px;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-weight: 800;
+      font-size: 22px;
+      background-image: linear-gradient(135deg, #000 40%, #0b162c 100%);
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    .brand h1 { font-size: 22px; font-weight: 700; letter-spacing: 0.4px; }
+    .brand span { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+    .preview {
+      display: none;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 16px;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+    }
+    .preview .tag { font-size: 11px; color: var(--accent); font-weight: 600; text-transform: uppercase; letter-spacing: 0.6px; }
+    .preview .title { font-size: 15px; font-weight: 600; margin-top: 4px; color: var(--text); }
+    .preview .sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+    .status { font-size: 13.5px; color: var(--muted); margin-bottom: 18px; line-height: 1.45; }
     .btn {
       display: block;
       width: 100%;
@@ -37,37 +83,97 @@
       text-decoration: none;
       font-weight: 600;
       font-size: 14.5px;
+      text-align: center;
       margin-bottom: 10px;
+      transition: transform 0.15s ease, opacity 0.15s ease;
     }
-    .primary { background: #38bdf8; color: #05070e; }
-    .secondary { background: rgba(255, 255, 255, 0.08); color: #e2e8f0; border: 1px solid rgba(255, 255, 255, 0.14); }
+    .btn:active { transform: scale(0.98); }
+    .primary {
+      background: linear-gradient(135deg, var(--accent), #0284c7);
+      color: #04101d;
+    }
+    .secondary {
+      background: rgba(255, 255, 255, 0.07);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .features {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    .pill {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+    .pill strong { display: block; color: var(--text); font-size: 12.5px; margin-bottom: 2px; }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1>MICA</h1>
-    <p id="status">Opening in MICA...</p>
-    <a id="openBtn" class="btn primary" href="#">Open in MICA</a>
-    <a class="btn secondary" href="https://github.com/AWT-SRIRAM/MICA/releases/latest">Download MICA APK</a>
-  </div>
+  <main class="shell">
+    <div class="brand">
+      <div class="logo">M</div>
+      <div>
+        <h1>MICA</h1>
+        <span>The Universe of Entertainment</span>
+      </div>
+    </div>
+
+    <div id="preview" class="preview">
+      <div id="previewTag" class="tag">Shared Link</div>
+      <div id="previewTitle" class="title"></div>
+      <div id="previewSub" class="sub"></div>
+    </div>
+
+    <p id="status" class="status">Stream lossless music, ad-free YouTube, and local 4K video with dual subtitles.</p>
+
+    <a id="openBtn" class="btn primary" href="mica://open">Open in MICA</a>
+    <a class="btn secondary" href="https://github.com/AWT-SRIRAM/MICA/releases/latest">Download Latest APK</a>
+
+    <div class="features">
+      <div class="pill"><strong>Lossless Music</strong>320kbps AAC &amp; Opus</div>
+      <div class="pill"><strong>Ad-Free Browser</strong>YouTube &amp; Shorts</div>
+      <div class="pill"><strong>Dual Subtitles</strong>ASS, SRT &amp; Translate</div>
+      <div class="pill"><strong>Liquid Glass</strong>4 Adaptive Themes</div>
+    </div>
+  </main>
+
   <script>
     (function () {
       var path = window.location.pathname || "/MICA/";
       var search = window.location.search || "";
       var hash = window.location.hash || "";
-      var hostPath = window.location.host + path + search + hash;
-      var intentUrl = "intent://" + hostPath + "#Intent;scheme=https;package=app.mica;S.browser_fallback_url=" + encodeURIComponent("https://github.com/AWT-SRIRAM/MICA/releases/latest") + ";end";
       var params = new URLSearchParams(search);
-      var micaUrl = params.get("c")
-        ? ("mica://p?c=" + encodeURIComponent(params.get("c")))
-        : ("mica://open" + search);
+      var hasDeepPayload = !!(search && (params.get("c") || params.get("t") || params.get("v") || params.get("id") || params.get("url")));
+      var hostPath = window.location.host + path + search + hash;
+      var releaseUrl = "https://github.com/AWT-SRIRAM/MICA/releases/latest";
+      var intentUrl = "intent://" + hostPath + "#Intent;scheme=https;package=app.mica;S.browser_fallback_url=" + encodeURIComponent(releaseUrl) + ";end";
+      var micaUrl = params.get("c") ? ("mica://p?c=" + encodeURIComponent(params.get("c"))) : ("mica://open" + search);
+
+      var title = params.get("t") || params.get("title") || "";
+      var artist = params.get("a") || params.get("artist") || "";
+      if (title || params.get("c")) {
+        var box = document.getElementById("preview");
+        box.style.display = "block";
+        document.getElementById("previewTag").textContent = params.get("c") ? "Shared Playlist" : "Shared Track";
+        document.getElementById("previewTitle").textContent = title || "MICA Playlist";
+        document.getElementById("previewSub").textContent = artist || "Tap Open in MICA to play";
+      }
+
       var openBtn = document.getElementById("openBtn");
       var isAndroid = /Android/i.test(navigator.userAgent || "");
       openBtn.href = isAndroid ? intentUrl : micaUrl;
-      if (isAndroid) {
+
+      if (isAndroid && hasDeepPayload) {
+        document.getElementById("status").textContent = "Opening shared link in MICA...";
         window.location.replace(intentUrl);
         setTimeout(function () {
-          document.getElementById("status").textContent = "Tap Open in MICA or download the latest APK.";
+          document.getElementById("status").textContent = "Tap Open in MICA above or download the latest APK.";
         }, 1200);
       }
     })();
