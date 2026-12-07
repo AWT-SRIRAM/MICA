@@ -1,3 +1,8 @@
+## v1.1.0.2
+- Native YouTube captions now start right at 0:00 without waiting 5 minutes after ads
+- YouTube Shorts fits cleanly on screen with no cropped or stretched edges
+- Added MICA custom paste short-link support for sharing large playlists
+
 ## v1.1.0.1
 - Removed custom YouTube caption overlays so native YouTube captions work cleanly just like Brave
 - Native aspect ratio on YouTube Shorts, mini-player, portrait videos, and smart portrait/landscape fullscreen

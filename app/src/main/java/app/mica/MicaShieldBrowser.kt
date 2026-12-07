@@ -150,6 +150,12 @@ object MicaAdShield {
             opacity: 0 !important;
             pointer-events: none !important;
         }
+        ytm-shorts-player video, #shorts-player video, ytm-reel-video-renderer video {
+            object-fit: contain !important;
+            width: 100% !important;
+            height: 100% !important;
+            background-color: #000 !important;
+        }
     """.trimIndent()
 
     val YOUTUBE_SKIP_SCRIPT = """
@@ -197,9 +203,26 @@ object MicaAdShield {
                 }
                 var overlayClose = document.querySelector('.ytp-ad-overlay-close-button');
                 if (overlayClose) { fireClick(overlayClose); }
+                function wakeNativeCaptionsIfNeeded() {
+                    try {
+                        var curPath = window.location.href;
+                        var ps = document.querySelectorAll('#movie_player, ytm-player, #shorts-player, ytm-shorts-player');
+                        for (var pi = 0; pi < ps.length; pi++) {
+                            var p = ps[pi];
+                            if (!p) continue;
+                            var ccBtn = p.querySelector('.ytp-subtitles-button, button[aria-label*="Captions" i], button[aria-label*="Subtitles" i]');
+                            if (ccBtn && ccBtn.getAttribute('aria-pressed') === 'false') continue;
+                            if (p.loadModule) {
+                                p.loadModule('captions');
+                            }
+                        }
+                        window._micaLastCaptionWakeHref = curPath;
+                    } catch (_) {}
+                }
                 var video = document.querySelector('#movie_player video, .html5-main-video') || document.querySelector('video');
                 var adContainer = document.querySelector('.html5-video-player.ad-showing, .html5-video-player.ad-interrupting, .ad-showing, .ytp-ad-player-overlay, ytm-ad-player-overlay-renderer');
                 if (video && adContainer) {
+                    window._micaWasAdShowing = true;
                     video.muted = true;
                     if (isFinite(video.duration) && video.duration > 0.15) {
                         if (!video.seeking && video._micaLastSkippedDur !== video.duration) {
@@ -209,9 +232,17 @@ object MicaAdShield {
                     } else {
                         video.playbackRate = 16.0;
                     }
-                } else if (video && video.playbackRate > 4.0) {
-                    video.playbackRate = 1.0;
-                    video.muted = false;
+                } else {
+                    if (video && video.playbackRate > 4.0) {
+                        video.playbackRate = 1.0;
+                        video.muted = false;
+                    }
+                    if (window._micaWasAdShowing) {
+                        window._micaWasAdShowing = false;
+                        wakeNativeCaptionsIfNeeded();
+                    } else if (video && !video.paused && window._micaLastCaptionWakeHref !== window.location.href) {
+                        wakeNativeCaptionsIfNeeded();
+                    }
                 }
             }
             skipAd();
@@ -723,13 +754,14 @@ fun MicaShieldBrowserScreen(
                                     val isJsonStub = reqStr.contains("youtubei/v1/", ignoreCase = true) ||
                                         reqStr.contains("get_midroll_info", ignoreCase = true)
                                     return if (isJsonStub) {
+                                        val emptyAdJson = """{"playerAds":[],"adPlacements":[],"adSlots":[]}"""
                                         WebResourceResponse(
                                             "application/json",
                                             "UTF-8",
                                             200,
                                             "OK",
                                             mapOf("Access-Control-Allow-Origin" to "*"),
-                                            ByteArrayInputStream("{}".toByteArray()),
+                                            ByteArrayInputStream(emptyAdJson.toByteArray()),
                                         )
                                     } else {
                                         WebResourceResponse(

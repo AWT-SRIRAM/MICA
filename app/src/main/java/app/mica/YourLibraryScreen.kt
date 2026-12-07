@@ -1458,6 +1458,7 @@ fun EmptyNotice(text: String, palette: AppPalette) {
     }
 }
 
+private const val MICA_PASTE_BASE_URL = "" // Optional deployed Cloudflare Worker URL (e.g. https://mica-paste.example.workers.dev)
 private val playlistShareLinkCache = android.util.LruCache<String, String>(32)
 
 /** Builds a short clickable https:// link for any MICA playlist (falls back to mica://p?c=... if offline). */
@@ -1491,13 +1492,37 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
     )
     val payload = "MICA:PLAYLIST:$encoded"
     playlistShareLinkCache.get(payload)?.let { return it }
-    val shareUrl = if (encoded.length <= 2400) {
+    val inlineUrl = if (encoded.length <= 2400) {
         "https://awt-sriram.github.io/MICA/p?c=$encoded"
     } else {
         "https://awt-sriram.github.io/MICA/p#c=$encoded"
     }
-    playlistShareLinkCache.put(payload, shareUrl)
-    return shareUrl
+    val workerBase = MICA_PASTE_BASE_URL.trimEnd('/')
+    if (inlineUrl.length > 41 && workerBase.isNotBlank()) {
+        val workerId = runCatching {
+            val payloadBytes = payload.toByteArray(Charsets.UTF_8)
+            val conn = (java.net.URL("$workerBase/p").openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 4000
+                readTimeout = 4000
+                doOutput = true
+                setFixedLengthStreamingMode(payloadBytes.size)
+                setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+            }
+            conn.outputStream.use { it.write(payloadBytes) }
+            if (conn.responseCode in 200..299) {
+                val respText = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+                org.json.JSONObject(respText).optString("id").takeIf { it.isNotBlank() }
+            } else null
+        }.getOrNull()
+        if (workerId != null) {
+            val shortUrl = "https://awt-sriram.github.io/MICA/p?id=$workerId"
+            playlistShareLinkCache.put(payload, shortUrl)
+            return shortUrl
+        }
+    }
+    playlistShareLinkCache.put(payload, inlineUrl)
+    return inlineUrl
 }
 
 private fun loadAllMicaPlaylists(context: Context, dao: PlayerDao): List<String> {
@@ -1598,11 +1623,15 @@ fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
     var resolved = Regex("""(?:https?://[^\s]+|mica://[^\s]+|MICA:PLAYLIST:[A-Za-z0-9_-]+)""")
         .find(trimmedInput)?.value ?: trimmedInput
     val parsedInput = runCatching { Uri.parse(resolved) }.getOrNull()
+    val customPasteId = parsedInput?.getQueryParameter("id")?.takeIf { it.isNotBlank() }
+        ?: Regex("""[?&]id=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
     val shortDpasteId = parsedInput?.getQueryParameter("d")?.takeIf { it.isNotBlank() }
         ?: Regex("""[?&]d=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
     val shortPasteRsId = parsedInput?.getQueryParameter("r")?.takeIf { it.isNotBlank() }
         ?: Regex("""[?&]r=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
+    val workerBase = MICA_PASTE_BASE_URL.trimEnd('/')
     val shortFetchUrl = when {
+        customPasteId != null && workerBase.isNotBlank() -> "$workerBase/p/$customPasteId"
         shortDpasteId != null -> "https://dpaste.org/$shortDpasteId/raw"
         shortPasteRsId != null -> "https://paste.rs/$shortPasteRsId"
         resolved.startsWith("https://paste.rs/", ignoreCase = true) ||
