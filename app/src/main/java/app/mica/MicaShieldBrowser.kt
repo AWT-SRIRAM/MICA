@@ -387,6 +387,9 @@ fun MicaShieldBrowserScreen(
         onDispose { }
     }
 
+    val isYouTube = currentUrl.contains("youtube.com", ignoreCase = true) || currentUrl.contains("youtu.be", ignoreCase = true)
+    val isShorts = currentUrl.contains("/shorts", ignoreCase = true)
+
     var lastNonShortsUrl by remember {
         mutableStateOf(if (initialUrl.contains("/shorts", ignoreCase = true)) "" else initialUrl)
     }
@@ -466,9 +469,6 @@ fun MicaShieldBrowserScreen(
             webViewRef?.destroy()
         }
     }
-
-    val isYouTube = currentUrl.contains("youtube.com", ignoreCase = true) || currentUrl.contains("youtu.be", ignoreCase = true)
-    val isShorts = currentUrl.contains("/shorts", ignoreCase = true)
 
     androidx.compose.runtime.LaunchedEffect(currentUrl) {
         if (currentUrl.isNotBlank() && !isShorts) {
