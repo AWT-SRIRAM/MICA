@@ -387,6 +387,32 @@ fun MicaShieldBrowserScreen(
         onDispose { }
     }
 
+    var lastNonShortsUrl by remember {
+        mutableStateOf(if (initialUrl.contains("/shorts", ignoreCase = true)) "" else initialUrl)
+    }
+
+    fun exitShortsInOneStep() {
+        val wv = webViewRef ?: run { onBack(); return }
+        val list = wv.copyBackForwardList()
+        val currIdx = list.currentIndex
+        var stepBack = -1
+        while (currIdx + stepBack >= 0) {
+            val itemUrl = list.getItemAtIndex(currIdx + stepBack).url.orEmpty()
+            val host = runCatching { Uri.parse(itemUrl).host }.getOrNull()
+            if (itemUrl.contains("/shorts", ignoreCase = true) || MicaAdShield.isAdHost(host) || itemUrl == currentUrl) {
+                stepBack--
+            } else {
+                break
+            }
+        }
+        when {
+            currIdx + stepBack >= 0 -> wv.goBackOrForward(stepBack)
+            lastNonShortsUrl.isNotBlank() -> wv.loadUrl(lastNonShortsUrl)
+            initialUrl.isNotBlank() && !initialUrl.contains("/shorts", ignoreCase = true) -> wv.loadUrl(initialUrl)
+            else -> onBack()
+        }
+    }
+
     fun navigateBackSafely() {
         val wv = webViewRef ?: run { onBack(); return }
         if (!wv.canGoBack()) {
@@ -427,10 +453,10 @@ fun MicaShieldBrowserScreen(
     }
 
     BackHandler {
-        if (fullscreenView != null) {
-            exitFullscreen()
-        } else {
-            navigateBackSafely()
+        when {
+            fullscreenView != null -> exitFullscreen()
+            isShorts -> exitShortsInOneStep()
+            else -> navigateBackSafely()
         }
     }
 
@@ -444,14 +470,24 @@ fun MicaShieldBrowserScreen(
     val isYouTube = currentUrl.contains("youtube.com", ignoreCase = true) || currentUrl.contains("youtu.be", ignoreCase = true)
     val isShorts = currentUrl.contains("/shorts", ignoreCase = true)
 
-    androidx.compose.runtime.LaunchedEffect(isShorts) {
+    androidx.compose.runtime.LaunchedEffect(currentUrl) {
+        if (currentUrl.isNotBlank() && !isShorts) {
+            val host = runCatching { Uri.parse(currentUrl).host }.getOrNull()
+            if (!MicaAdShield.isAdHost(host)) {
+                lastNonShortsUrl = currentUrl
+            }
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(isShorts, fullscreenView) {
         browserActivity?.let { act ->
             val controller = androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView)
-            if (isShorts) {
-                controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            } else if (fullscreenView == null) {
+            if (fullscreenView == null) {
                 controller.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                if (isShorts) {
+                    controller.isAppearanceLightStatusBars = false
+                    controller.isAppearanceLightNavigationBars = false
+                }
             }
         }
     }
@@ -469,9 +505,9 @@ fun MicaShieldBrowserScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0A0E1A))
+            .background(if (isShorts) Color.Black else Color(0xFF0A0E1A))
             .then(
-                if (isShorts) Modifier
+                if (fullscreenView != null) Modifier
                 else Modifier.statusBarsPadding().navigationBarsPadding()
             )
     ) {
@@ -631,6 +667,15 @@ fun MicaShieldBrowserScreen(
                             }
 
                             @JavascriptInterface
+                            fun onUrlChanged(newUrl: String) {
+                                if (isSafeHttpUrl(newUrl)) {
+                                    post {
+                                        currentUrl = newUrl
+                                    }
+                                }
+                            }
+
+                            @JavascriptInterface
                             fun onYouTubeWatch(watchUrl: String, watchTitle: String) {
                                 post {
                                     if (isSafeHttpUrl(watchUrl) && isYouTubeWatchUrl(watchUrl)) {
@@ -772,6 +817,30 @@ fun MicaShieldBrowserScreen(
                                 (function() {
                                     if (window._micaTimedTextHooked) return;
                                     window._micaTimedTextHooked = true;
+                                    try {
+                                        var notifyUrl = function() {
+                                            if (window.MicaSniffer && window.MicaSniffer.onUrlChanged) {
+                                                window.MicaSniffer.onUrlChanged(window.location.href);
+                                            }
+                                        };
+                                        var origPush = history.pushState;
+                                        if (origPush) {
+                                            history.pushState = function() {
+                                                var r = origPush.apply(this, arguments);
+                                                notifyUrl();
+                                                return r;
+                                            };
+                                        }
+                                        var origReplace = history.replaceState;
+                                        if (origReplace) {
+                                            history.replaceState = function() {
+                                                var r = origReplace.apply(this, arguments);
+                                                notifyUrl();
+                                                return r;
+                                            };
+                                        }
+                                        window.addEventListener('popstate', notifyUrl);
+                                    } catch (_) {}
                                     window._micaCaptionCache = {};
                                     window._micaCaptionKeys = [];
                                     window._micaPendingPrefetch = {};

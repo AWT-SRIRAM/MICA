@@ -1,3 +1,8 @@
+## v1.0.9
+- Kept dark #000000 system status and navigation bars visible on YouTube Shorts for authentic fit without notch clipping
+- Added one-gesture back exit from YouTube Shorts (skips all swiped Shorts history in one step)
+- Instant SPA URL tracking across Shorts swipes via pushState, replaceState, and popstate hooks
+
 ## v1.0.8
 - Fixed long-video captions disappearing after 10 minutes (chunk merging, srv3/VTT parsing, overlap-safe lookup, fullscreen re-attach)
 - Fixed shared playlist links opening and immediately closing MICA (singleTask launchMode, IO-thread auto-save, HTTP 200 handoff pages)
