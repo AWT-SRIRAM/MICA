@@ -1,3 +1,7 @@
+## v1.1.0
+- Each YouTube Short now shows its own captions instead of keeping the first Short's captions
+- Shared playlist links now work everywhere: tapping a link, sharing to MICA, or pasting in Import Playlist
+
 ## v1.0.9
 - YouTube Shorts now fits cleanly on your screen without hiding buttons behind the camera notch or bottom bar
 - Swipe back once to leave YouTube Shorts right away instead of going back through every Short you watched

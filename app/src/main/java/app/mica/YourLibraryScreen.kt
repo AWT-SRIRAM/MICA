@@ -664,7 +664,33 @@ fun YourLibraryScreen(
                         isImportingSpotify = true
                         importError = null
                         scope.launch(Dispatchers.IO) {
-                            var resolvedInput = url.trim()
+                            val resolvedInput = url.trim()
+                            val isMicaLink = resolvedInput.contains("awt-sriram.github.io/MICA", ignoreCase = true) ||
+                                resolvedInput.contains("mica://", ignoreCase = true) ||
+                                resolvedInput.contains("MICA:PLAYLIST:", ignoreCase = true) ||
+                                resolvedInput.contains("dpaste.org/", ignoreCase = true) ||
+                                resolvedInput.contains("paste.rs/", ignoreCase = true)
+                            if (isMicaLink) {
+                                val deep = resolveMicaDeepLink(context, resolvedInput)
+                                if (deep is MicaDeepLinkResult.Playlist) {
+                                    val targetPl = customPlaylistName.trim().ifBlank { deep.name }
+                                    val (savedName, addedCount) = saveSharedPlaylistToLibrary(context, targetPl, deep.tracks)
+                                    val dao = Store.db(context).dao()
+                                    val updatedPlaylists = dao.playlists().filter { it != "Favorites" }
+                                    withContext(Dispatchers.Main) {
+                                        playlists = updatedPlaylists
+                                        isImportingSpotify = false
+                                        showImportSpotifyDialog = false
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            if (addedCount > 0) "Imported $addedCount songs into \"$savedName\""
+                                            else "Opened \"$savedName\"",
+                                            android.widget.Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                    return@launch
+                                }
+                            }
                             if (resolvedInput.startsWith("https://paste.rs/", ignoreCase = true) ||
                                 resolvedInput.startsWith("http://paste.rs/", ignoreCase = true) ||
                                 resolvedInput.startsWith("https://dpaste.org/", ignoreCase = true)
@@ -1465,7 +1491,7 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
     )
     val payload = "MICA:PLAYLIST:$encoded"
     playlistShareLinkCache.get(payload)?.let { return it }
-    if (encoded.length <= 280) {
+    if (encoded.length <= 1800) {
         val directUrl = "https://awt-sriram.github.io/MICA/p?c=$encoded"
         playlistShareLinkCache.put(payload, directUrl)
         return directUrl
@@ -1613,7 +1639,9 @@ fun saveSharedPlaylistToLibrary(
 
 /** Resolves a mica://, paste.rs, dpaste.org, or awt-sriram.github.io/MICA link into a MICA song or playlist. */
 fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
-    var resolved = rawUri.trim()
+    val trimmedInput = rawUri.trim()
+    var resolved = Regex("""(?:https?://[^\s]+|mica://[^\s]+|MICA:PLAYLIST:[A-Za-z0-9_-]+)""")
+        .find(trimmedInput)?.value ?: trimmedInput
     val parsedInput = runCatching { Uri.parse(resolved) }.getOrNull()
     val shortDpasteId = parsedInput?.getQueryParameter("d")?.takeIf { it.isNotBlank() }
         ?: Regex("""[?&]d=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
@@ -1630,15 +1658,20 @@ fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
         else -> null
     }
     if (shortFetchUrl != null) {
-        val fetched = runCatching {
-            val c = (java.net.URL(shortFetchUrl).openConnection() as java.net.HttpURLConnection).apply {
-                connectTimeout = 6000
-                readTimeout = 6000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "MICA-Android/1.0")
-            }
-            if (c.responseCode in 200..299) c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() } else null
-        }.getOrNull()
+        var fetched: String? = null
+        for (attempt in 0..1) {
+            fetched = runCatching {
+                val c = (java.net.URL(shortFetchUrl).openConnection() as java.net.HttpURLConnection).apply {
+                    connectTimeout = 6000
+                    readTimeout = 6000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36")
+                    setRequestProperty("Accept", "text/plain,*/*;q=0.8")
+                }
+                if (c.responseCode in 200..299) c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() } else null
+            }.getOrNull()
+            if (!fetched.isNullOrBlank()) break
+        }
         if (!fetched.isNullOrBlank()) resolved = fetched
     }
 
@@ -1658,8 +1691,19 @@ fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
         return runCatching {
             val rawBytes = Base64.decode(cParam, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
             val inflater = java.util.zip.Inflater(true)
-            val text = java.util.zip.InflaterInputStream(java.io.ByteArrayInputStream(rawBytes), inflater)
-                .bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(4096)
+            java.util.zip.InflaterInputStream(java.io.ByteArrayInputStream(rawBytes), inflater).use { iis ->
+                var total = 0
+                while (true) {
+                    val read = iis.read(buf)
+                    if (read <= 0) break
+                    total += read
+                    if (total > 512 * 1024) error("Payload too large")
+                    out.write(buf, 0, read)
+                }
+            }
+            val text = out.toString("UTF-8")
             val lines = text.split('\n')
             val plTitle = lines.firstOrNull()?.trim()?.ifBlank { "Shared MICA Playlist" } ?: "Shared MICA Playlist"
             val trackLines = lines.drop(1).filter { it.isNotBlank() }

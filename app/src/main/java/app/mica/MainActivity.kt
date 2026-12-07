@@ -669,6 +669,17 @@ class MainActivity : ComponentActivity() {
             }
             if (incoming.type == "text/plain" || incoming.hasExtra(Intent.EXTRA_TEXT)) {
                 val shared = incoming.getStringExtra(Intent.EXTRA_TEXT) ?: return
+                val isSharedMica = shared.contains("awt-sriram.github.io/MICA", true) ||
+                    shared.contains("mica://", true) ||
+                    shared.contains("MICA:PLAYLIST:", true) ||
+                    shared.contains("dpaste.org/", true) ||
+                    shared.contains("paste.rs/", true)
+                if (isSharedMica) {
+                    val extracted = Regex("""(?:https?://[^\s]+|mica://[^\s]+|MICA:PLAYLIST:[A-Za-z0-9_-]+)""")
+                        .find(shared)?.value ?: shared.trim()
+                    pendingUri = Uri.parse(extracted)
+                    return
+                }
                 val normalized = PlaybackRules.normalizeStreamUrl(shared)
                 if (PlaybackRules.isStreamUrl(normalized)) {
                     pendingUri = Uri.parse(normalized)
@@ -693,11 +704,22 @@ class MainActivity : ComponentActivity() {
                 if (streamUri != null) return@run streamUri
                 if (intent.type == "text/plain" || intent.hasExtra(Intent.EXTRA_TEXT)) {
                     val shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: ""
-                    val normalized = PlaybackRules.normalizeStreamUrl(shared)
-                    if (PlaybackRules.isStreamUrl(normalized)) Uri.parse(normalized)
-                    else {
-                        pendingStreamPrompt = shared.trim()
-                        null
+                    val isSharedMica = shared.contains("awt-sriram.github.io/MICA", true) ||
+                        shared.contains("mica://", true) ||
+                        shared.contains("MICA:PLAYLIST:", true) ||
+                        shared.contains("dpaste.org/", true) ||
+                        shared.contains("paste.rs/", true)
+                    if (isSharedMica) {
+                        val extracted = Regex("""(?:https?://[^\s]+|mica://[^\s]+|MICA:PLAYLIST:[A-Za-z0-9_-]+)""")
+                            .find(shared)?.value ?: shared.trim()
+                        Uri.parse(extracted)
+                    } else {
+                        val normalized = PlaybackRules.normalizeStreamUrl(shared)
+                        if (PlaybackRules.isStreamUrl(normalized)) Uri.parse(normalized)
+                        else {
+                            pendingStreamPrompt = shared.trim()
+                            null
+                        }
                     }
                 } else null
             } else null
@@ -726,7 +748,8 @@ class MainActivity : ComponentActivity() {
                 uriStr.startsWith("http://paste.rs/", ignoreCase = true) ||
                 uriStr.startsWith("https://dpaste.org/", ignoreCase = true) ||
                 uriStr.startsWith("http://dpaste.org/", ignoreCase = true) ||
-                uriStr.startsWith("https://awt-sriram.github.io/MICA", ignoreCase = true)
+                uriStr.startsWith("https://awt-sriram.github.io/MICA", ignoreCase = true) ||
+                uriStr.startsWith("MICA:PLAYLIST:", ignoreCase = true)
             if (isMicaDeepLink) {
                 when (val deepResult = withContext(Dispatchers.IO) { resolveMicaDeepLink(this@MainActivity, uriStr) }) {
                     is MicaDeepLinkResult.Song -> {
