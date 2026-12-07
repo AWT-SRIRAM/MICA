@@ -225,7 +225,8 @@ class MainActivity : ComponentActivity() {
     var pipSourceRect by mutableStateOf<android.graphics.Rect?>(null)
     var pendingTargetTab by mutableStateOf<String?>(null)
     var targetTabTrigger by mutableIntStateOf(0)
-    var pendingPlaylistPreview by mutableStateOf<MicaDeepLinkResult.Playlist?>(null)
+    var pendingOpenPlaylist by mutableStateOf<String?>(null)
+    var playlistOpenTrigger by mutableIntStateOf(0)
     private var pendingMediaStart: Pair<List<MediaItem>, MediaItem>? = null
     private var closing = false
     private var manualOrientationFor: String? = null
@@ -591,8 +592,15 @@ class MainActivity : ComponentActivity() {
         }
         handleWidgetPlayback(intent)
         extractIncomingMedia(intent)
-        startService(Intent(this, PlaybackService::class.java))
+        runCatching { startService(Intent(this, PlaybackService::class.java)) }
         bindService(Intent(this, PlaybackService::class.java), connection, BIND_AUTO_CREATE)
+        pendingUri?.let { uri ->
+            val uStr = uri.toString()
+            if (uStr.startsWith("mica://p", true) || uStr.contains("awt-sriram.github.io/MICA/p", true)) {
+                pendingUri = null
+                openIncomingUri(uri)
+            }
+        }
         reload()
         contentResolver.registerContentObserver(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, mediaObserver)
         contentResolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, mediaObserver)
@@ -711,6 +719,7 @@ class MainActivity : ComponentActivity() {
 
     private fun openIncomingUri(uri: Uri) {
         lifecycleScope.launch {
+            runCatching {
             val uriStr = uri.toString()
             val isMicaDeepLink = uriStr.startsWith("mica://", ignoreCase = true) ||
                 uriStr.startsWith("https://paste.rs/", ignoreCase = true) ||
@@ -751,7 +760,19 @@ class MainActivity : ComponentActivity() {
                         return@launch
                     }
                     is MicaDeepLinkResult.Playlist -> {
-                        pendingPlaylistPreview = deepResult
+                        val (savedName, addedCount) = withContext(Dispatchers.IO) {
+                            saveSharedPlaylistToLibrary(this@MainActivity, deepResult.name, deepResult.tracks)
+                        }
+                        activeBrowserUrl = null
+                        showPlayer = false
+                        pendingTargetTab = "Library"
+                        targetTabTrigger++
+                        pendingOpenPlaylist = savedName
+                        playlistOpenTrigger++
+                        toast(
+                            if (addedCount > 0) "Saved $addedCount songs to \"$savedName\""
+                            else "Opened \"$savedName\""
+                        )
                         return@launch
                     }
                     null -> {
@@ -817,6 +838,9 @@ class MainActivity : ComponentActivity() {
                 Library.opened(this@MainActivity, uri)
             }
             startMedia(listOf(item), item)
+            }.onFailure {
+                toast("Unable to open link")
+            }
         }
     }
 
@@ -1358,6 +1382,15 @@ fun App(activity: MainActivity) {
         }
     }
 
+    LaunchedEffect(activity.playlistOpenTrigger) {
+        activity.pendingOpenPlaylist?.let { plName ->
+            tab = "Library"
+            refresh++
+            activePlaylist = plName
+            activity.pendingOpenPlaylist = null
+        }
+    }
+
     LaunchedEffect(activity.pendingStreamPrompt) {
         val incoming = activity.pendingStreamPrompt
         if (incoming != null) {
@@ -1435,81 +1468,6 @@ fun App(activity: MainActivity) {
                             PlayerScreen(activity, activeService, state)
                         }
                     } else {
-                        activity.pendingPlaylistPreview?.let { preview ->
-                            AlertDialog(
-                                onDismissRequest = { activity.pendingPlaylistPreview = null },
-                                containerColor = palette.surface,
-                                title = {
-                                    Column {
-                                        Text("Shared Playlist", color = palette.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                        Text(preview.name, color = palette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${preview.tracks.size} songs", color = palette.textSecondary, fontSize = 12.5.sp)
-                                    }
-                                },
-                                text = {
-                                    Column(
-                                        Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        preview.tracks.forEachIndexed { idx, tr ->
-                                            Text(
-                                                "${idx + 1}. ${tr.title}",
-                                                color = palette.textPrimary,
-                                                fontSize = 13.sp,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                },
-                                confirmButton = {
-                                    Button(
-                                        onClick = {
-                                            val items = preview.tracks.map { tr ->
-                                                val songTitle = tr.title.substringBefore(" • ").trim()
-                                                MediaItem(
-                                                    uri = tr.uri,
-                                                    title = songTitle.ifBlank { tr.title },
-                                                    artist = tr.artist,
-                                                    audio = true,
-                                                    folder = preview.name,
-                                                )
-                                            }
-                                            activity.pendingPlaylistPreview = null
-                                            if (items.isNotEmpty()) {
-                                                tab = "Audio"
-                                                activity.startMedia(items, items.first())
-                                                activity.showPlayer = true
-                                            }
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color.White),
-                                    ) {
-                                        Text("Play Now", fontWeight = FontWeight.SemiBold)
-                                    }
-                                },
-                                dismissButton = {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        TextButton(onClick = { activity.pendingPlaylistPreview = null }) {
-                                            Text("Close", color = palette.textSecondary)
-                                        }
-                                        TextButton(
-                                            onClick = {
-                                                val (savedName, addedCount) = saveSharedPlaylistToLibrary(activity, preview.name, preview.tracks)
-                                                activity.pendingPlaylistPreview = null
-                                                refresh++
-                                                tab = "Library"
-                                                activity.toast(
-                                                    if (addedCount > 0) "Saved $addedCount songs to \"$savedName\""
-                                                    else "\"$savedName\" is already in Library"
-                                                )
-                                            },
-                                        ) {
-                                            Text("Save to Library", color = palette.accent, fontWeight = FontWeight.SemiBold)
-                                        }
-                                    }
-                                },
-                            )
-                        }
                         Box(Modifier.fillMaxSize()) {
                             LibraryHome(
                                 activity = activity,

@@ -1,3 +1,7 @@
+## v1.0.8
+- Fixed long-video captions disappearing after 10 minutes (chunk merging, srv3/VTT parsing, overlap-safe lookup, fullscreen re-attach)
+- Fixed shared playlist links opening and immediately closing MICA (singleTask launchMode, IO-thread auto-save, HTTP 200 handoff pages)
+
 ## v1.0.7
 - Instant YouTube and Shorts captions via playerResponse and reel_item_watch prefetch with per-video cache
 - Fixed Open in MICA deep-link guard so webpage links never open a blank video player

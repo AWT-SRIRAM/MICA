@@ -150,9 +150,7 @@
       var hash = window.location.hash || "";
       var params = new URLSearchParams(search);
       var hasDeepPayload = !!(search && (params.get("c") || params.get("d") || params.get("r") || params.get("t") || params.get("v") || params.get("id") || params.get("url")));
-      var hostPath = window.location.host + path + search + hash;
       var releaseUrl = "https://github.com/AWT-SRIRAM/MICA/releases/latest";
-      var intentUrl = "intent://" + hostPath + "#Intent;scheme=https;package=app.mica;S.browser_fallback_url=" + encodeURIComponent(releaseUrl) + ";end";
       var isPlaylist = !!(params.get("c") || params.get("d") || params.get("r"));
       var micaUrl = params.get("d")
         ? ("mica://p?d=" + encodeURIComponent(params.get("d")))
@@ -161,6 +159,7 @@
           : (params.get("c")
             ? ("mica://p?c=" + encodeURIComponent(params.get("c")))
             : (params.get("t") ? ("mica://s" + search) : ("mica://open" + search))));
+      var intentUrl = "intent://" + micaUrl.replace(/^mica:\/\//, "") + "#Intent;scheme=mica;package=app.mica;S.browser_fallback_url=" + encodeURIComponent(releaseUrl) + ";end";
 
       var title = params.get("t") || params.get("title") || "";
       var artist = params.get("a") || params.get("artist") || "";

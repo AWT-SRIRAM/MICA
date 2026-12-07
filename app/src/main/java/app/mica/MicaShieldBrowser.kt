@@ -786,10 +786,27 @@ fun MicaShieldBrowserScreen(
                                         } catch (_) {}
                                         return window.location.pathname || 'default';
                                     };
-                                    window._micaCacheCues = function(vid, cues) {
-                                        if (!vid || !cues || cues.length === 0) return;
-                                        cues.sort(function(a, b) { return a.startMs - b.startMs; });
-                                        window._micaCaptionCache[vid] = cues;
+                                    window._micaCacheCues = function(vid, newCues) {
+                                        if (!vid || !newCues || newCues.length === 0) return;
+                                        var existing = window._micaCaptionCache[vid] || [];
+                                        var seen = {};
+                                        var merged = [];
+                                        for (var i = 0; i < existing.length; i++) {
+                                            var eKey = existing[i].startMs + '::' + existing[i].text;
+                                            if (!seen[eKey]) { seen[eKey] = true; merged.push(existing[i]); }
+                                        }
+                                        for (var j = 0; j < newCues.length; j++) {
+                                            var nKey = newCues[j].startMs + '::' + newCues[j].text;
+                                            if (!seen[nKey]) { seen[nKey] = true; merged.push(newCues[j]); }
+                                        }
+                                        merged.sort(function(a, b) { return a.startMs - b.startMs; });
+                                        var runMax = 0;
+                                        for (var k = 0; k < merged.length; k++) {
+                                            if (merged[k].endMs > runMax) runMax = merged[k].endMs;
+                                            merged[k].maxEndSoFar = runMax;
+                                        }
+                                        merged._maxCueEndMs = runMax;
+                                        window._micaCaptionCache[vid] = merged;
                                         var idx = window._micaCaptionKeys.indexOf(vid);
                                         if (idx !== -1) window._micaCaptionKeys.splice(idx, 1);
                                         window._micaCaptionKeys.push(vid);
@@ -798,13 +815,19 @@ fun MicaShieldBrowserScreen(
                                             delete window._micaCaptionCache[old];
                                         }
                                         if (vid === window._micaCurrentYtVideoId()) {
-                                            window._micaYtTimedTextCues = cues;
+                                            window._micaYtTimedTextCues = merged;
                                         }
+                                    };
+                                    window._micaParseVttTime = function(ts) {
+                                        var parts = String(ts || '').trim().replace(',', '.').split(':');
+                                        if (parts.length === 3) return (parseFloat(parts[0]) * 3600 + parseFloat(parts[1]) * 60 + parseFloat(parts[2])) * 1000;
+                                        if (parts.length === 2) return (parseFloat(parts[0]) * 60 + parseFloat(parts[1])) * 1000;
+                                        return 0;
                                     };
                                     window._micaParseTimedTextBody = function(body, vidOverride) {
                                         try {
                                             var t = (body || '').trim();
-                                            if (!t) return;
+                                            if (!t) return 0;
                                             var parsed = [];
                                             if (t.charAt(0) === '{') {
                                                 var j = JSON.parse(t);
@@ -813,13 +836,27 @@ fun MicaShieldBrowserScreen(
                                                     var ev = evs[i];
                                                     if (!ev || !ev.segs || typeof ev.tStartMs !== 'number') continue;
                                                     var sMs = ev.tStartMs;
-                                                    var dMs = typeof ev.dDurationMs === 'number' ? Math.max(200, ev.dDurationMs) : 2500;
+                                                    var fallbackDur = (i + 1 < evs.length && typeof evs[i + 1].tStartMs === 'number' && evs[i + 1].tStartMs > sMs)
+                                                        ? Math.min(8000, evs[i + 1].tStartMs - sMs)
+                                                        : 3000;
+                                                    var dMs = (typeof ev.dDurationMs === 'number' && ev.dDurationMs > 0) ? Math.max(250, ev.dDurationMs) : fallbackDur;
                                                     var buf = '';
                                                     for (var k = 0; k < ev.segs.length; k++) {
                                                         if (ev.segs[k] && ev.segs[k].utf8) buf += ev.segs[k].utf8;
                                                     }
                                                     buf = buf.replace(/\r/g, '').trim();
                                                     if (buf) parsed.push({ startMs: sMs, endMs: sMs + dMs, text: buf });
+                                                }
+                                            } else if (t.indexOf('<p ') !== -1 || t.indexOf('<p>') !== -1) {
+                                                var dpSrv = new DOMParser();
+                                                var docSrv = dpSrv.parseFromString(t, 'text/xml');
+                                                var pNodes = docSrv.querySelectorAll('p');
+                                                for (var p = 0; p < pNodes.length; p++) {
+                                                    var pn = pNodes[p];
+                                                    var pStart = parseFloat(pn.getAttribute('t') || '0');
+                                                    var pDur = parseFloat(pn.getAttribute('d') || '3000');
+                                                    var pTxt = (pn.textContent || '').replace(/\s+/g, ' ').trim();
+                                                    if (pTxt) parsed.push({ startMs: pStart, endMs: pStart + Math.max(250, pDur), text: pTxt });
                                                 }
                                             } else if (t.indexOf('<text') !== -1) {
                                                 var dp = new DOMParser();
@@ -830,19 +867,37 @@ fun MicaShieldBrowserScreen(
                                                     var st = parseFloat(n.getAttribute('start') || '0') * 1000;
                                                     var du = parseFloat(n.getAttribute('dur') || '2.5') * 1000;
                                                     var txt = (n.textContent || '').trim();
-                                                    if (txt) parsed.push({ startMs: st, endMs: st + du, text: txt });
+                                                    if (txt) parsed.push({ startMs: st, endMs: st + Math.max(250, du), text: txt });
+                                                }
+                                            } else if (t.indexOf('-->') !== -1) {
+                                                var blocks = t.replace(/\r/g, '').split(/\n\n+/);
+                                                for (var bi = 0; bi < blocks.length; bi++) {
+                                                    var bLines = blocks[bi].split('\n');
+                                                    for (var li = 0; li < bLines.length; li++) {
+                                                        if (bLines[li].indexOf('-->') !== -1) {
+                                                            var lr = bLines[li].split('-->');
+                                                            var vs = window._micaParseVttTime(lr[0]);
+                                                            var ve = window._micaParseVttTime((lr[1] || '').trim().split(' ')[0]);
+                                                            var vTxt = bLines.slice(li + 1).join('\n').replace(/<[^>]+>/g, '').trim();
+                                                            if (vTxt && ve > vs) parsed.push({ startMs: vs, endMs: ve, text: vTxt });
+                                                            break;
+                                                        }
+                                                    }
                                                 }
                                             }
                                             if (parsed.length > 0) {
                                                 window._micaCacheCues(vidOverride || window._micaCurrentYtVideoId(), parsed);
                                             }
-                                        } catch (_) {}
+                                            return parsed.length;
+                                        } catch (_) { return 0; }
                                     };
-                                    window._micaPrefetchFromPlayerResp = function(resp, vidHint) {
+                                    window._micaPrefetchFromPlayerResp = function(resp, vidHint, forceRetry) {
                                         try {
                                             if (!resp) return;
                                             var vid = vidHint || (resp.videoDetails && resp.videoDetails.videoId) || window._micaCurrentYtVideoId();
-                                            if (!vid || window._micaCaptionCache[vid] || window._micaPendingPrefetch[vid]) return;
+                                            if (!vid) return;
+                                            if (!forceRetry && (window._micaCaptionCache[vid] || window._micaPendingPrefetch[vid])) return;
+                                            if (forceRetry && window._micaPendingPrefetch[vid]) return;
                                             var tracks = resp.captions && resp.captions.playerCaptionsTracklistRenderer && resp.captions.playerCaptionsTracklistRenderer.captionTracks;
                                             if (!tracks || !tracks.length) return;
                                             var chosen = null;
@@ -861,24 +916,34 @@ fun MicaShieldBrowserScreen(
                                             if (u.indexOf('fmt=') === -1) u += (u.indexOf('?') === -1 ? '?' : '&') + 'fmt=json3';
                                             fetch(u, { credentials: 'include' })
                                                 .then(function(r) { return r.text(); })
-                                                .then(function(txt) { window._micaParseTimedTextBody(txt, vid); })
+                                                .then(function(txt) {
+                                                    var count = window._micaParseTimedTextBody(txt, vid);
+                                                    if (!count) delete window._micaPendingPrefetch[vid];
+                                                })
                                                 .catch(function() { delete window._micaPendingPrefetch[vid]; });
                                         } catch (_) {}
                                     };
-                                    window._micaScanPlayerCaptions = function() {
+                                    window._micaLastRetryAt = 0;
+                                    window._micaScanPlayerCaptions = function(forceRetry) {
                                         try {
                                             var vid = window._micaCurrentYtVideoId();
-                                            if (vid && window._micaCaptionCache[vid]) {
+                                            if (!forceRetry && vid && window._micaCaptionCache[vid]) {
                                                 window._micaYtTimedTextCues = window._micaCaptionCache[vid];
                                                 return;
                                             }
+                                            if (forceRetry) {
+                                                var nowTs = Date.now();
+                                                if (nowTs - (window._micaLastRetryAt || 0) < 10000) return;
+                                                window._micaLastRetryAt = nowTs;
+                                                if (vid) delete window._micaPendingPrefetch[vid];
+                                            }
                                             if (window.ytInitialPlayerResponse) {
-                                                window._micaPrefetchFromPlayerResp(window.ytInitialPlayerResponse, null);
+                                                window._micaPrefetchFromPlayerResp(window.ytInitialPlayerResponse, null, !!forceRetry);
                                             }
                                             var ps = document.querySelectorAll('#movie_player, ytm-player, #shorts-player, ytm-shorts-player');
                                             for (var i = 0; i < ps.length; i++) {
                                                 if (ps[i] && ps[i].getPlayerResponse) {
-                                                    window._micaPrefetchFromPlayerResp(ps[i].getPlayerResponse(), null);
+                                                    window._micaPrefetchFromPlayerResp(ps[i].getPlayerResponse(), null, !!forceRetry);
                                                 }
                                             }
                                         } catch (_) {}
@@ -996,14 +1061,23 @@ fun MicaShieldBrowserScreen(
                                             window._micaYtTimedTextCues = (curVid && window._micaCaptionCache && window._micaCaptionCache[curVid]) ? window._micaCaptionCache[curVid] : [];
                                             if (window._micaScanPlayerCaptions) window._micaScanPlayerCaptions();
                                         });
-                                        function hasVisibleDomCaptions() {
+                                        function hasVisibleDomCaptions(vRect) {
                                             var nodes = document.querySelectorAll('.ytp-caption-segment, .captions-text, ytm-closed-captions-overlay');
                                             for (var i = 0; i < nodes.length; i++) {
                                                 var n = nodes[i];
                                                 if (n && n.offsetParent !== null && (n.textContent || '').trim().length > 0) {
                                                     var cs = window.getComputedStyle(n);
                                                     var r = n.getBoundingClientRect();
-                                                    if (cs && cs.visibility !== 'hidden' && cs.opacity !== '0' && r.width > 2 && r.height > 2) return true;
+                                                    if (!cs || cs.visibility === 'hidden' || cs.opacity === '0' || r.width <= 2 || r.height <= 2) continue;
+                                                    if (vRect && (r.bottom < vRect.top || r.top > vRect.bottom)) continue;
+                                                    var anc = n.parentElement;
+                                                    var hiddenAnc = false;
+                                                    for (var d = 0; d < 4 && anc; d++) {
+                                                        var acs = window.getComputedStyle(anc);
+                                                        if (acs && (acs.opacity === '0' || acs.visibility === 'hidden' || acs.display === 'none')) { hiddenAnc = true; break; }
+                                                        anc = anc.parentElement;
+                                                    }
+                                                    if (!hiddenAnc) return true;
                                                 }
                                             }
                                             return false;
@@ -1047,7 +1121,7 @@ fun MicaShieldBrowserScreen(
                                                 if (overlay) { overlay.textContent = ''; overlay.style.display = 'none'; }
                                                 return;
                                             }
-                                            if (hasVisibleDomCaptions()) {
+                                            if (hasVisibleDomCaptions(vRect)) {
                                                 if (overlay) { overlay.textContent = ''; overlay.style.display = 'none'; }
                                                 return;
                                             }
@@ -1098,20 +1172,24 @@ fun MicaShieldBrowserScreen(
                                                 }
                                             }
                                             if (lines.length === 0) {
-                                                if (window._micaScanPlayerCaptions) window._micaScanPlayerCaptions();
+                                                if (window._micaScanPlayerCaptions) window._micaScanPlayerCaptions(false);
                                                 var ttCues = window._micaYtTimedTextCues;
                                                 if (ttCues && ttCues.length > 0) {
                                                     var ccExplicitlyOff = false;
-                                                    var ccBtn = document.querySelector('.ytp-subtitles-button, button[aria-label*="Captions" i], button[aria-label*="Subtitles" i]');
+                                                    var scopeRoot = host || document;
+                                                    var ccBtn = scopeRoot.querySelector('.ytp-subtitles-button, button[aria-label*="Captions" i], button[aria-label*="Subtitles" i]');
                                                     if (ccBtn && ccBtn.getAttribute('aria-pressed') === 'false') {
                                                         ccExplicitlyOff = true;
                                                     }
                                                     if (!ccExplicitlyOff) {
                                                         var nowMs = (v.currentTime || 0) * 1000;
+                                                        if (ttCues._maxCueEndMs && nowMs > ttCues._maxCueEndMs + 3000 && window._micaScanPlayerCaptions) {
+                                                            window._micaScanPlayerCaptions(true);
+                                                        }
                                                         var lo = 0, hi = ttCues.length - 1, startIdx = 0;
                                                         while (lo <= hi) {
                                                             var mid = (lo + hi) >> 1;
-                                                            if (ttCues[mid].endMs < nowMs) {
+                                                            if ((ttCues[mid].maxEndSoFar || ttCues[mid].endMs) < nowMs) {
                                                                 lo = mid + 1;
                                                             } else {
                                                                 startIdx = mid;
@@ -1135,10 +1213,12 @@ fun MicaShieldBrowserScreen(
                                                 overlay.style.display = 'none';
                                             }
                                         }
-                                        if (window._micaScanPlayerCaptions) window._micaScanPlayerCaptions();
+                                        document.addEventListener('fullscreenchange', updateYtCaptionOverlay);
+                                        document.addEventListener('webkitfullscreenchange', updateYtCaptionOverlay);
+                                        if (window._micaScanPlayerCaptions) window._micaScanPlayerCaptions(false);
                                         updateYtCaptionOverlay();
                                         setInterval(function() {
-                                            if (window._micaScanPlayerCaptions) window._micaScanPlayerCaptions();
+                                            if (window._micaScanPlayerCaptions) window._micaScanPlayerCaptions(false);
                                             updateYtCaptionOverlay();
                                         }, 500);
                                         function getCleanPageTitle() {
