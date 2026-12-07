@@ -1593,7 +1593,7 @@ fun saveSharedPlaylistToLibrary(
         else -> name.ifBlank { "Shared MICA Playlist" }
     }
     val dao = Store.db(context).dao()
-    val existingUris = dao.playlistEntries(targetName).map { it.uri }.toHashSet()
+    val existingUris = dao.entries(targetName).map { it.uri }.toHashSet()
     val now = System.currentTimeMillis()
     var addedCount = 0
     tracks.forEachIndexed { i, tr ->

@@ -1438,7 +1438,7 @@ fun App(activity: MainActivity) {
                         activity.pendingPlaylistPreview?.let { preview ->
                             AlertDialog(
                                 onDismissRequest = { activity.pendingPlaylistPreview = null },
-                                containerColor = palette.cardBg,
+                                containerColor = palette.surface,
                                 title = {
                                     Column {
                                         Text("Shared Playlist", color = palette.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
