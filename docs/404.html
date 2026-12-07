@@ -93,14 +93,19 @@
       var hostPath = window.location.host + path + search + hash;
       var releaseUrl = "https://github.com/AWT-SRIRAM/MICA/releases/latest";
       var intentUrl = "intent://" + hostPath + "#Intent;scheme=https;package=app.mica;S.browser_fallback_url=" + encodeURIComponent(releaseUrl) + ";end";
-      var micaUrl = params.get("c")
-        ? ("mica://p?c=" + encodeURIComponent(params.get("c")))
-        : (params.get("t") ? ("mica://s" + search) : ("mica://open" + search));
+      var isPlaylist = !!(params.get("c") || params.get("d") || params.get("r"));
+      var micaUrl = params.get("d")
+        ? ("mica://p?d=" + encodeURIComponent(params.get("d")))
+        : (params.get("r")
+          ? ("mica://p?r=" + encodeURIComponent(params.get("r")))
+          : (params.get("c")
+            ? ("mica://p?c=" + encodeURIComponent(params.get("c")))
+            : (params.get("t") ? ("mica://s" + search) : ("mica://open" + search))));
       var title = params.get("t") || params.get("title") || "";
       var artist = params.get("a") || params.get("artist") || "";
-      if (title || params.get("c")) {
+      if (title || isPlaylist) {
         document.getElementById("preview").style.display = "block";
-        document.getElementById("previewTag").textContent = params.get("c") ? "Shared Playlist" : "Shared Track";
+        document.getElementById("previewTag").textContent = isPlaylist ? "Shared Playlist" : "Shared Track";
         document.getElementById("previewTitle").textContent = title || "MICA Playlist";
         document.getElementById("previewSub").textContent = artist || "Tap Open in MICA to play";
       }

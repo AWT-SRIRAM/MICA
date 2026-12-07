@@ -1,3 +1,9 @@
+## v1.0.6
+- Short awt-sriram.github.io/MICA playlist links
+- Blocked YouTube Home and Feed sponsored ad cards
+- Added in-player YouTube and Shorts quality pill (Auto, 1080p, 720p, 480p, 360p)
+- Fixed YouTube and Shorts captions overlay when mobile CC button is absent
+
 ## v1.0.5
 - Complete release history added to CHANGELOG.md
 - Permanent awt-sriram.github.io/MICA links for shared songs and playlists

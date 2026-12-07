@@ -1461,7 +1461,51 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
     )
     val payload = "MICA:PLAYLIST:$encoded"
     playlistShareLinkCache.get(payload)?.let { return it }
-    val shareUrl = "https://awt-sriram.github.io/MICA/p?c=$encoded"
+    val dpasteId = runCatching {
+        val formBody = ("content=" + java.net.URLEncoder.encode(payload, "UTF-8") + "&syntax=text&expiry_days=365").toByteArray(Charsets.UTF_8)
+        val conn = (java.net.URL("https://dpaste.org/api/").openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 4000
+            readTimeout = 4000
+            doOutput = true
+            setFixedLengthStreamingMode(formBody.size)
+            setRequestProperty("User-Agent", "MICA-Android/1.0")
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+        }
+        conn.outputStream.use { it.write(formBody) }
+        if (conn.responseCode in 200..299) {
+            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+                .trim('"', '/')
+                .substringAfterLast('/')
+                .takeIf { it.isNotBlank() && it.all { ch -> ch.isLetterOrDigit() || ch == '-' || ch == '_' } }
+        } else null
+    }.getOrNull()
+    val pasteRsId = if (dpasteId == null) {
+        runCatching {
+            val payloadBytes = payload.toByteArray(Charsets.UTF_8)
+            val conn = (java.net.URL("https://paste.rs/").openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 4000
+                readTimeout = 4000
+                doOutput = true
+                setFixedLengthStreamingMode(payloadBytes.size)
+                setRequestProperty("User-Agent", "MICA-Android/1.0")
+                setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+            }
+            conn.outputStream.use { it.write(payloadBytes) }
+            if (conn.responseCode in 200..299) {
+                conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+                    .trim('/')
+                    .substringAfterLast('/')
+                    .takeIf { it.isNotBlank() && it.all { ch -> ch.isLetterOrDigit() || ch == '-' || ch == '_' } }
+            } else null
+        }.getOrNull()
+    } else null
+    val shareUrl = when {
+        dpasteId != null -> "https://awt-sriram.github.io/MICA/p?d=$dpasteId"
+        pasteRsId != null -> "https://awt-sriram.github.io/MICA/p?r=$pasteRsId"
+        else -> "https://awt-sriram.github.io/MICA/p?c=$encoded"
+    }
     playlistShareLinkCache.put(payload, shareUrl)
     return shareUrl
 }
@@ -1509,11 +1553,9 @@ fun buildMicaSongShareLink(title: String, artist: String, thumbUri: String = "")
     songShareLinkCache.get(key)?.let { return it }
     val encTitle = java.net.URLEncoder.encode(title.trim(), "UTF-8")
     val encArtist = java.net.URLEncoder.encode(artist.trim(), "UTF-8")
-    val safeThumb = if (thumbUri.startsWith("http")) java.net.URLEncoder.encode(thumbUri.trim(), "UTF-8") else ""
     val query = buildString {
         append("t=").append(encTitle)
         if (encArtist.isNotBlank()) append("&a=").append(encArtist)
-        if (safeThumb.isNotBlank()) append("&i=").append(safeThumb)
     }
     val httpsDeepLink = "https://awt-sriram.github.io/MICA/s?$query"
     songShareLinkCache.put(key, httpsDeepLink)
@@ -1528,16 +1570,21 @@ sealed class MicaDeepLinkResult {
 /** Resolves a mica://, paste.rs, dpaste.org, or awt-sriram.github.io/MICA link into a MICA song or playlist. */
 fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
     var resolved = rawUri.trim()
-    if (resolved.startsWith("https://paste.rs/", ignoreCase = true) ||
-        resolved.startsWith("http://paste.rs/", ignoreCase = true) ||
+    val shortDpasteId = Regex("""[?&]d=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
+    val shortPasteRsId = Regex("""[?&]r=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
+    val shortFetchUrl = when {
+        shortDpasteId != null -> "https://dpaste.org/$shortDpasteId/raw"
+        shortPasteRsId != null -> "https://paste.rs/$shortPasteRsId"
+        resolved.startsWith("https://paste.rs/", ignoreCase = true) ||
+            resolved.startsWith("http://paste.rs/", ignoreCase = true) -> resolved
         resolved.startsWith("https://dpaste.org/", ignoreCase = true) ||
-        resolved.startsWith("http://dpaste.org/", ignoreCase = true)
-    ) {
-        val fetchUrl = if (resolved.contains("dpaste.org/", ignoreCase = true) && !resolved.endsWith("/raw")) {
-            resolved.trimEnd('/') + "/raw"
-        } else resolved
+            resolved.startsWith("http://dpaste.org/", ignoreCase = true) ->
+            if (!resolved.endsWith("/raw")) resolved.trimEnd('/') + "/raw" else resolved
+        else -> null
+    }
+    if (shortFetchUrl != null) {
         val fetched = runCatching {
-            val c = (java.net.URL(fetchUrl).openConnection() as java.net.HttpURLConnection).apply {
+            val c = (java.net.URL(shortFetchUrl).openConnection() as java.net.HttpURLConnection).apply {
                 connectTimeout = 6000
                 readTimeout = 6000
                 instanceFollowRedirects = true

@@ -135,6 +135,12 @@ object MicaAdShield {
         [class*='mobile-app'],
         ytm-promoted-sparkles-web-renderer, ytd-ad-slot-renderer,
         ytd-promoted-sparkles-web-renderer, ytm-companion-ad-renderer,
+        ytm-ad-slot-renderer, ytm-in-feed-ad-layout-renderer,
+        ytm-ad-inline-playback-meta-block, ytm-promoted-video-renderer,
+        ytm-promoted-sparkles-text-search-renderer, ad-slot-renderer,
+        ytd-in-feed-ad-layout-renderer, [data-ad-slot],
+        ytm-rich-item-renderer:has(ytm-ad-slot-renderer),
+        ytm-item-section-renderer:has(ytm-ad-slot-renderer),
         .ytp-ad-module, .ytp-ad-overlay-container, #player-ads,
         ytm-mealbar-promo-renderer, ytd-banner-promo-renderer { 
             display: none !important; 
@@ -182,7 +188,23 @@ object MicaAdShield {
                     el.click();
                 } catch (e) { try { el.click(); } catch (_) {} }
             }
+            function hideFeedAds() {
+                var adNodes = document.querySelectorAll('ytm-ad-slot-renderer, ytm-in-feed-ad-layout-renderer, ytm-promoted-sparkles-web-renderer, ytm-promoted-video-renderer, ad-slot-renderer');
+                for (var a = 0; a < adNodes.length; a++) {
+                    var host = adNodes[a].closest('ytm-rich-item-renderer, ytm-item-section-renderer, ytm-video-with-context-renderer') || adNodes[a];
+                    host.style.setProperty('display', 'none', 'important');
+                }
+                var badges = document.querySelectorAll('badge-shape-wiz__text, .ytm-badge-and-byline-renderer, [aria-label*="Sponsored" i]');
+                for (var b = 0; b < badges.length; b++) {
+                    var label = ((badges[b].textContent || '') + ' ' + (badges[b].getAttribute('aria-label') || '')).trim().toLowerCase();
+                    if (label === 'sponsored' || label.indexOf('sponsored') === 0) {
+                        var card = badges[b].closest('ytm-rich-item-renderer, ytm-item-section-renderer, ytm-video-with-context-renderer');
+                        if (card) card.style.setProperty('display', 'none', 'important');
+                    }
+                }
+            }
             function skipAd() {
+                hideFeedAds();
                 var skipSelectors = '.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, ytm-skip-ad-button, .ytp-ad-skip-button-slot button, [id^="skip-button"] button, button[aria-label*="Skip" i]';
                 var btns = document.querySelectorAll(skipSelectors);
                 for (var i = 0; i < btns.length; i++) { fireClick(btns[i]); }
@@ -259,6 +281,19 @@ fun MicaShieldBrowserScreen(
     var fullscreenCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     val browserContext = androidx.compose.ui.platform.LocalContext.current
     val browserSubStyle = remember { SubtitleStyle.load(browserContext) }
+    var ytQuality by remember { mutableStateOf(Store.prefs(browserContext).getString("yt_preferred_quality", "auto") ?: "auto") }
+    var showQualityMenu by remember { mutableStateOf(false) }
+    fun buildYtQualityJs(q: String): String {
+        val safeQ = if (q == "auto") "auto" else q
+        return "(function(){try{var q='$safeQ';" +
+            "if(q==='auto'){localStorage.removeItem('yt-player-quality');}" +
+            "else{localStorage.setItem('yt-player-quality',JSON.stringify({data:q,expiration:Date.now()+2592000000,creation:Date.now()}));}" +
+            "var ps=document.querySelectorAll('#movie_player,ytm-player,#shorts-player,ytm-shorts-player');" +
+            "for(var i=0;i<ps.length;i++){var p=ps[i];" +
+            "if(q!=='auto'&&p.setPlaybackQualityRange){p.setPlaybackQualityRange(q,q);}" +
+            "if(q!=='auto'&&p.setPlaybackQuality){p.setPlaybackQuality(q);}}" +
+            "}catch(_){}})();"
+    }
     fun pushBrowserSubtitleCss(style: SubtitleStyle) {
         val cssJs = "(function(){var el=document.getElementById('mica-subtitle-style-css');" +
             "if(!el){el=document.createElement('style');el.id='mica-subtitle-style-css';el.type='text/css';" +
@@ -646,6 +681,7 @@ fun MicaShieldBrowserScreen(
                                     "(document.head || document.documentElement).appendChild(s); } })();"
                                 view?.evaluateJavascript(cssCode, null)
                                 view?.evaluateJavascript(MicaAdShield.YOUTUBE_SKIP_SCRIPT, null)
+                                view?.evaluateJavascript(buildYtQualityJs(ytQuality), null)
                             }
 
                             override fun shouldInterceptRequest(
@@ -811,6 +847,7 @@ fun MicaShieldBrowserScreen(
                                 currentUrl = url.orEmpty()
                                 canGoBack = view?.canGoBack() == true
                                 view?.evaluateJavascript(timedTextHookJs, null)
+                                view?.evaluateJavascript(buildYtQualityJs(ytQuality), null)
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
@@ -839,18 +876,9 @@ fun MicaShieldBrowserScreen(
                                     view?.evaluateJavascript(primeJs, null)
                                 }
 
-                                // Inject YouTube skip script
+                                // Inject YouTube skip script & preferred quality
                                 view?.evaluateJavascript(MicaAdShield.YOUTUBE_SKIP_SCRIPT, null)
-                                val prefQ = Store.prefs(browserContext).getString("yt_preferred_quality", "auto") ?: "auto"
-                                if (prefQ != "auto") {
-                                    val qJs = "(function(){try{var q='$prefQ';" +
-                                        "localStorage.setItem('yt-player-quality',JSON.stringify({data:q,expiration:Date.now()+2592000000,creation:Date.now()}));" +
-                                        "var p=document.getElementById('movie_player')||document.querySelector('ytm-player,ytm-shorts-player');" +
-                                        "if(p&&p.setPlaybackQualityRange){p.setPlaybackQualityRange(q,q);}" +
-                                        "if(p&&p.setPlaybackQuality){p.setPlaybackQuality(q);}" +
-                                        "}catch(_){}})();"
-                                    view?.evaluateJavascript(qJs, null)
-                                }
+                                view?.evaluateJavascript(buildYtQualityJs(ytQuality), null)
 
                                 // Inject HTML5 video, iframe & subtitle track listener for anime & cartoons (ReaperClubz)
                                 val videoSniffScript = """
@@ -967,13 +995,12 @@ fun MicaShieldBrowserScreen(
                                                 }
                                             }
                                             if (lines.length === 0 && window._micaYtTimedTextCues && window._micaYtTimedTextCues.length > 0) {
-                                                var ccOn = isYtCcButtonActive();
-                                                if (!ccOn && v.textTracks) {
-                                                    for (var t2 = 0; t2 < v.textTracks.length; t2++) {
-                                                        if (v.textTracks[t2].mode === 'showing') { ccOn = true; break; }
-                                                    }
+                                                var ccExplicitlyOff = false;
+                                                var ccBtn = document.querySelector('.ytp-subtitles-button, button[aria-label*="Captions" i], button[aria-label*="Subtitles" i]');
+                                                if (ccBtn && ccBtn.getAttribute('aria-pressed') === 'false') {
+                                                    ccExplicitlyOff = true;
                                                 }
-                                                if (ccOn) {
+                                                if (!ccExplicitlyOff) {
                                                     var nowMs = (v.currentTime || 0) * 1000;
                                                     var ttCues = window._micaYtTimedTextCues;
                                                     for (var ci = 0; ci < ttCues.length; ci++) {
@@ -1079,6 +1106,79 @@ fun MicaShieldBrowserScreen(
                     .fillMaxWidth()
                     .weight(1f)
             )
+        }
+
+        // Compact translucent quality pill when watching Shorts or YouTube videos
+        if (fullscreenView == null && (isShorts || currentUrl.contains("/watch", ignoreCase = true))) {
+            val qualityLabel = when (ytQuality) {
+                "hd1080" -> "1080p"
+                "hd720" -> "720p"
+                "large" -> "480p"
+                "medium" -> "360p"
+                else -> "Auto"
+            }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = if (isShorts) 14.dp else 56.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(Color.Black.copy(alpha = 0.48f))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(100.dp))
+                        .clickable { showQualityMenu = !showQualityMenu }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        qualityLabel,
+                        color = Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                AnimatedVisibility(visible = showQualityMenu) {
+                    Row(
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.Black.copy(alpha = 0.78f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        listOf(
+                            "auto" to "Auto",
+                            "hd1080" to "1080p",
+                            "hd720" to "720p",
+                            "large" to "480p",
+                            "medium" to "360p",
+                        ).forEach { (qKey, qTitle) ->
+                            val isSel = ytQuality == qKey
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isSel) Color(0xFF38BDF8).copy(alpha = 0.35f) else Color.Transparent)
+                                    .clickable {
+                                        ytQuality = qKey
+                                        showQualityMenu = false
+                                        Store.prefs(browserContext).edit().putString("yt_preferred_quality", qKey).apply()
+                                        webViewRef?.evaluateJavascript(buildYtQualityJs(qKey), null)
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    qTitle,
+                                    color = if (isSel) Color(0xFF38BDF8) else Color.White,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // Animated Stream Sniffer Floating Banner: "▶ Play in Mica Video Player"
