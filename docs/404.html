@@ -93,7 +93,9 @@
       var hostPath = window.location.host + path + search + hash;
       var releaseUrl = "https://github.com/AWT-SRIRAM/MICA/releases/latest";
       var intentUrl = "intent://" + hostPath + "#Intent;scheme=https;package=app.mica;S.browser_fallback_url=" + encodeURIComponent(releaseUrl) + ";end";
-      var micaUrl = params.get("c") ? ("mica://p?c=" + encodeURIComponent(params.get("c"))) : ("mica://open" + search);
+      var micaUrl = params.get("c")
+        ? ("mica://p?c=" + encodeURIComponent(params.get("c")))
+        : (params.get("t") ? ("mica://s" + search) : ("mica://open" + search));
       var title = params.get("t") || params.get("title") || "";
       var artist = params.get("a") || params.get("artist") || "";
       if (title || params.get("c")) {

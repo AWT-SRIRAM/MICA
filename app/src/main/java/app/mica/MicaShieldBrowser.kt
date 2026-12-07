@@ -733,11 +733,84 @@ fun MicaShieldBrowserScreen(
                                 return super.shouldInterceptRequest(view, request)
                             }
 
+                            private val timedTextHookJs = """
+                                (function() {
+                                    if (window._micaTimedTextHooked) return;
+                                    window._micaTimedTextHooked = true;
+                                    window._micaYtTimedTextCues = [];
+                                    window._micaParseTimedTextBody = function(body) {
+                                        try {
+                                            var t = (body || '').trim();
+                                            if (!t) return;
+                                            var parsed = [];
+                                            if (t.charAt(0) === '{') {
+                                                var j = JSON.parse(t);
+                                                var evs = j && j.events ? j.events : [];
+                                                for (var i = 0; i < evs.length; i++) {
+                                                    var ev = evs[i];
+                                                    if (!ev || !ev.segs || typeof ev.tStartMs !== 'number') continue;
+                                                    var sMs = ev.tStartMs;
+                                                    var dMs = typeof ev.dDurationMs === 'number' ? Math.max(200, ev.dDurationMs) : 2500;
+                                                    var buf = '';
+                                                    for (var k = 0; k < ev.segs.length; k++) {
+                                                        if (ev.segs[k] && ev.segs[k].utf8) buf += ev.segs[k].utf8;
+                                                    }
+                                                    buf = buf.replace(/\r/g, '').trim();
+                                                    if (buf) parsed.push({ startMs: sMs, endMs: sMs + dMs, text: buf });
+                                                }
+                                            } else if (t.indexOf('<text') !== -1) {
+                                                var dp = new DOMParser();
+                                                var doc = dp.parseFromString(t, 'text/xml');
+                                                var nodes = doc.querySelectorAll('text');
+                                                for (var m = 0; m < nodes.length; m++) {
+                                                    var n = nodes[m];
+                                                    var st = parseFloat(n.getAttribute('start') || '0') * 1000;
+                                                    var du = parseFloat(n.getAttribute('dur') || '2.5') * 1000;
+                                                    var txt = (n.textContent || '').trim();
+                                                    if (txt) parsed.push({ startMs: st, endMs: st + du, text: txt });
+                                                }
+                                            }
+                                            if (parsed.length > 0) window._micaYtTimedTextCues = parsed;
+                                        } catch (_) {}
+                                    };
+                                    var origFetch = window.fetch;
+                                    if (origFetch) {
+                                        window.fetch = function() {
+                                            var p = origFetch.apply(this, arguments);
+                                            try {
+                                                var reqUrl = typeof arguments[0] === 'string' ? arguments[0] : (arguments[0] && arguments[0].url) || '';
+                                                if (reqUrl.indexOf('/api/timedtext') !== -1) {
+                                                    p.then(function(res) {
+                                                        if (res && res.clone) res.clone().text().then(window._micaParseTimedTextBody);
+                                                    }).catch(function(){});
+                                                }
+                                            } catch (_) {}
+                                            return p;
+                                        };
+                                    }
+                                    var origOpen = XMLHttpRequest.prototype.open;
+                                    var origSend = XMLHttpRequest.prototype.send;
+                                    XMLHttpRequest.prototype.open = function(m, u) {
+                                        this._micaUrl = u || '';
+                                        return origOpen.apply(this, arguments);
+                                    };
+                                    XMLHttpRequest.prototype.send = function() {
+                                        if (this._micaUrl && String(this._micaUrl).indexOf('/api/timedtext') !== -1) {
+                                            this.addEventListener('load', function() {
+                                                if (this.status >= 200 && this.status < 300) window._micaParseTimedTextBody(this.responseText);
+                                            });
+                                        }
+                                        return origSend.apply(this, arguments);
+                                    };
+                                })();
+                            """.trimIndent()
+
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                 super.onPageStarted(view, url, favicon)
                                 isLoading = true
                                 currentUrl = url.orEmpty()
                                 canGoBack = view?.canGoBack() == true
+                                view?.evaluateJavascript(timedTextHookJs, null)
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
@@ -759,6 +832,12 @@ fun MicaShieldBrowserScreen(
 
                                 // Inject live SubtitleStyle CSS for #mica-yt-captions
                                 pushBrowserSubtitleCss(browserSubStyle)
+                                view?.evaluateJavascript(timedTextHookJs, null)
+                                val subSniff = detectedSubtitleUrl
+                                if (!subSniff.isNullOrBlank() && subSniff.contains("timedtext", ignoreCase = true)) {
+                                    val primeJs = "(function(){try{if((!window._micaYtTimedTextCues||window._micaYtTimedTextCues.length===0)&&window._micaParseTimedTextBody){fetch(${org.json.JSONObject.quote(subSniff)},{credentials:'include'}).then(function(r){return r.text();}).then(window._micaParseTimedTextBody).catch(function(){});}}catch(_){}})();"
+                                    view?.evaluateJavascript(primeJs, null)
+                                }
 
                                 // Inject YouTube skip script
                                 view?.evaluateJavascript(MicaAdShield.YOUTUBE_SKIP_SCRIPT, null)
@@ -795,74 +874,6 @@ fun MicaShieldBrowserScreen(
                                             if (capEl) { capEl.textContent = ''; capEl.style.display = 'none'; }
                                             window._micaYtTimedTextCues = [];
                                         });
-                                        if (!window._micaTimedTextHooked) {
-                                            window._micaTimedTextHooked = true;
-                                            window._micaYtTimedTextCues = [];
-                                            function parseTimedTextBody(body) {
-                                                try {
-                                                    var t = (body || '').trim();
-                                                    if (!t) return;
-                                                    var parsed = [];
-                                                    if (t.charAt(0) === '{') {
-                                                        var j = JSON.parse(t);
-                                                        var evs = j && j.events ? j.events : [];
-                                                        for (var i = 0; i < evs.length; i++) {
-                                                            var ev = evs[i];
-                                                            if (!ev || !ev.segs || typeof ev.tStartMs !== 'number') continue;
-                                                            var sMs = ev.tStartMs;
-                                                            var dMs = typeof ev.dDurationMs === 'number' ? Math.max(200, ev.dDurationMs) : 2500;
-                                                            var buf = '';
-                                                            for (var k = 0; k < ev.segs.length; k++) {
-                                                                if (ev.segs[k] && ev.segs[k].utf8) buf += ev.segs[k].utf8;
-                                                            }
-                                                            buf = buf.replace(/\r/g, '').trim();
-                                                            if (buf) parsed.push({ startMs: sMs, endMs: sMs + dMs, text: buf });
-                                                        }
-                                                    } else if (t.indexOf('<text') !== -1) {
-                                                        var dp = new DOMParser();
-                                                        var doc = dp.parseFromString(t, 'text/xml');
-                                                        var nodes = doc.querySelectorAll('text');
-                                                        for (var m = 0; m < nodes.length; m++) {
-                                                            var n = nodes[m];
-                                                            var st = parseFloat(n.getAttribute('start') || '0') * 1000;
-                                                            var du = parseFloat(n.getAttribute('dur') || '2.5') * 1000;
-                                                            var txt = (n.textContent || '').trim();
-                                                            if (txt) parsed.push({ startMs: st, endMs: st + du, text: txt });
-                                                        }
-                                                    }
-                                                    if (parsed.length > 0) window._micaYtTimedTextCues = parsed;
-                                                } catch (_) {}
-                                            }
-                                            var origFetch = window.fetch;
-                                            if (origFetch) {
-                                                window.fetch = function() {
-                                                    var p = origFetch.apply(this, arguments);
-                                                    try {
-                                                        var reqUrl = typeof arguments[0] === 'string' ? arguments[0] : (arguments[0] && arguments[0].url) || '';
-                                                        if (reqUrl.indexOf('/api/timedtext') !== -1) {
-                                                            p.then(function(res) {
-                                                                if (res && res.clone) res.clone().text().then(parseTimedTextBody);
-                                                            }).catch(function(){});
-                                                        }
-                                                    } catch (_) {}
-                                                    return p;
-                                                };
-                                            }
-                                            var origOpen = XMLHttpRequest.prototype.open;
-                                            var origSend = XMLHttpRequest.prototype.send;
-                                            XMLHttpRequest.prototype.open = function(m, u) {
-                                                this._micaUrl = u || '';
-                                                return origOpen.apply(this, arguments);
-                                            };
-                                            XMLHttpRequest.prototype.send = function() {
-                                                if (this._micaUrl && String(this._micaUrl).indexOf('/api/timedtext') !== -1) {
-                                                    this.addEventListener('load', function() {
-                                                        if (this.status >= 200 && this.status < 300) parseTimedTextBody(this.responseText);
-                                                    });
-                                                }
-                                                return origSend.apply(this, arguments);
-                                            };
-                                        }
                                         function hasVisibleDomCaptions() {
                                             var nodes = document.querySelectorAll('.ytp-caption-segment, .captions-text, ytm-closed-captions-overlay');
                                             for (var i = 0; i < nodes.length; i++) {

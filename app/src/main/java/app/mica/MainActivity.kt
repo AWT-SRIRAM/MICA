@@ -4292,13 +4292,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text("Appearance", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
-                            Text(
-                                "Theme: ${currentThemeMode.label} · Choose app glass & color style",
-                                color = palette.textSecondary,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Text("Theme: ${currentThemeMode.label}", color = palette.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         IconButton(onClick = { expandedAppearance = !expandedAppearance }) {
                             Icon(
@@ -4384,13 +4378,13 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "Notifications & Dynamic Island",
+                                "Notifications, Dynamic Island",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.accent,
                             )
                             Text(
-                                "Control Center media card & Dynamic Island pill",
+                                "Control Center media card, camera pill",
                                 color = palette.textSecondary,
                                 fontSize = 12.sp,
                                 maxLines = 1,
@@ -4512,7 +4506,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                 }
                 SettingsGlassCard(palette) {
                     Text(
-                        "Display & Performance",
+                        "Display, Performance",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.accent,
@@ -4524,7 +4518,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     ) {
                         Column(Modifier.weight(1f).padding(end = 12.dp)) {
                             Text("High Refresh Rate (120Hz)", color = palette.textPrimary, fontSize = 14.5.sp)
-                            Text("Use 120Hz for smoother scrolling when supported", color = palette.textSecondary, fontSize = 12.sp)
+                            Text("Use 120Hz for smoother scrolling", color = palette.textSecondary, fontSize = 12.sp)
                         }
                         Switch(
                             checked = highRefreshRate,
@@ -4601,8 +4595,8 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Web & Streaming", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
-                            Text("Shorts quality & custom streaming links", color = palette.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Web, Streaming", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+                            Text("Shorts quality, custom streaming links", color = palette.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         IconButton(onClick = { expandedWebStreaming = !expandedWebStreaming }) {
                             Icon(
@@ -4617,7 +4611,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                         Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                             var ytQuality by remember { mutableStateOf(Store.prefs(activity).getString("yt_preferred_quality", "auto") ?: "auto") }
                             Text("YouTube / Shorts Quality", color = palette.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
-                            Text("Preferred playback quality for Shorts & YouTube", color = palette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
+                            Text("Preferred playback quality for Shorts, YouTube", color = palette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
                             val ytQualities = listOf(
                                 "auto" to "Auto",
                                 "hd1080" to "1080p",
@@ -4899,8 +4893,8 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                         Icon(Icons.Default.HelpOutline, null, tint = palette.accent, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Feature Tour & Intro", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            Text("Replay the MICA welcome & feature walkthrough", color = palette.textSecondary, fontSize = 11.5.sp)
+                            Text("Feature Tour, Intro", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text("Replay the MICA welcome walkthrough", color = palette.textSecondary, fontSize = 11.5.sp)
                         }
                         Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
                     }
@@ -7558,13 +7552,13 @@ fun AutoSubDialog(
     ) {
         ImmersivePlayerDialog()
         BoxWithConstraints(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val maxH = (maxHeight - 16.dp).coerceAtLeast(240.dp)
+            val maxH = (maxHeight - 8.dp).coerceAtLeast(260.dp)
             Column(
                 Modifier
-                    .widthIn(min = 320.dp, max = 600.dp)
+                    .widthIn(min = 320.dp, max = 660.dp)
                     .heightIn(max = maxH)
                     .fillMaxWidth()
                     .frostedGlassChrome(
@@ -7573,8 +7567,8 @@ fun AutoSubDialog(
                         tint = Color(0xCC0B121D),
                         fallbackColor = Color(0xFF1B1F26),
                     )
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -7997,13 +7991,13 @@ fun TranslateSubtitlesDialog(
     ) {
         ImmersivePlayerDialog()
         BoxWithConstraints(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val maxH = (maxHeight - 16.dp).coerceAtLeast(260.dp)
+            val maxH = (maxHeight - 8.dp).coerceAtLeast(280.dp)
             Column(
                 Modifier
-                    .widthIn(min = 320.dp, max = 600.dp)
+                    .widthIn(min = 320.dp, max = 660.dp)
                     .heightIn(max = maxH)
                     .fillMaxWidth()
                     .frostedGlassChrome(
@@ -8012,8 +8006,8 @@ fun TranslateSubtitlesDialog(
                         tint = Color(0xCC0B121D),
                         fallbackColor = Color(0xFF1B1F26),
                     )
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -8028,7 +8022,7 @@ fun TranslateSubtitlesDialog(
                     Modifier
                         .weight(1f, fill = false)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (!isProcessing) {
                         if (sourceTracks.isEmpty() && fallbackCues.isEmpty()) {
