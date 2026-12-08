@@ -788,7 +788,7 @@ class MainActivity : ComponentActivity() {
                         }
                         activeBrowserUrl = null
                         showPlayer = false
-                        pendingTargetTab = "Library"
+                        pendingTargetTab = "Playlists"
                         targetTabTrigger++
                         pendingOpenPlaylist = savedName
                         playlistOpenTrigger++
@@ -1407,7 +1407,7 @@ fun App(activity: MainActivity) {
 
     LaunchedEffect(activity.playlistOpenTrigger) {
         activity.pendingOpenPlaylist?.let { plName ->
-            tab = "Library"
+            tab = "Playlists"
             refresh++
             activePlaylist = plName
             activity.pendingOpenPlaylist = null

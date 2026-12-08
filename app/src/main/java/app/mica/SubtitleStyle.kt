@@ -64,7 +64,10 @@ data class SubtitleStyle(
         return sb.toString()
     }
 
-    fun toBrowserOverlayCss(): String {
+    fun toBrowserOverlayCss(): String = ""
+
+    @Suppress("unused")
+    private fun unusedLegacyBrowserCss(): String {
         val resolved = SubtitleFonts.resolve(font).let { base ->
             legacyFontFamily?.let { base.copy(family = it) } ?: base
         }

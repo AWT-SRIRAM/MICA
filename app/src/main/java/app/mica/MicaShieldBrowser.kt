@@ -240,23 +240,11 @@ object MicaAdShield {
                     if (window._micaWasAdShowing) {
                         window._micaWasAdShowing = false;
                         wakeNativeCaptionsIfNeeded();
-                    } else if (video && !video.paused && window._micaLastCaptionWakeHref !== window.location.href) {
-                        wakeNativeCaptionsIfNeeded();
                     }
                 }
             }
             skipAd();
-            setInterval(skipAd, 250);
-            try {
-                var _skipTimer = null;
-                new MutationObserver(function() {
-                    if (_skipTimer) return;
-                    _skipTimer = setTimeout(function() {
-                        _skipTimer = null;
-                        skipAd();
-                    }, 150);
-                }).observe(document.documentElement || document.body, { childList: true, subtree: true });
-            } catch (e) {}
+            setInterval(skipAd, 350);
         })();
     """.trimIndent()
 }
@@ -611,7 +599,6 @@ fun MicaShieldBrowserScreen(
                             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                         )
-                        setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
                         webViewRef = this
                         android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                         settings.apply {
@@ -628,7 +615,12 @@ fun MicaShieldBrowserScreen(
                             layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL
                             mediaPlaybackRequiresUserGesture = false
                             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                            userAgentString = "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                            val defaultUa = runCatching { WebSettings.getDefaultUserAgent(ctx) }.getOrNull().orEmpty()
+                            userAgentString = defaultUa
+                                .replace("; wv", "")
+                                .replace("Version/4.0 ", "")
+                                .trim()
+                                .ifBlank { "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36" }
                             setSupportMultipleWindows(false)
                             javaScriptCanOpenWindowsAutomatically = false
                         }
@@ -737,7 +729,6 @@ fun MicaShieldBrowserScreen(
                                     "(document.head || document.documentElement).appendChild(s); } })();"
                                 view?.evaluateJavascript(cssCode, null)
                                 view?.evaluateJavascript(MicaAdShield.YOUTUBE_SKIP_SCRIPT, null)
-                                view?.evaluateJavascript(buildYtQualityJs(ytQuality), null)
                             }
 
                             override fun shouldInterceptRequest(

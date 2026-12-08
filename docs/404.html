@@ -152,20 +152,23 @@
       var hashParams = new URLSearchParams(hash.indexOf("=") !== -1 ? hash.replace(/^#/, "") : "");
       var cVal = params.get("c") || hashParams.get("c") || "";
       var idVal = params.get("id") || "";
+      var kVal = params.get("k") || "";
       var dVal = params.get("d") || "";
       var rVal = params.get("r") || "";
-      var hasDeepPayload = !!(cVal || idVal || dVal || rVal || params.get("t") || params.get("v") || params.get("url"));
+      var hasDeepPayload = !!(cVal || idVal || kVal || dVal || rVal || params.get("t") || params.get("v") || params.get("url"));
       var releaseUrl = "https://github.com/AWT-SRIRAM/MICA/releases/latest";
-      var isPlaylist = !!(cVal || idVal || dVal || rVal);
+      var isPlaylist = !!(cVal || idVal || kVal || dVal || rVal);
       var micaUrl = idVal
         ? ("mica://p?id=" + encodeURIComponent(idVal))
-        : (dVal
-          ? ("mica://p?d=" + encodeURIComponent(dVal))
-          : (rVal
-            ? ("mica://p?r=" + encodeURIComponent(rVal))
-            : (cVal
-              ? ("mica://p?c=" + encodeURIComponent(cVal))
-              : (params.get("t") ? ("mica://s" + search) : ("mica://open" + search)))));
+        : (kVal
+          ? ("mica://p?k=" + encodeURIComponent(kVal))
+          : (dVal
+            ? ("mica://p?d=" + encodeURIComponent(dVal))
+            : (rVal
+              ? ("mica://p?r=" + encodeURIComponent(rVal))
+              : (cVal
+                ? ("mica://p?c=" + encodeURIComponent(cVal))
+                : (params.get("t") ? ("mica://s" + search) : ("mica://open" + search))))));
       var intentUrl = "intent://" + micaUrl.replace(/^mica:\/\//, "") + "#Intent;scheme=mica;package=app.mica;S.browser_fallback_url=" + encodeURIComponent(releaseUrl) + ";end";
 
       var title = params.get("t") || params.get("title") || "";

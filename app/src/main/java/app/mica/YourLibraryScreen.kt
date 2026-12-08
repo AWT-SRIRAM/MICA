@@ -105,8 +105,9 @@ fun YourLibraryScreen(
     var importError by remember { mutableStateOf<String?>(null) }
     var showJamDialog by remember { mutableStateOf(false) }
 
-    // Load library content
-    LaunchedEffect(Unit) {
+    // Load library content (re-runs whenever a shared playlist is auto-saved)
+    val playlistOpenTrigger = (context as? MainActivity)?.playlistOpenTrigger ?: 0
+    LaunchedEffect(playlistOpenTrigger) {
         withContext(Dispatchers.IO) {
             val dao = Store.db(activity).dao()
             val p = loadAllMicaPlaylists(activity, dao)
@@ -676,7 +677,7 @@ fun YourLibraryScreen(
                                     val targetPl = customPlaylistName.trim().ifBlank { deep.name }
                                     val (savedName, addedCount) = saveSharedPlaylistToLibrary(context, targetPl, deep.tracks)
                                     val dao = Store.db(context).dao()
-                                    val updatedPlaylists = dao.playlists().filter { it != "Favorites" }
+                                    val updatedPlaylists = loadAllMicaPlaylists(context, dao)
                                     withContext(Dispatchers.Main) {
                                         playlists = updatedPlaylists
                                         isImportingSpotify = false
@@ -687,6 +688,7 @@ fun YourLibraryScreen(
                                             else "Opened \"$savedName\"",
                                             android.widget.Toast.LENGTH_SHORT,
                                         ).show()
+                                        onOpenPlaylist(savedName)
                                     }
                                     return@launch
                                 }
@@ -1485,7 +1487,11 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
     }
     val bos = java.io.ByteArrayOutputStream()
     val deflater = java.util.zip.Deflater(java.util.zip.Deflater.BEST_COMPRESSION, true)
-    java.util.zip.DeflaterOutputStream(bos, deflater).use { it.write(sb.toString().toByteArray(Charsets.UTF_8)) }
+    try {
+        java.util.zip.DeflaterOutputStream(bos, deflater).use { it.write(sb.toString().toByteArray(Charsets.UTF_8)) }
+    } finally {
+        deflater.end()
+    }
     val encoded = Base64.encodeToString(
         bos.toByteArray(),
         Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
@@ -1497,8 +1503,12 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
     } else {
         "https://awt-sriram.github.io/MICA/p#c=$encoded"
     }
+    if (inlineUrl.length <= 41) {
+        playlistShareLinkCache.put(payload, inlineUrl)
+        return inlineUrl
+    }
     val workerBase = MICA_PASTE_BASE_URL.trimEnd('/')
-    if (inlineUrl.length > 41 && workerBase.isNotBlank()) {
+    if (workerBase.isNotBlank()) {
         val workerId = runCatching {
             val payloadBytes = payload.toByteArray(Charsets.UTF_8)
             val conn = (java.net.URL("$workerBase/p").openConnection() as java.net.HttpURLConnection).apply {
@@ -1521,7 +1531,80 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
             return shortUrl
         }
     }
-    playlistShareLinkCache.put(payload, inlineUrl)
+    // Tier 2 fallback: dpaste.com (?k=) -> paste.rs (?r=) -> dpaste.org (?d=)
+    val dpasteComId = runCatching {
+        val formBody = ("content=" + java.net.URLEncoder.encode(payload, "UTF-8") + "&lexer=text&expiry_days=30").toByteArray(Charsets.UTF_8)
+        val conn = (java.net.URL("https://dpaste.com/api/v2/").openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 4000
+            readTimeout = 4000
+            doOutput = true
+            setFixedLengthStreamingMode(formBody.size)
+            setRequestProperty("User-Agent", "MICA-Android/1.0")
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+        }
+        conn.outputStream.use { it.write(formBody) }
+        if (conn.responseCode in 200..299) {
+            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+                .trim('"', '/')
+                .substringAfterLast('/')
+                .takeIf { it.isNotBlank() && it.all { ch -> ch.isLetterOrDigit() || ch == '-' || ch == '_' } }
+        } else null
+    }.getOrNull()
+    if (dpasteComId != null) {
+        val shortUrl = "https://awt-sriram.github.io/MICA/p?k=$dpasteComId"
+        playlistShareLinkCache.put(payload, shortUrl)
+        return shortUrl
+    }
+    val pasteRsId = runCatching {
+        val payloadBytes = payload.toByteArray(Charsets.UTF_8)
+        val conn = (java.net.URL("https://paste.rs/").openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 4000
+            readTimeout = 4000
+            doOutput = true
+            setFixedLengthStreamingMode(payloadBytes.size)
+            setRequestProperty("User-Agent", "MICA-Android/1.0")
+            setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+        }
+        conn.outputStream.use { it.write(payloadBytes) }
+        if (conn.responseCode in 200..299) {
+            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+                .trim('/')
+                .substringAfterLast('/')
+                .takeIf { it.isNotBlank() && it.all { ch -> ch.isLetterOrDigit() || ch == '-' || ch == '_' } }
+        } else null
+    }.getOrNull()
+    if (pasteRsId != null) {
+        val shortUrl = "https://awt-sriram.github.io/MICA/p?r=$pasteRsId"
+        playlistShareLinkCache.put(payload, shortUrl)
+        return shortUrl
+    }
+    val dpasteOrgId = runCatching {
+        val formBody = ("content=" + java.net.URLEncoder.encode(payload, "UTF-8") + "&lexer=_text&expires=2592000&format=url").toByteArray(Charsets.UTF_8)
+        val conn = (java.net.URL("https://dpaste.org/api/").openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 4000
+            readTimeout = 4000
+            doOutput = true
+            setFixedLengthStreamingMode(formBody.size)
+            setRequestProperty("User-Agent", "MICA-Android/1.0")
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+        }
+        conn.outputStream.use { it.write(formBody) }
+        if (conn.responseCode in 200..299) {
+            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+                .trim('"', '/')
+                .substringAfterLast('/')
+                .takeIf { it.isNotBlank() && it.all { ch -> ch.isLetterOrDigit() || ch == '-' || ch == '_' } }
+        } else null
+    }.getOrNull()
+    if (dpasteOrgId != null) {
+        val shortUrl = "https://awt-sriram.github.io/MICA/p?d=$dpasteOrgId"
+        playlistShareLinkCache.put(payload, shortUrl)
+        return shortUrl
+    }
+    // Tier 3 offline fallback: NEVER cache long inline URLs so the next online share recovers cleanly
     return inlineUrl
 }
 
@@ -1625,6 +1708,8 @@ fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
     val parsedInput = runCatching { Uri.parse(resolved) }.getOrNull()
     val customPasteId = parsedInput?.getQueryParameter("id")?.takeIf { it.isNotBlank() }
         ?: Regex("""[?&]id=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
+    val shortDpasteComId = parsedInput?.getQueryParameter("k")?.takeIf { it.isNotBlank() }
+        ?: Regex("""[?&]k=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
     val shortDpasteId = parsedInput?.getQueryParameter("d")?.takeIf { it.isNotBlank() }
         ?: Regex("""[?&]d=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
     val shortPasteRsId = parsedInput?.getQueryParameter("r")?.takeIf { it.isNotBlank() }
@@ -1632,10 +1717,14 @@ fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
     val workerBase = MICA_PASTE_BASE_URL.trimEnd('/')
     val shortFetchUrl = when {
         customPasteId != null && workerBase.isNotBlank() -> "$workerBase/p/$customPasteId"
+        shortDpasteComId != null -> "https://dpaste.com/$shortDpasteComId.txt"
         shortDpasteId != null -> "https://dpaste.org/$shortDpasteId/raw"
         shortPasteRsId != null -> "https://paste.rs/$shortPasteRsId"
         resolved.startsWith("https://paste.rs/", ignoreCase = true) ||
             resolved.startsWith("http://paste.rs/", ignoreCase = true) -> resolved
+        resolved.startsWith("https://dpaste.com/", ignoreCase = true) ||
+            resolved.startsWith("http://dpaste.com/", ignoreCase = true) ->
+            if (!resolved.endsWith(".txt")) resolved.trimEnd('/') + ".txt" else resolved
         resolved.startsWith("https://dpaste.org/", ignoreCase = true) ||
             resolved.startsWith("http://dpaste.org/", ignoreCase = true) ->
             if (!resolved.endsWith("/raw")) resolved.trimEnd('/') + "/raw" else resolved
@@ -1652,7 +1741,21 @@ fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
                     setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36")
                     setRequestProperty("Accept", "text/plain,*/*;q=0.8")
                 }
-                if (c.responseCode in 200..299) c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() } else null
+                if (c.responseCode in 200..299) {
+                    c.inputStream.use { ins ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(4096)
+                        var total = 0
+                        while (true) {
+                            val r = ins.read(buf)
+                            if (r <= 0) break
+                            total += r
+                            if (total > 1024 * 1024) error("Remote fetch too large")
+                            out.write(buf, 0, r)
+                        }
+                        out.toString("UTF-8").trim()
+                    }
+                } else null
             }.getOrNull()
             if (!fetched.isNullOrBlank()) break
         }
@@ -1677,15 +1780,19 @@ fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
             val inflater = java.util.zip.Inflater(true)
             val out = java.io.ByteArrayOutputStream()
             val buf = ByteArray(4096)
-            java.util.zip.InflaterInputStream(java.io.ByteArrayInputStream(rawBytes), inflater).use { iis ->
-                var total = 0
-                while (true) {
-                    val read = iis.read(buf)
-                    if (read <= 0) break
-                    total += read
-                    if (total > 2 * 1024 * 1024) error("Payload too large")
-                    out.write(buf, 0, read)
+            try {
+                java.util.zip.InflaterInputStream(java.io.ByteArrayInputStream(rawBytes), inflater).use { iis ->
+                    var total = 0
+                    while (true) {
+                        val read = iis.read(buf)
+                        if (read <= 0) break
+                        total += read
+                        if (total > 2 * 1024 * 1024) error("Payload too large")
+                        out.write(buf, 0, read)
+                    }
                 }
+            } finally {
+                inflater.end()
             }
             val text = out.toString("UTF-8")
             val lines = text.split('\n')
