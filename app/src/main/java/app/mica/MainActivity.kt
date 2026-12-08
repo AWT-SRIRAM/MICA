@@ -1024,7 +1024,10 @@ class MainActivity : ComponentActivity() {
 
     fun startMedia(items: List<MediaItem>, item: MediaItem) {
         val svc = service
-        if (svc == null) {
+        if (svc == null || svc.isReleased()) {
+            if (svc != null && svc.isReleased()) {
+                service = null
+            }
             pendingMediaStart = Pair(items, item)
             runCatching {
                 startService(Intent(this, PlaybackService::class.java))
@@ -4776,11 +4779,8 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
             item(key = "cloud_ai_access") {
                 var expandedCloudAi by remember { mutableStateOf(false) }
                 var aiUnlocked by remember(epoch) { mutableStateOf(AiAccessGate.isUnlocked(activity)) }
-                var hasBackupPasscode by remember(epoch) { mutableStateOf(AiAccessGate.hasBackupPasscode(activity)) }
                 var totpInput by remember { mutableStateOf("") }
                 var totpError by remember { mutableStateOf<String?>(null) }
-                var backupPasscodeInput by remember { mutableStateOf("") }
-                var backupPasscodeMsg by remember { mutableStateOf<String?>(null) }
                 SettingsGlassCard(palette) {
                     Row(
                         modifier = Modifier
@@ -4797,11 +4797,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                                 color = palette.accent,
                             )
                             Text(
-                                when {
-                                    aiUnlocked && hasBackupPasscode -> "Active • Backup passcode set"
-                                    aiUnlocked -> "Active"
-                                    else -> "Restricted"
-                                },
+                                if (aiUnlocked) "Active" else "Restricted",
                                 fontSize = 12.sp,
                                 color = if (aiUnlocked) palette.accentSecondary else palette.textSecondary,
                                 modifier = Modifier.padding(top = 2.dp),
@@ -4819,83 +4815,16 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     AnimatedVisibility(visible = expandedCloudAi) {
                         Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (aiUnlocked) {
-                                Text(
-                                    if (hasBackupPasscode) "Update or clear your local backup passcode for quick re-unlock."
-                                    else "Optional: set a local backup passcode (4+ chars) to unlock without an authenticator app.",
-                                    color = palette.textSecondary,
-                                    fontSize = 12.sp,
-                                )
                                 Row(
                                     Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    OutlinedTextField(
-                                        value = backupPasscodeInput,
-                                        onValueChange = { raw ->
-                                            backupPasscodeInput = raw.take(32)
-                                            backupPasscodeMsg = null
-                                        },
-                                        label = { Text(if (hasBackupPasscode) "New backup passcode" else "Backup passcode") },
-                                        singleLine = true,
-                                        modifier = Modifier.weight(1f),
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = palette.accent,
-                                            unfocusedBorderColor = palette.cardBorder,
-                                            focusedTextColor = palette.textPrimary,
-                                            unfocusedTextColor = palette.textPrimary,
-                                        ),
-                                    )
-                                    Button(
-                                        enabled = backupPasscodeInput.trim().length >= 4,
-                                        onClick = {
-                                            if (AiAccessGate.setBackupPasscode(activity, backupPasscodeInput)) {
-                                                hasBackupPasscode = true
-                                                backupPasscodeInput = ""
-                                                backupPasscodeMsg = "Backup passcode saved"
-                                                epoch++
-                                            } else {
-                                                backupPasscodeMsg = "Passcode must be at least 4 characters"
-                                            }
-                                        },
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = palette.accent,
-                                            contentColor = Color.White,
-                                        ),
-                                    ) {
-                                        Text("Save", fontWeight = FontWeight.SemiBold)
-                                    }
-                                }
-                                if (backupPasscodeMsg != null) {
-                                    Text(
-                                        backupPasscodeMsg!!,
-                                        color = palette.accentSecondary,
-                                        fontSize = 12.sp,
-                                    )
-                                }
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.End,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    if (hasBackupPasscode) {
-                                        TextButton(onClick = {
-                                            AiAccessGate.clearBackupPasscode(activity)
-                                            hasBackupPasscode = false
-                                            backupPasscodeMsg = "Backup passcode cleared"
-                                            epoch++
-                                        }) {
-                                            Text("Clear Passcode", color = palette.textSecondary)
-                                        }
-                                    } else {
-                                        Spacer(Modifier.width(1.dp))
-                                    }
                                     TextButton(onClick = {
                                         AiAccessGate.lock(activity)
                                         aiUnlocked = false
                                         totpInput = ""
                                         totpError = null
-                                        backupPasscodeMsg = null
                                         epoch++
                                     }) {
                                         Icon(Icons.Default.Lock, null, tint = palette.accent, modifier = Modifier.size(16.dp))
@@ -4912,22 +4841,13 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                                     OutlinedTextField(
                                         value = totpInput,
                                         onValueChange = { raw ->
-                                            totpInput = raw.take(32)
+                                            totpInput = raw.take(16)
                                             totpError = null
                                         },
-                                        label = {
-                                            Text(
-                                                if (hasBackupPasscode) "6-digit code or passcode"
-                                                else "Access code",
-                                            )
-                                        },
+                                        label = { Text("Authenticator code") },
                                         singleLine = true,
                                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                            keyboardType = if (hasBackupPasscode) {
-                                                androidx.compose.ui.text.input.KeyboardType.Password
-                                            } else {
-                                                androidx.compose.ui.text.input.KeyboardType.Number
-                                            },
+                                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
                                         ),
                                         modifier = Modifier.weight(1f),
                                         colors = OutlinedTextFieldDefaults.colors(
@@ -4938,7 +4858,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                                         ),
                                     )
                                     Button(
-                                        enabled = totpInput.trim().length >= 4,
+                                        enabled = totpInput.count { it.isDigit() } in listOf(6, 8),
                                         onClick = {
                                             when (AiAccessGate.verifyAndUnlockDetailed(activity, totpInput)) {
                                                 AiAccessGate.VerifyResult.UNLOCKED -> {
@@ -4949,17 +4869,15 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                                                     epoch++
                                                 }
                                                 AiAccessGate.VerifyResult.SECRET_NOT_CONFIGURED -> {
-                                                    totpError = "No authenticator secret is configured in this build. Use Direct Unlock below."
+                                                    totpError = "No authenticator secret is configured in this APK build."
                                                 }
                                                 AiAccessGate.VerifyResult.SECRET_MALFORMED -> {
-                                                    totpError = "Authenticator secret format is invalid. Use Direct Unlock below."
+                                                    totpError = "Authenticator secret format in this build is invalid."
                                                 }
                                                 AiAccessGate.VerifyResult.INVALID_OR_EXPIRED -> {
-                                                    totpError = if (hasBackupPasscode) {
-                                                        "Invalid passcode or expired 6-digit code"
-                                                    } else {
-                                                        "Invalid or expired code"
-                                                    }
+                                                    val keyId = AiAccessGate.secretKeyFingerprint()
+                                                    val utcNow = AiAccessGate.utcTimeFormatted()
+                                                    totpError = "Code did not match (Key ID: $keyId • UTC $utcNow)"
                                                 }
                                             }
                                         },
@@ -4977,31 +4895,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                                         color = Color(0xFFEF4444),
                                         fontSize = 12.sp,
                                     )
-                                }
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        "No code handy?",
-                                        color = palette.textSecondary,
-                                        fontSize = 12.sp,
-                                    )
-                                    OutlinedButton(
-                                        onClick = {
-                                            AiAccessGate.unlockDirect(activity)
-                                            aiUnlocked = true
-                                            totpInput = ""
-                                            totpError = null
-                                            epoch++
-                                        },
-                                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.6f)),
-                                    ) {
-                                        Icon(Icons.Default.LockOpen, null, tint = palette.accent, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Direct Unlock", color = palette.accent, fontWeight = FontWeight.SemiBold)
-                                    }
                                 }
                             }
                         }

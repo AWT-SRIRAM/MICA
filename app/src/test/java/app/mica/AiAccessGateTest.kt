@@ -69,13 +69,26 @@ class AiAccessGateTest {
     }
 
     @Test
-    fun backupPasscodeHash_verifiesMatchingPasscodeAndRejectsMismatches() {
-        val salt = "0123456789abcdef0123456789abcdef"
-        val hash = AiAccessGate.hashPasscode("mica2026", salt)
-        assertNotEquals("mica2026", hash)
-        assertTrue(AiAccessGate.verifyPasscodeHash("mica2026", salt, hash))
-        assertTrue(AiAccessGate.verifyPasscodeHash("  mica2026  ", salt, hash))
-        assertFalse(AiAccessGate.verifyPasscodeHash("wrongpass", salt, hash))
-        assertFalse(AiAccessGate.verifyPasscodeHash("123", salt, hash))
+    fun verifyTotp_supportsSha256Sha512EightDigitsAndOtpauthParams() {
+        val bytes = AiAccessGate.decodeBase32(rfcSecretBase32)!!
+        val sha256Code6 = AiAccessGate.generateTotpAtStep(bytes, 1L, "HmacSHA256", 6)
+        assertTrue(AiAccessGate.verifyTotp(rfcSecretBase32, sha256Code6, epochSeconds = 59L))
+
+        val sha512Code8 = AiAccessGate.generateTotpAtStep(bytes, 1L, "HmacSHA512", 8)
+        val otpauth512 = "otpauth://totp/MICA:CloudAI?secret=$rfcSecretBase32&algorithm=SHA512&digits=8&period=30"
+        assertTrue(AiAccessGate.verifyTotp(otpauth512, sha512Code8, epochSeconds = 59L))
+        // Space-tolerant pasted code
+        assertTrue(AiAccessGate.verifyTotp(rfcSecretBase32, "287 082", epochSeconds = 59L))
+    }
+
+    @Test
+    fun secretKeyFingerprint_returnsFourCharHexAndNoDirectUnlockBypassExists() {
+        val fp = AiAccessGate.secretKeyFingerprint(rfcSecretBase32)
+        assertEquals(4, fp.length)
+        assertTrue(fp.all { it in '0'..'9' || it in 'A'..'F' })
+        assertEquals("NONE", AiAccessGate.secretKeyFingerprint(""))
+        assertEquals("BAD", AiAccessGate.secretKeyFingerprint("INVALID!"))
+        val methodNames = AiAccessGate::class.java.declaredMethods.map { it.name }
+        assertFalse(methodNames.contains("unlockDirect"))
     }
 }

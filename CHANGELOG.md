@@ -1,3 +1,9 @@
+## v1.1.0.5
+- Fixed Liked Songs and Online Music becoming unresponsive after playing and stopping local downloaded audio
+- Fixed 60+ track shared playlist links crashing or failing during deep link open and Import Playlist
+- Removed the Cloud AI Direct Unlock bypass so Cloud AI Access stays strictly protected by your Authenticator TOTP code
+- Added full SHA-1 / SHA-256 / SHA-512 (6- or 8-digit) Authenticator support and safe build key ID mismatch diagnostics
+
 ## v1.1.0.4
 - Offline downloaded songs, device audio, Liked Songs, and Top 50 now auto-play the next track in order
 - Fixed "Unable to open link" for capitalized or pasted MICA playlist links and ensured shared playlists open straight into your Library

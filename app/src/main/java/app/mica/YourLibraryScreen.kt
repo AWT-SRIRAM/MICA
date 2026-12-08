@@ -664,6 +664,7 @@ fun YourLibraryScreen(
                         isImportingSpotify = true
                         importError = null
                         scope.launch(Dispatchers.IO) {
+                            try {
                             val resolvedInput = url.trim()
                             if (isMicaDeepLinkText(resolvedInput)) {
                                 val deep = resolveMicaDeepLink(context, resolvedInput)
@@ -831,6 +832,15 @@ fun YourLibraryScreen(
                                 isImportingSpotify = false
                                 showImportSpotifyDialog = false
                                 android.widget.Toast.makeText(context, "Imported ${result.tracks.size} tracks into \"$targetName\"", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (t: Throwable) {
+                                android.util.Log.e("MICA_IMPORT", "Playlist import failed", t)
+                                withContext(Dispatchers.Main) {
+                                    isImportingSpotify = false
+                                    importError = "Could not import playlist. Check the link and try again."
+                                }
                             }
                         }
                     },
@@ -1740,23 +1750,40 @@ fun saveSharedPlaylistToLibrary(
         name.equals("Favorites", ignoreCase = true) -> "Shared Favorites"
         else -> name.ifBlank { "Shared MICA Playlist" }
     }
-    val dao = Store.db(context).dao()
-    val existingUris = dao.entries(targetName).map { it.uri }.toHashSet()
+    val db = Store.db(context)
+    val dao = db.dao()
     val now = System.currentTimeMillis()
     var addedCount = 0
-    tracks.forEachIndexed { i, tr ->
-        if (tr.uri.isNotBlank() && tr.title.isNotBlank() && existingUris.add(tr.uri)) {
-            dao.add(PlaylistEntry().apply {
-                playlist = targetName
-                uri = tr.uri
-                title = tr.title
-                added = now + i
-            })
-            addedCount++
+    db.runInTransaction {
+        val existingUris = dao.entries(targetName).map { it.uri }.toHashSet()
+        tracks.forEachIndexed { i, tr ->
+            if (tr.uri.isNotBlank() && tr.title.isNotBlank() && existingUris.add(tr.uri)) {
+                dao.add(PlaylistEntry().apply {
+                    playlist = targetName
+                    uri = tr.uri
+                    title = tr.title
+                    added = now + i
+                })
+                addedCount++
+            }
         }
     }
     addCustomMicaPlaylist(context, targetName)
     return targetName to addedCount
+}
+
+internal fun safeQueryParameter(uri: Uri?, key: String): String? {
+    if (uri == null || !uri.isHierarchical) return null
+    return runCatching { uri.getQueryParameter(key) }.getOrNull()?.takeIf { it.isNotBlank() }
+}
+
+internal fun extractMicaPlaylistParam(text: String): String? {
+    val directMatch = Regex("""MICA:PLAYLIST:([A-Za-z0-9_%-]+)""", RegexOption.IGNORE_CASE)
+        .find(text)?.groupValues?.getOrNull(1)
+    if (!directMatch.isNullOrBlank()) return directMatch
+    val parsed = runCatching { Uri.parse(text) }.getOrNull()
+    return safeQueryParameter(parsed, "c")
+        ?: Regex("""[?&#]c=([A-Za-z0-9_%-]+)""", RegexOption.IGNORE_CASE).find(text)?.groupValues?.getOrNull(1)
 }
 
 /** Resolves a mica://, Worker, dpaste.com, paste.rs, dpaste.org, or awt-sriram.github.io/MICA link into a MICA song or playlist. */
@@ -1764,13 +1791,13 @@ fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
     var resolved = extractMicaUrlFromText(rawUri)
     if (resolved.isBlank()) return null
     val parsedInput = runCatching { Uri.parse(resolved) }.getOrNull()
-    val customPasteId = parsedInput?.getQueryParameter("id")?.takeIf { it.isNotBlank() }
+    val customPasteId = safeQueryParameter(parsedInput, "id")
         ?: Regex("""[?&]id=([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE).find(resolved)?.groupValues?.getOrNull(1)
-    val shortDpasteComId = parsedInput?.getQueryParameter("k")?.takeIf { it.isNotBlank() }
+    val shortDpasteComId = safeQueryParameter(parsedInput, "k")
         ?: Regex("""[?&]k=([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE).find(resolved)?.groupValues?.getOrNull(1)
-    val shortDpasteId = parsedInput?.getQueryParameter("d")?.takeIf { it.isNotBlank() }
+    val shortDpasteId = safeQueryParameter(parsedInput, "d")
         ?: Regex("""[?&]d=([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE).find(resolved)?.groupValues?.getOrNull(1)
-    val shortPasteRsId = parsedInput?.getQueryParameter("r")?.takeIf { it.isNotBlank() }
+    val shortPasteRsId = safeQueryParameter(parsedInput, "r")
         ?: Regex("""[?&]r=([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE).find(resolved)?.groupValues?.getOrNull(1)
     val workerBase = MICA_PASTE_BASE_URL.trimEnd('/')
     val shortFetchUrl = when {
@@ -1807,21 +1834,18 @@ fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
         if (!fetched.isNullOrBlank()) resolved = fetched
     }
 
+    // Check opaque MICA:PLAYLIST: payloads before hierarchical Uri.getQueryParameter calls
+    extractMicaPlaylistParam(resolved)?.let { cParam ->
+        return decodeMicaPlaylistPayload(cParam)
+    }
+
     val parsedResolved = runCatching { Uri.parse(resolved) }.getOrNull()
-    val songTitleParam = parsedResolved?.getQueryParameter("t")?.trim().orEmpty()
+    val songTitleParam = safeQueryParameter(parsedResolved, "t")?.trim().orEmpty()
     if (songTitleParam.isNotBlank() && (resolved.contains("/s?", ignoreCase = true) || resolved.startsWith("mica://s", ignoreCase = true))) {
-        val songArtist = parsedResolved?.getQueryParameter("a").orEmpty().trim()
-        val songThumb = parsedResolved?.getQueryParameter("i").orEmpty().trim()
+        val songArtist = safeQueryParameter(parsedResolved, "a").orEmpty().trim()
+        val songThumb = safeQueryParameter(parsedResolved, "i").orEmpty().trim()
         return MicaDeepLinkResult.Song(songTitleParam, songArtist, songThumb)
     }
 
-    val micaTextMatch = Regex("""MICA:PLAYLIST:([A-Za-z0-9_%-]+)""", RegexOption.IGNORE_CASE)
-        .find(resolved)?.groupValues?.getOrNull(1)
-    val cParam = micaTextMatch
-        ?: parsedResolved?.getQueryParameter("c")?.takeIf { it.isNotBlank() }
-        ?: Regex("""[?&#]c=([A-Za-z0-9_%-]+)""", RegexOption.IGNORE_CASE).find(resolved)?.groupValues?.getOrNull(1)
-    if (!cParam.isNullOrBlank()) {
-        return decodeMicaPlaylistPayload(cParam)
-    }
     return null
 }

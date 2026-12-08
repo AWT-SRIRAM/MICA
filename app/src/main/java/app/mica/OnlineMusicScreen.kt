@@ -327,7 +327,7 @@ fun OnlineMusicScreen(
                 )
                 val currentFolderName = selectedPlaylist?.title?.ifBlank { null }
                     ?: if (searchQuery.isNotBlank()) searchQuery else "Top Hits"
-                if (resolved != null && service != null) {
+                if (resolved != null) {
                     val mediaItem = MediaItem(
                         uri = resolved.streamUrl,
                         title = track.title,
@@ -357,8 +357,7 @@ fun OnlineMusicScreen(
                     } else {
                         listOf(mediaItem)
                     }
-                    service.open(queueItems, mediaItem, autoPlay = true)
-                    activity.showPlayer = true
+                    activity.startMedia(queueItems, mediaItem)
                 } else {
                     Toast.makeText(context, "Could not stream audio track — retrying alternate engine", Toast.LENGTH_SHORT).show()
                 }
@@ -373,7 +372,7 @@ fun OnlineMusicScreen(
     }
 
     fun playAllPlaylist(tracks: List<YtTrack>, customTitle: String? = null) {
-        if (tracks.isEmpty() || service == null) return
+        if (tracks.isEmpty()) return
         activePlayJob?.cancel()
         val first = tracks.first()
         loadingTrackId = first.videoId
@@ -409,8 +408,7 @@ fun OnlineMusicScreen(
                         streamUserAgent = resolved.userAgent,
                         folder = playlistFolder,
                     )
-                    service.open(playable, playable[0], autoPlay = true)
-                    activity.showPlayer = true
+                    activity.startMedia(playable, playable[0])
                 } else {
                     Toast.makeText(context, "Could not start playlist playback", Toast.LENGTH_SHORT).show()
                 }

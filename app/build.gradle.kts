@@ -13,16 +13,24 @@ val localProps = Properties().apply {
 val isPublicRelease = project.findProperty("publicRelease")?.toString()?.toBoolean() == true
 fun localSecret(name: String): String {
     if (isPublicRelease) return ""
-    val raw = localProps.getProperty(name)
-        ?: localProps.getProperty(name.replace("MICA_", "MSPLAYER_"))
-        ?: System.getenv(name)
-        ?: System.getenv(name.replace("MICA_", "MSPLAYER_"))
+    val raw = localProps.getProperty(name)?.takeIf { it.isNotBlank() }
+        ?: localProps.getProperty(name.replace("MICA_", "MSPLAYER_"))?.takeIf { it.isNotBlank() }
+        ?: System.getenv(name)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(name.replace("MICA_", "MSPLAYER_"))?.takeIf { it.isNotBlank() }
         ?: ""
     return raw.trim()
         .replace("\r", "")
         .replace("\n", "")
         .replace("\\", "\\\\")
         .replace("\"", "\\\"")
+}
+
+fun localSecretAny(vararg names: String): String {
+    for (n in names) {
+        val v = localSecret(n)
+        if (v.isNotBlank()) return v
+    }
+    return ""
 }
 
 android {
@@ -32,8 +40,8 @@ android {
         applicationId = "app.mica"
         minSdk = 26
         targetSdk = 36
-        versionCode = 83
-        versionName = "1.1.0.4"
+        versionCode = 84
+        versionName = "1.1.0.5"
         ndk { abiFilters += (project.findProperty("testAbi")?.toString() ?: "arm64-v8a") }
         testInstrumentationRunner = "app.mica.SafeTestRunner"
         manifestPlaceholders["appLabel"] = "MICA"
@@ -46,7 +54,7 @@ android {
         buildConfigField("String", "DEFAULT_SUBSOURCE_KEY", "\"${localSecret("MICA_SUBSOURCE_KEY")}\"")
         buildConfigField("String", "DEFAULT_WYZIE_KEY", "\"${localSecret("MICA_WYZIE_KEY")}\"")
         buildConfigField("String", "DEFAULT_TMDB_KEY", "\"${localSecret("MICA_TMDB_KEY")}\"")
-        buildConfigField("String", "AI_TOTP_SECRET", "\"${localSecret("MICA_AI_TOTP_SECRET")}\"")
+        buildConfigField("String", "AI_TOTP_SECRET", "\"${localSecretAny("MICA_AI_TOTP_SECRET", "MSPLAYER_AI_TOTP_SECRET", "AI_TOTP_SECRET")}\"")
         val pasteBaseUrl = (localProps.getProperty("MICA_PASTE_BASE_URL") ?: System.getenv("MICA_PASTE_BASE_URL") ?: "https://mica-paste.tgbsri2006.workers.dev").trim().ifBlank { "https://mica-paste.tgbsri2006.workers.dev" }.replace("\"", "\\\"")
         buildConfigField("String", "MICA_PASTE_BASE_URL", "\"$pasteBaseUrl\"")
     }

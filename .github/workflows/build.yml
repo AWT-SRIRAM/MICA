@@ -85,8 +85,32 @@ jobs:
           MSPLAYER_WYZIE_KEY: ${{ secrets.MSPLAYER_WYZIE_KEY }}
           MSPLAYER_TMDB_KEY: ${{ secrets.MSPLAYER_TMDB_KEY }}
           MICA_AI_TOTP_SECRET: ${{ secrets.MICA_AI_TOTP_SECRET }}
+          MSPLAYER_AI_TOTP_SECRET: ${{ secrets.MSPLAYER_AI_TOTP_SECRET }}
+          AI_TOTP_SECRET: ${{ secrets.AI_TOTP_SECRET }}
           MICA_PASTE_BASE_URL: ${{ secrets.MICA_PASTE_BASE_URL }}
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          TOTP_RAW="${MICA_AI_TOTP_SECRET:-${MSPLAYER_AI_TOTP_SECRET:-$AI_TOTP_SECRET}}"
+          if [ -n "$TOTP_RAW" ]; then
+            TOTP_ID="$(python3 - <<'PY'
+import base64, hashlib, os, re, urllib.parse
+s = (os.environ.get("MICA_AI_TOTP_SECRET") or os.environ.get("MSPLAYER_AI_TOTP_SECRET") or os.environ.get("AI_TOTP_SECRET") or "").strip().strip("'\"")
+if "otpauth://" in s.lower():
+    m = re.search(r"[?&]secret=([^&\s]+)", s, re.I)
+    s = urllib.parse.unquote(m.group(1)) if m else ""
+s = re.sub(r"[\s=-]+", "", s.upper())
+pad = (-len(s)) % 8
+try:
+    b = base64.b32decode(s + "=" * pad)
+    print(hashlib.sha256(b).hexdigest()[:4].upper() if b else "BAD")
+except Exception:
+    print("BAD")
+PY
+)"
+            echo "AI TOTP Secret configured (Key ID: $TOTP_ID)"
+          else
+            echo "::warning::AI TOTP secret is not configured in GitHub Secrets!"
+          fi
+          ./gradlew assembleDebug --no-daemon
 
       - name: Build Signed Release APK (if keystore secret is set)
         if: ${{ steps.keystore.outputs.keystore_path != '' }}
@@ -103,6 +127,8 @@ jobs:
           MSPLAYER_WYZIE_KEY: ${{ secrets.MSPLAYER_WYZIE_KEY }}
           MSPLAYER_TMDB_KEY: ${{ secrets.MSPLAYER_TMDB_KEY }}
           MICA_AI_TOTP_SECRET: ${{ secrets.MICA_AI_TOTP_SECRET }}
+          MSPLAYER_AI_TOTP_SECRET: ${{ secrets.MSPLAYER_AI_TOTP_SECRET }}
+          AI_TOTP_SECRET: ${{ secrets.AI_TOTP_SECRET }}
           MICA_PASTE_BASE_URL: ${{ secrets.MICA_PASTE_BASE_URL }}
         run: ./gradlew assembleRelease --no-daemon
 

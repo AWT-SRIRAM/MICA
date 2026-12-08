@@ -1779,8 +1779,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 var activeItem = item
                 val currentIdx = index
                 if (activeItem.audio && isLazyOnlineUri(activeItem.uri)) {
-                    // Stop the previous track immediately so it never keeps playing while resolving the next song
-                    scope.launch(Dispatchers.IO) {
+                    // Stop the previous track synchronously before resolving the next song
+                    withContext(Dispatchers.IO) {
                         vlcMutex.withLock {
                             if (!released) runCatching { player.stop() }
                         }
@@ -3375,10 +3375,51 @@ class PlaybackService : MediaBrowserServiceCompat() {
         super.onTaskRemoved(rootIntent)
     }
 
+    fun isReleased(): Boolean = released
+
     fun stopPlayback() {
         if (released) return
+        endTemporarySpeed()
         saveFinalPosition()
-        releasePlayback()
+        Library.videoPlaybackActive.value = false
+        opening?.cancel()
+        dimensionProbe?.cancel()
+        demuxJob?.cancel()
+        artworkJob?.cancel()
+        notifSyncJob?.cancel()
+        bufferingWatchdog?.cancel()
+        autoQueueJob?.cancel()
+        preResolveJob?.cancel()
+        autoQueueActive.value = false
+        autoQueueLoading.value = false
+        autoQueueSeedTitle.value = null
+        lastAutoQueueSeedKey = null
+        pendingStyleRestore = null
+        pendingPlayback = false
+        requestedPause = false
+        finished = false
+        clearSeek()
+        queue = emptyList()
+        queueItems.value = emptyList()
+        index = 0
+        if (::player.isInitialized) {
+            player.detachViews()
+            val fd = activeDescriptor
+            activeDescriptor = null
+            scope.launch(Dispatchers.IO) {
+                vlcMutex.withLock {
+                    if (!released) runCatching { player.stop() }
+                    runCatching { fd?.close() }
+                }
+            }
+        }
+        abandonFocus()
+        session.isActive = false
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.cancel(10)
+        nm.cancel(11)
+        if (::dynamicIsland.isInitialized) dynamicIsland.hide()
         state.value = PlayerState(closed = false)
         timeline.value = PlaybackTimeline()
         stopSelf()
