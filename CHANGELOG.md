@@ -1,3 +1,10 @@
+## v1.1.0.4
+- Offline downloaded songs, device audio, Liked Songs, and Top 50 now auto-play the next track in order
+- Fixed "Unable to open link" for capitalized or pasted MICA playlist links and ensured shared playlists open straight into your Library
+- Added resilient short-link fallback for playlist sharing when the custom paste service briefly times out
+- Fixed Cloud AI Access verification with clearer error diagnostics, backup passcode support, and direct unlock in Settings
+- Steadier native YouTube and YouTube Shorts captions without mid-video reloads or layer glitches
+
 ## v1.1.0.3
 - Connected MICA's live Cloudflare Worker for short ~41-char playlist links
 - Shared playlist links now open straight inside the playlist's songs screen

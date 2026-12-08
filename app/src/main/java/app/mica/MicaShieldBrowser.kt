@@ -240,6 +240,8 @@ object MicaAdShield {
                     if (window._micaWasAdShowing) {
                         window._micaWasAdShowing = false;
                         wakeNativeCaptionsIfNeeded();
+                    } else if (video && !video.paused && window._micaLastCaptionWakeHref !== window.location.href) {
+                        wakeNativeCaptionsIfNeeded();
                     }
                 }
             }
@@ -615,12 +617,12 @@ fun MicaShieldBrowserScreen(
                             layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL
                             mediaPlaybackRequiresUserGesture = false
                             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                            val defaultUa = runCatching { WebSettings.getDefaultUserAgent(ctx) }.getOrNull().orEmpty()
-                            userAgentString = defaultUa
-                                .replace("; wv", "")
-                                .replace("Version/4.0 ", "")
-                                .trim()
-                                .ifBlank { "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36" }
+                            val baseUa = runCatching { WebSettings.getDefaultUserAgent(ctx) }.getOrNull()
+                            userAgentString = if (!baseUa.isNullOrBlank()) {
+                                baseUa.replace("; wv)", ")").replace("Version/4.0 ", "")
+                            } else {
+                                "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                            }
                             setSupportMultipleWindows(false)
                             javaScriptCanOpenWindowsAutomatically = false
                         }
@@ -877,9 +879,8 @@ fun MicaShieldBrowserScreen(
                                 // Sync SPA URLs without touching fetch/XHR or native captions
                                 view?.evaluateJavascript(spaUrlSyncJs, null)
 
-                                // Inject YouTube skip script & preferred quality
+                                // Inject YouTube skip script (keep preferred quality on onPageStarted only so SPA nav doesn't reset captions)
                                 view?.evaluateJavascript(MicaAdShield.YOUTUBE_SKIP_SCRIPT, null)
-                                view?.evaluateJavascript(buildYtQualityJs(ytQuality), null)
 
                                 // Inject HTML5 video, iframe & subtitle track listener for anime & cartoons (ReaperClubz)
                                 val videoSniffScript = """

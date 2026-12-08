@@ -77,12 +77,15 @@
                 <data android:scheme="http" android:host="paste.rs" />
                 <data android:scheme="https" android:host="dpaste.org" />
                 <data android:scheme="http" android:host="dpaste.org" />
+                <data android:scheme="https" android:host="dpaste.com" />
+                <data android:scheme="http" android:host="dpaste.com" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="awt-sriram.github.io" android:pathPrefix="/MICA" />
+                <data android:scheme="http" android:host="awt-sriram.github.io" android:pathPrefix="/MICA" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

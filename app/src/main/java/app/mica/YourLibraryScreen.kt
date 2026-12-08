@@ -46,7 +46,7 @@ fun YourLibraryScreen(
     glassEnabled: Boolean,
     bottomPadding: Dp,
     onOpenPlaylist: (String) -> Unit,
-    onOpenMedia: (MediaItem) -> Unit,
+    onOpenMedia: (List<MediaItem>, MediaItem) -> Unit,
     onNavigateToOnline: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -105,9 +105,8 @@ fun YourLibraryScreen(
     var importError by remember { mutableStateOf<String?>(null) }
     var showJamDialog by remember { mutableStateOf(false) }
 
-    // Load library content (re-runs whenever a shared playlist is auto-saved)
-    val playlistOpenTrigger = (context as? MainActivity)?.playlistOpenTrigger ?: 0
-    LaunchedEffect(playlistOpenTrigger) {
+    // Load library content (refresh when returning from an imported/opened shared playlist)
+    LaunchedEffect(activity.playlistOpenTrigger) {
         withContext(Dispatchers.IO) {
             val dao = Store.db(activity).dao()
             val p = loadAllMicaPlaylists(activity, dao)
@@ -279,7 +278,7 @@ fun YourLibraryScreen(
                         item { EmptyNotice("No local audio files found on device.", palette) }
                     } else {
                         items(localAudios, key = { it.uri }) { song ->
-                            MediaRow(song, palette, glassEnabled, onLongClick = { addToPlaylistTarget = song }) { onOpenMedia(song) }
+                            MediaRow(song, palette, glassEnabled, onLongClick = { addToPlaylistTarget = song }) { onOpenMedia(localAudios, song) }
                         }
                     }
                 }
@@ -314,7 +313,7 @@ fun YourLibraryScreen(
                         item { EmptyNotice("No liked songs yet. Tap ♡ on any song to add it here.", palette) }
                     } else {
                         items(likedTracks, key = { it.uri }) { song ->
-                            MediaRow(song, palette, glassEnabled, onLongClick = { addToPlaylistTarget = song }) { onOpenMedia(song) }
+                            MediaRow(song, palette, glassEnabled, onLongClick = { addToPlaylistTarget = song }) { onOpenMedia(likedTracks, song) }
                         }
                     }
                 }
@@ -324,7 +323,7 @@ fun YourLibraryScreen(
                         item { EmptyNotice("No downloaded tracks found in Music/MSPlayer.", palette) }
                     } else {
                         items(downloadedTracks, key = { it.uri }) { song ->
-                            MediaRow(song, palette, glassEnabled, onLongClick = { addToPlaylistTarget = song }) { onOpenMedia(song) }
+                            MediaRow(song, palette, glassEnabled, onLongClick = { addToPlaylistTarget = song }) { onOpenMedia(downloadedTracks, song) }
                         }
                     }
                 }
@@ -334,7 +333,7 @@ fun YourLibraryScreen(
                         item { EmptyNotice("No listening history yet.", palette) }
                     } else {
                         items(top50Tracks, key = { it.uri }) { song ->
-                            MediaRow(song, palette, glassEnabled, onLongClick = { addToPlaylistTarget = song }) { onOpenMedia(song) }
+                            MediaRow(song, palette, glassEnabled, onLongClick = { addToPlaylistTarget = song }) { onOpenMedia(top50Tracks, song) }
                         }
                     }
                 }
@@ -665,13 +664,8 @@ fun YourLibraryScreen(
                         isImportingSpotify = true
                         importError = null
                         scope.launch(Dispatchers.IO) {
-                            var resolvedInput = url.trim()
-                            val isMicaLink = resolvedInput.contains("awt-sriram.github.io/MICA", ignoreCase = true) ||
-                                resolvedInput.contains("mica://", ignoreCase = true) ||
-                                resolvedInput.contains("MICA:PLAYLIST:", ignoreCase = true) ||
-                                resolvedInput.contains("dpaste.org/", ignoreCase = true) ||
-                                resolvedInput.contains("paste.rs/", ignoreCase = true)
-                            if (isMicaLink) {
+                            val resolvedInput = url.trim()
+                            if (isMicaDeepLinkText(resolvedInput)) {
                                 val deep = resolveMicaDeepLink(context, resolvedInput)
                                 if (deep is MicaDeepLinkResult.Playlist) {
                                     val targetPl = customPlaylistName.trim().ifBlank { deep.name }
@@ -692,109 +686,57 @@ fun YourLibraryScreen(
                                     }
                                     return@launch
                                 }
-                            }
-                            if (resolvedInput.startsWith("https://paste.rs/", ignoreCase = true) ||
-                                resolvedInput.startsWith("http://paste.rs/", ignoreCase = true) ||
-                                resolvedInput.startsWith("https://dpaste.org/", ignoreCase = true)
-                            ) {
-                                val rawUrl = if (resolvedInput.contains("dpaste.org/") && !resolvedInput.endsWith("/raw")) {
-                                    resolvedInput.trimEnd('/') + "/raw"
-                                } else resolvedInput
-                                val fetched = runCatching {
-                                    val c = (java.net.URL(rawUrl).openConnection() as java.net.HttpURLConnection).apply {
-                                        connectTimeout = 5000
-                                        readTimeout = 5000
-                                        instanceFollowRedirects = true
-                                    }
-                                    if (c.responseCode in 200..299) c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
-                                    else null
-                                }.getOrNull()
-                                if (!fetched.isNullOrBlank()) resolvedInput = fetched
-                            }
-                            val micaTextMatch = Regex("""MICA:PLAYLIST:([A-Za-z0-9_-]+)""").find(resolvedInput)
-                            val micaMatch = micaTextMatch ?: Regex("""mica://(?:playlist|p)\?(c|gz|data)=([A-Za-z0-9_-]+)""").find(resolvedInput)
-                            if (micaMatch != null) {
-                                val importedOk = runCatching {
-                                    val mode = if (micaTextMatch != null) "c" else micaMatch.groupValues[1]
-                                    val b64 = if (micaTextMatch != null) micaTextMatch.groupValues[1] else micaMatch.groupValues[2]
-                                    val rawBytes = Base64.decode(b64, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-                                    val dao = Store.db(context).dao()
-                                    val now = System.currentTimeMillis()
-                                    if (mode == "c") {
-                                        val inflater = java.util.zip.Inflater(true)
-                                        val text = java.util.zip.InflaterInputStream(java.io.ByteArrayInputStream(rawBytes), inflater)
-                                            .bufferedReader(Charsets.UTF_8).use { it.readText() }
-                                        val lines = text.split('\n')
-                                        val plTitle = customPlaylistName.trim().ifBlank {
-                                            lines.firstOrNull()?.trim()?.ifBlank { "Shared MICA Playlist" } ?: "Shared MICA Playlist"
+                                // Legacy mica://playlist?gz=... or ?data=... fallback
+                                val normalizedLegacy = extractMicaUrlFromText(resolvedInput)
+                                val legacyMatch = Regex("""mica://(?:playlist|p)\?(gz|data)=([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
+                                    .find(normalizedLegacy)
+                                if (legacyMatch != null) {
+                                    val importedOk = runCatching {
+                                        val mode = legacyMatch.groupValues[1].lowercase()
+                                        val b64 = legacyMatch.groupValues[2]
+                                        val rawBytes = java.util.Base64.getUrlDecoder().decode(b64)
+                                        val jsonStr = if (mode == "gz") {
+                                            java.util.zip.GZIPInputStream(java.io.ByteArrayInputStream(rawBytes)).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                                        } else {
+                                            String(rawBytes, Charsets.UTF_8)
                                         }
-                                        val trackLines = lines.drop(1).filter { it.isNotBlank() }
-                                        if (trackLines.isEmpty()) return@runCatching 0
-                                        trackLines.forEachIndexed { i, line ->
-                                            val cols = line.split('\t')
-                                            val (u, t) = if (cols.firstOrNull() == "s" && cols.size >= 4) {
-                                                val id = cols[1]
-                                                val title = cols[2]
-                                                val artist = cols[3]
-                                                "resolve://spotify/$id::$title::$artist" to (if (artist.isNotBlank()) "$title • $artist" else title)
-                                            } else if (cols.size >= 2) {
-                                                cols[0].trim() to cols[1].trim()
-                                            } else "" to ""
-                                            if (u.isNotBlank() && t.isNotBlank()) {
-                                                dao.add(PlaylistEntry().apply {
-                                                    playlist = plTitle
-                                                    uri = u
-                                                    this.title = t
-                                                    added = now + i
-                                                })
+                                        val obj = org.json.JSONObject(jsonStr)
+                                        val plTitle = customPlaylistName.trim().ifBlank {
+                                            obj.optString("name", "").trim().ifBlank { "Shared MICA Playlist" }
+                                        }
+                                        val arr = obj.optJSONArray("tracks") ?: org.json.JSONArray()
+                                        val tracks = buildList {
+                                            for (i in 0 until arr.length()) {
+                                                val tr = arr.optJSONObject(i) ?: continue
+                                                val u = tr.optString("u", "").trim()
+                                                val t = tr.optString("t", "").trim()
+                                                if (u.isNotBlank() && t.isNotBlank()) {
+                                                    add(SharedPlaylistTrack(u, t))
+                                                }
                                             }
                                         }
-                                        val updatedPlaylists = dao.playlists().filter { it != "Favorites" }
+                                        if (tracks.isEmpty()) return@runCatching 0
+                                        val (savedName, addedCount) = saveSharedPlaylistToLibrary(context, plTitle, tracks)
+                                        val updatedPlaylists = loadAllMicaPlaylists(context, Store.db(context).dao())
                                         withContext(Dispatchers.Main) {
                                             playlists = updatedPlaylists
                                             isImportingSpotify = false
                                             showImportSpotifyDialog = false
-                                            android.widget.Toast.makeText(context, "Imported ${trackLines.size} songs into \"$plTitle\"", android.widget.Toast.LENGTH_SHORT).show()
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                if (addedCount > 0) "Imported $addedCount songs into \"$savedName\""
+                                                else "Opened \"$savedName\"",
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                            onOpenPlaylist(savedName)
                                         }
-                                        return@runCatching trackLines.size
-                                    }
-                                    val jsonStr = if (mode == "gz") {
-                                        java.util.zip.GZIPInputStream(java.io.ByteArrayInputStream(rawBytes)).bufferedReader(Charsets.UTF_8).use { it.readText() }
-                                    } else {
-                                        String(rawBytes, Charsets.UTF_8)
-                                    }
-                                    val obj = org.json.JSONObject(jsonStr)
-                                    val plTitle = customPlaylistName.trim().ifBlank {
-                                        obj.optString("name", "").trim().ifBlank { "Shared MICA Playlist" }
-                                    }
-                                    val arr = obj.optJSONArray("tracks") ?: org.json.JSONArray()
-                                    if (arr.length() == 0) return@runCatching 0
-                                    for (i in 0 until arr.length()) {
-                                        val tr = arr.optJSONObject(i) ?: continue
-                                        val u = tr.optString("u", "").trim()
-                                        val t = tr.optString("t", "").trim()
-                                        if (u.isNotBlank() && t.isNotBlank()) {
-                                            dao.add(PlaylistEntry().apply {
-                                                playlist = plTitle
-                                                uri = u
-                                                this.title = t
-                                                added = now + i
-                                            })
-                                        }
-                                    }
-                                    val updatedPlaylists = dao.playlists().filter { it != "Favorites" }
-                                    withContext(Dispatchers.Main) {
-                                        playlists = updatedPlaylists
-                                        isImportingSpotify = false
-                                        showImportSpotifyDialog = false
-                                        android.widget.Toast.makeText(context, "Imported ${arr.length()} songs into \"$plTitle\"", android.widget.Toast.LENGTH_SHORT).show()
-                                    }
-                                    arr.length()
-                                }.getOrDefault(0)
-                                if (importedOk > 0) return@launch
+                                        tracks.size
+                                    }.getOrDefault(0)
+                                    if (importedOk > 0) return@launch
+                                }
                                 withContext(Dispatchers.Main) {
                                     isImportingSpotify = false
-                                    importError = "Invalid MICA playlist link."
+                                    importError = "Could not load this MICA playlist link. Check your connection and try again."
                                 }
                                 return@launch
                             }
@@ -1461,10 +1403,39 @@ fun EmptyNotice(text: String, palette: AppPalette) {
 }
 
 private val MICA_PASTE_BASE_URL: String get() = BuildConfig.MICA_PASTE_BASE_URL
+private const val MICA_HTTP_UA = "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 private val playlistShareLinkCache = android.util.LruCache<String, String>(32)
 
-/** Builds a short clickable https:// link for any MICA playlist (falls back to mica://p?c=... if offline). */
-fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): String {
+fun isMicaDeepLinkText(raw: String): Boolean {
+    val s = raw.trim()
+    if (s.isEmpty()) return false
+    return s.contains("awt-sriram.github.io/MICA", ignoreCase = true) ||
+        s.contains("mica://", ignoreCase = true) ||
+        s.contains("MICA:PLAYLIST:", ignoreCase = true) ||
+        s.contains("mica-paste.", ignoreCase = true) ||
+        s.contains("dpaste.com/", ignoreCase = true) ||
+        s.contains("dpaste.org/", ignoreCase = true) ||
+        s.contains("paste.rs/", ignoreCase = true)
+}
+
+fun extractMicaUrlFromText(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return ""
+    val found = Regex(
+        """(?:https?://[^\s]+|mica://[^\s]+|MICA:PLAYLIST:[A-Za-z0-9_-]+)""",
+        RegexOption.IGNORE_CASE,
+    ).find(trimmed)?.value ?: trimmed
+    val cleaned = found.trimEnd('.', ',', ')', ']', '>', '"', '\'', ';', '!')
+    return when {
+        cleaned.startsWith("https://", ignoreCase = true) -> "https://" + cleaned.substring(8)
+        cleaned.startsWith("http://", ignoreCase = true) -> "http://" + cleaned.substring(7)
+        cleaned.startsWith("mica://", ignoreCase = true) -> "mica://" + cleaned.substring(7)
+        cleaned.startsWith("MICA:PLAYLIST:", ignoreCase = true) -> "MICA:PLAYLIST:" + cleaned.substring(14)
+        else -> cleaned
+    }
+}
+
+fun encodeMicaPlaylistPayload(name: String, entries: List<PlaylistEntry>): String {
     val sb = StringBuilder()
     sb.append(name.replace('\n', ' ').replace('\t', ' ')).append('\n')
     entries.forEach { row ->
@@ -1488,14 +1459,169 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
     val bos = java.io.ByteArrayOutputStream()
     val deflater = java.util.zip.Deflater(java.util.zip.Deflater.BEST_COMPRESSION, true)
     try {
-        java.util.zip.DeflaterOutputStream(bos, deflater).use { it.write(sb.toString().toByteArray(Charsets.UTF_8)) }
+        java.util.zip.DeflaterOutputStream(bos, deflater).use {
+            it.write(sb.toString().toByteArray(Charsets.UTF_8))
+        }
     } finally {
         deflater.end()
     }
-    val encoded = Base64.encodeToString(
-        bos.toByteArray(),
-        Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
-    )
+    return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bos.toByteArray())
+}
+
+fun decodeMicaPlaylistPayload(encoded: String): MicaDeepLinkResult.Playlist? {
+    val cleanEncoded = runCatching {
+        if (encoded.contains('%')) java.net.URLDecoder.decode(encoded, "UTF-8") else encoded
+    }.getOrDefault(encoded).trim()
+    if (cleanEncoded.isBlank()) return null
+    return runCatching {
+        val rawBytes = java.util.Base64.getUrlDecoder().decode(cleanEncoded)
+        val inflater = java.util.zip.Inflater(true)
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(4096)
+        try {
+            java.util.zip.InflaterInputStream(java.io.ByteArrayInputStream(rawBytes), inflater).use { iis ->
+                var total = 0
+                while (true) {
+                    val read = iis.read(buf)
+                    if (read <= 0) break
+                    total += read
+                    if (total > 2 * 1024 * 1024) error("Payload too large")
+                    out.write(buf, 0, read)
+                }
+            }
+        } finally {
+            inflater.end()
+        }
+        val text = out.toString("UTF-8")
+        val lines = text.split('\n')
+        val plTitle = lines.firstOrNull()?.trim()?.ifBlank { "Shared MICA Playlist" } ?: "Shared MICA Playlist"
+        val trackLines = lines.drop(1).filter { it.isNotBlank() }
+        if (trackLines.isEmpty()) return@runCatching null
+        val tracks = trackLines.mapNotNull { line ->
+            val cols = line.split('\t')
+            when {
+                cols.firstOrNull() == "s" && cols.size >= 4 -> {
+                    val id = cols[1]
+                    val songT = cols[2]
+                    val songA = cols[3]
+                    val display = if (songA.isNotBlank()) "$songT • $songA" else songT
+                    SharedPlaylistTrack("resolve://spotify/$id::$songT::$songA", display, songA)
+                }
+                cols.firstOrNull() == "q" && cols.size >= 3 -> {
+                    val songT = cols[1].trim()
+                    val songA = cols.getOrNull(2).orEmpty().trim()
+                    val display = if (songA.isNotBlank()) "$songT • $songA" else songT
+                    SharedPlaylistTrack("resolve://audio/$songT::$songA", display, songA)
+                }
+                cols.firstOrNull() == "y" && cols.size >= 3 -> {
+                    val songT = cols[1].trim()
+                    val songA = cols.getOrNull(2).orEmpty().trim()
+                    val display = if (songA.isNotBlank()) "$songT • $songA" else songT
+                    SharedPlaylistTrack("resolve://audio/$songT::$songA", display, songA)
+                }
+                cols.size >= 2 -> {
+                    val u = cols[0].trim()
+                    val t = cols[1].trim()
+                    val a = if (t.contains(" • ")) t.substringAfter(" • ").trim() else ""
+                    if (u.isNotBlank() && t.isNotBlank()) SharedPlaylistTrack(u, t, a) else null
+                }
+                else -> null
+            }
+        }
+        if (tracks.isNotEmpty()) MicaDeepLinkResult.Playlist(plTitle, tracks) else null
+    }.getOrNull()
+}
+
+private fun readBoundedHttpText(stream: java.io.InputStream, maxBytes: Int = 1024 * 1024): String {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(4096)
+    stream.use { input ->
+        var total = 0
+        while (true) {
+            val read = input.read(buf)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) error("Response too large")
+            out.write(buf, 0, read)
+        }
+    }
+    return out.toString("UTF-8").trim()
+}
+
+private fun uploadShortFallbackPaste(payload: String): String? {
+    // Fallback 1: dpaste.com (?k=)
+    val dpasteComId = runCatching {
+        val body = "content=" + java.net.URLEncoder.encode(payload, "UTF-8") + "&syntax=text&expiry_days=365"
+        val bodyBytes = body.toByteArray(Charsets.UTF_8)
+        val conn = (java.net.URL("https://dpaste.com/api/v2/").openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 3500
+            readTimeout = 3500
+            doOutput = true
+            setFixedLengthStreamingMode(bodyBytes.size)
+            setRequestProperty("User-Agent", MICA_HTTP_UA)
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
+        }
+        conn.outputStream.use { it.write(bodyBytes) }
+        if (conn.responseCode in 200..299) {
+            val resp = readBoundedHttpText(conn.inputStream, 4096)
+            Regex("""dpaste\.com/([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE).find(resp)?.groupValues?.getOrNull(1)
+        } else null
+    }.getOrNull()
+    if (!dpasteComId.isNullOrBlank()) {
+        return "https://awt-sriram.github.io/MICA/p?k=$dpasteComId"
+    }
+
+    // Fallback 2: paste.rs (?r=)
+    val pasteRsId = runCatching {
+        val payloadBytes = payload.toByteArray(Charsets.UTF_8)
+        val conn = (java.net.URL("https://paste.rs/").openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 3500
+            readTimeout = 3500
+            doOutput = true
+            setFixedLengthStreamingMode(payloadBytes.size)
+            setRequestProperty("User-Agent", MICA_HTTP_UA)
+            setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+        }
+        conn.outputStream.use { it.write(payloadBytes) }
+        if (conn.responseCode in 200..299) {
+            val resp = readBoundedHttpText(conn.inputStream, 4096)
+            Regex("""paste\.rs/([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE).find(resp)?.groupValues?.getOrNull(1)
+        } else null
+    }.getOrNull()
+    if (!pasteRsId.isNullOrBlank()) {
+        return "https://awt-sriram.github.io/MICA/p?r=$pasteRsId"
+    }
+
+    // Fallback 3: dpaste.org (?d=)
+    val dpasteOrgId = runCatching {
+        val body = "content=" + java.net.URLEncoder.encode(payload, "UTF-8") + "&lexer=_text&expires=2592000&format=url"
+        val bodyBytes = body.toByteArray(Charsets.UTF_8)
+        val conn = (java.net.URL("https://dpaste.org/api/").openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 3500
+            readTimeout = 3500
+            doOutput = true
+            setFixedLengthStreamingMode(bodyBytes.size)
+            setRequestProperty("User-Agent", MICA_HTTP_UA)
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
+        }
+        conn.outputStream.use { it.write(bodyBytes) }
+        if (conn.responseCode in 200..299) {
+            val resp = readBoundedHttpText(conn.inputStream, 4096)
+            Regex("""dpaste\.org/([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE).find(resp)?.groupValues?.getOrNull(1)
+        } else null
+    }.getOrNull()
+    if (!dpasteOrgId.isNullOrBlank()) {
+        return "https://awt-sriram.github.io/MICA/p?d=$dpasteOrgId"
+    }
+    return null
+}
+
+/** Builds a short clickable https:// link for any MICA playlist (Worker -> free paste fallback -> offline inline link). */
+fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): String {
+    val encoded = encodeMicaPlaylistPayload(name, entries)
     val payload = "MICA:PLAYLIST:$encoded"
     playlistShareLinkCache.get(payload)?.let { return it }
     val inlineUrl = if (encoded.length <= 2400) {
@@ -1517,11 +1643,12 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
                 readTimeout = 4000
                 doOutput = true
                 setFixedLengthStreamingMode(payloadBytes.size)
+                setRequestProperty("User-Agent", MICA_HTTP_UA)
                 setRequestProperty("Content-Type", "text/plain; charset=utf-8")
             }
             conn.outputStream.use { it.write(payloadBytes) }
             if (conn.responseCode in 200..299) {
-                val respText = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+                val respText = readBoundedHttpText(conn.inputStream, 8192)
                 org.json.JSONObject(respText).optString("id").takeIf { it.isNotBlank() }
             } else null
         }.getOrNull()
@@ -1531,80 +1658,12 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
             return shortUrl
         }
     }
-    // Tier 2 fallback: dpaste.com (?k=) -> paste.rs (?r=) -> dpaste.org (?d=)
-    val dpasteComId = runCatching {
-        val formBody = ("content=" + java.net.URLEncoder.encode(payload, "UTF-8") + "&lexer=text&expiry_days=30").toByteArray(Charsets.UTF_8)
-        val conn = (java.net.URL("https://dpaste.com/api/v2/").openConnection() as java.net.HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 4000
-            readTimeout = 4000
-            doOutput = true
-            setFixedLengthStreamingMode(formBody.size)
-            setRequestProperty("User-Agent", "MICA-Android/1.0")
-            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-        }
-        conn.outputStream.use { it.write(formBody) }
-        if (conn.responseCode in 200..299) {
-            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
-                .trim('"', '/')
-                .substringAfterLast('/')
-                .takeIf { it.isNotBlank() && it.all { ch -> ch.isLetterOrDigit() || ch == '-' || ch == '_' } }
-        } else null
-    }.getOrNull()
-    if (dpasteComId != null) {
-        val shortUrl = "https://awt-sriram.github.io/MICA/p?k=$dpasteComId"
-        playlistShareLinkCache.put(payload, shortUrl)
-        return shortUrl
+    val fallbackShort = uploadShortFallbackPaste(payload)
+    if (fallbackShort != null) {
+        playlistShareLinkCache.put(payload, fallbackShort)
+        return fallbackShort
     }
-    val pasteRsId = runCatching {
-        val payloadBytes = payload.toByteArray(Charsets.UTF_8)
-        val conn = (java.net.URL("https://paste.rs/").openConnection() as java.net.HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 4000
-            readTimeout = 4000
-            doOutput = true
-            setFixedLengthStreamingMode(payloadBytes.size)
-            setRequestProperty("User-Agent", "MICA-Android/1.0")
-            setRequestProperty("Content-Type", "text/plain; charset=utf-8")
-        }
-        conn.outputStream.use { it.write(payloadBytes) }
-        if (conn.responseCode in 200..299) {
-            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
-                .trim('/')
-                .substringAfterLast('/')
-                .takeIf { it.isNotBlank() && it.all { ch -> ch.isLetterOrDigit() || ch == '-' || ch == '_' } }
-        } else null
-    }.getOrNull()
-    if (pasteRsId != null) {
-        val shortUrl = "https://awt-sriram.github.io/MICA/p?r=$pasteRsId"
-        playlistShareLinkCache.put(payload, shortUrl)
-        return shortUrl
-    }
-    val dpasteOrgId = runCatching {
-        val formBody = ("content=" + java.net.URLEncoder.encode(payload, "UTF-8") + "&lexer=_text&expires=2592000&format=url").toByteArray(Charsets.UTF_8)
-        val conn = (java.net.URL("https://dpaste.org/api/").openConnection() as java.net.HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 4000
-            readTimeout = 4000
-            doOutput = true
-            setFixedLengthStreamingMode(formBody.size)
-            setRequestProperty("User-Agent", "MICA-Android/1.0")
-            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-        }
-        conn.outputStream.use { it.write(formBody) }
-        if (conn.responseCode in 200..299) {
-            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
-                .trim('"', '/')
-                .substringAfterLast('/')
-                .takeIf { it.isNotBlank() && it.all { ch -> ch.isLetterOrDigit() || ch == '-' || ch == '_' } }
-        } else null
-    }.getOrNull()
-    if (dpasteOrgId != null) {
-        val shortUrl = "https://awt-sriram.github.io/MICA/p?d=$dpasteOrgId"
-        playlistShareLinkCache.put(payload, shortUrl)
-        return shortUrl
-    }
-    // Tier 3 offline fallback: NEVER cache long inline URLs so the next online share recovers cleanly
+    // Never cache the offline inline fallback so the next share attempt retries short-link services
     return inlineUrl
 }
 
@@ -1700,34 +1759,34 @@ fun saveSharedPlaylistToLibrary(
     return targetName to addedCount
 }
 
-/** Resolves a mica://, paste.rs, dpaste.org, or awt-sriram.github.io/MICA link into a MICA song or playlist. */
+/** Resolves a mica://, Worker, dpaste.com, paste.rs, dpaste.org, or awt-sriram.github.io/MICA link into a MICA song or playlist. */
 fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
-    val trimmedInput = rawUri.trim()
-    var resolved = Regex("""(?:https?://[^\s]+|mica://[^\s]+|MICA:PLAYLIST:[A-Za-z0-9_-]+)""")
-        .find(trimmedInput)?.value ?: trimmedInput
+    var resolved = extractMicaUrlFromText(rawUri)
+    if (resolved.isBlank()) return null
     val parsedInput = runCatching { Uri.parse(resolved) }.getOrNull()
     val customPasteId = parsedInput?.getQueryParameter("id")?.takeIf { it.isNotBlank() }
-        ?: Regex("""[?&]id=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
+        ?: Regex("""[?&]id=([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE).find(resolved)?.groupValues?.getOrNull(1)
     val shortDpasteComId = parsedInput?.getQueryParameter("k")?.takeIf { it.isNotBlank() }
-        ?: Regex("""[?&]k=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
+        ?: Regex("""[?&]k=([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE).find(resolved)?.groupValues?.getOrNull(1)
     val shortDpasteId = parsedInput?.getQueryParameter("d")?.takeIf { it.isNotBlank() }
-        ?: Regex("""[?&]d=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
+        ?: Regex("""[?&]d=([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE).find(resolved)?.groupValues?.getOrNull(1)
     val shortPasteRsId = parsedInput?.getQueryParameter("r")?.takeIf { it.isNotBlank() }
-        ?: Regex("""[?&]r=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
+        ?: Regex("""[?&]r=([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE).find(resolved)?.groupValues?.getOrNull(1)
     val workerBase = MICA_PASTE_BASE_URL.trimEnd('/')
     val shortFetchUrl = when {
         customPasteId != null && workerBase.isNotBlank() -> "$workerBase/p/$customPasteId"
         shortDpasteComId != null -> "https://dpaste.com/$shortDpasteComId.txt"
         shortDpasteId != null -> "https://dpaste.org/$shortDpasteId/raw"
         shortPasteRsId != null -> "https://paste.rs/$shortPasteRsId"
-        resolved.startsWith("https://paste.rs/", ignoreCase = true) ||
-            resolved.startsWith("http://paste.rs/", ignoreCase = true) -> resolved
+        resolved.contains("mica-paste.", ignoreCase = true) && resolved.contains("/p/", ignoreCase = true) -> resolved
         resolved.startsWith("https://dpaste.com/", ignoreCase = true) ||
             resolved.startsWith("http://dpaste.com/", ignoreCase = true) ->
-            if (!resolved.endsWith(".txt")) resolved.trimEnd('/') + ".txt" else resolved
+            if (!resolved.endsWith(".txt", ignoreCase = true)) resolved.trimEnd('/') + ".txt" else resolved
+        resolved.startsWith("https://paste.rs/", ignoreCase = true) ||
+            resolved.startsWith("http://paste.rs/", ignoreCase = true) -> resolved
         resolved.startsWith("https://dpaste.org/", ignoreCase = true) ||
             resolved.startsWith("http://dpaste.org/", ignoreCase = true) ->
-            if (!resolved.endsWith("/raw")) resolved.trimEnd('/') + "/raw" else resolved
+            if (!resolved.endsWith("/raw", ignoreCase = true)) resolved.trimEnd('/') + "/raw" else resolved
         else -> null
     }
     if (shortFetchUrl != null) {
@@ -1738,24 +1797,10 @@ fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
                     connectTimeout = 6000
                     readTimeout = 6000
                     instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36")
+                    setRequestProperty("User-Agent", MICA_HTTP_UA)
                     setRequestProperty("Accept", "text/plain,*/*;q=0.8")
                 }
-                if (c.responseCode in 200..299) {
-                    c.inputStream.use { ins ->
-                        val out = java.io.ByteArrayOutputStream()
-                        val buf = ByteArray(4096)
-                        var total = 0
-                        while (true) {
-                            val r = ins.read(buf)
-                            if (r <= 0) break
-                            total += r
-                            if (total > 1024 * 1024) error("Remote fetch too large")
-                            out.write(buf, 0, r)
-                        }
-                        out.toString("UTF-8").trim()
-                    }
-                } else null
+                if (c.responseCode in 200..299) readBoundedHttpText(c.inputStream) else null
             }.getOrNull()
             if (!fetched.isNullOrBlank()) break
         }
@@ -1764,74 +1809,19 @@ fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
 
     val parsedResolved = runCatching { Uri.parse(resolved) }.getOrNull()
     val songTitleParam = parsedResolved?.getQueryParameter("t")?.trim().orEmpty()
-    if (songTitleParam.isNotBlank() && (resolved.contains("/s?") || resolved.startsWith("mica://s", ignoreCase = true))) {
+    if (songTitleParam.isNotBlank() && (resolved.contains("/s?", ignoreCase = true) || resolved.startsWith("mica://s", ignoreCase = true))) {
         val songArtist = parsedResolved?.getQueryParameter("a").orEmpty().trim()
         val songThumb = parsedResolved?.getQueryParameter("i").orEmpty().trim()
         return MicaDeepLinkResult.Song(songTitleParam, songArtist, songThumb)
     }
 
-    val micaTextMatch = Regex("""MICA:PLAYLIST:([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
+    val micaTextMatch = Regex("""MICA:PLAYLIST:([A-Za-z0-9_%-]+)""", RegexOption.IGNORE_CASE)
+        .find(resolved)?.groupValues?.getOrNull(1)
     val cParam = micaTextMatch
         ?: parsedResolved?.getQueryParameter("c")?.takeIf { it.isNotBlank() }
-        ?: Regex("""[?&#]c=([A-Za-z0-9_-]+)""").find(resolved)?.groupValues?.getOrNull(1)
+        ?: Regex("""[?&#]c=([A-Za-z0-9_%-]+)""", RegexOption.IGNORE_CASE).find(resolved)?.groupValues?.getOrNull(1)
     if (!cParam.isNullOrBlank()) {
-        return runCatching {
-            val rawBytes = Base64.decode(cParam, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-            val inflater = java.util.zip.Inflater(true)
-            val out = java.io.ByteArrayOutputStream()
-            val buf = ByteArray(4096)
-            try {
-                java.util.zip.InflaterInputStream(java.io.ByteArrayInputStream(rawBytes), inflater).use { iis ->
-                    var total = 0
-                    while (true) {
-                        val read = iis.read(buf)
-                        if (read <= 0) break
-                        total += read
-                        if (total > 2 * 1024 * 1024) error("Payload too large")
-                        out.write(buf, 0, read)
-                    }
-                }
-            } finally {
-                inflater.end()
-            }
-            val text = out.toString("UTF-8")
-            val lines = text.split('\n')
-            val plTitle = lines.firstOrNull()?.trim()?.ifBlank { "Shared MICA Playlist" } ?: "Shared MICA Playlist"
-            val trackLines = lines.drop(1).filter { it.isNotBlank() }
-            if (trackLines.isEmpty()) return@runCatching null
-            val tracks = trackLines.mapNotNull { line ->
-                val cols = line.split('\t')
-                when {
-                    cols.firstOrNull() == "s" && cols.size >= 4 -> {
-                        val id = cols[1]
-                        val songT = cols[2]
-                        val songA = cols[3]
-                        val display = if (songA.isNotBlank()) "$songT • $songA" else songT
-                        SharedPlaylistTrack("resolve://spotify/$id::$songT::$songA", display, songA)
-                    }
-                    cols.firstOrNull() == "q" && cols.size >= 3 -> {
-                        val songT = cols[1].trim()
-                        val songA = cols.getOrNull(2).orEmpty().trim()
-                        val display = if (songA.isNotBlank()) "$songT • $songA" else songT
-                        SharedPlaylistTrack("resolve://audio/$songT::$songA", display, songA)
-                    }
-                    cols.firstOrNull() == "y" && cols.size >= 3 -> {
-                        val songT = cols[1].trim()
-                        val songA = cols.getOrNull(2).orEmpty().trim()
-                        val display = if (songA.isNotBlank()) "$songT • $songA" else songT
-                        SharedPlaylistTrack("resolve://audio/$songT::$songA", display, songA)
-                    }
-                    cols.size >= 2 -> {
-                        val u = cols[0].trim()
-                        val t = cols[1].trim()
-                        val a = if (t.contains(" • ")) t.substringAfter(" • ").trim() else ""
-                        if (u.isNotBlank() && t.isNotBlank()) SharedPlaylistTrack(u, t, a) else null
-                    }
-                    else -> null
-                }
-            }
-            if (tracks.isNotEmpty()) MicaDeepLinkResult.Playlist(plTitle, tracks) else null
-        }.getOrNull()
+        return decodeMicaPlaylistPayload(cParam)
     }
     return null
 }

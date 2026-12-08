@@ -596,9 +596,9 @@ class MainActivity : ComponentActivity() {
         bindService(Intent(this, PlaybackService::class.java), connection, BIND_AUTO_CREATE)
         pendingUri?.let { uri ->
             val uStr = uri.toString()
-            if (uStr.startsWith("mica://p", true) || uStr.contains("awt-sriram.github.io/MICA/p", true)) {
+            if (isMicaDeepLinkText(uStr)) {
                 pendingUri = null
-                openIncomingUri(uri)
+                openIncomingUri(Uri.parse(extractMicaUrlFromText(uStr)))
             }
         }
         reload()
@@ -669,15 +669,8 @@ class MainActivity : ComponentActivity() {
             }
             if (incoming.type == "text/plain" || incoming.hasExtra(Intent.EXTRA_TEXT)) {
                 val shared = incoming.getStringExtra(Intent.EXTRA_TEXT) ?: return
-                val isSharedMica = shared.contains("awt-sriram.github.io/MICA", true) ||
-                    shared.contains("mica://", true) ||
-                    shared.contains("MICA:PLAYLIST:", true) ||
-                    shared.contains("dpaste.org/", true) ||
-                    shared.contains("paste.rs/", true)
-                if (isSharedMica) {
-                    val extracted = Regex("""(?:https?://[^\s]+|mica://[^\s]+|MICA:PLAYLIST:[A-Za-z0-9_-]+)""")
-                        .find(shared)?.value ?: shared.trim()
-                    pendingUri = Uri.parse(extracted)
+                if (isMicaDeepLinkText(shared)) {
+                    pendingUri = Uri.parse(extractMicaUrlFromText(shared))
                     return
                 }
                 val normalized = PlaybackRules.normalizeStreamUrl(shared)
@@ -704,15 +697,8 @@ class MainActivity : ComponentActivity() {
                 if (streamUri != null) return@run streamUri
                 if (intent.type == "text/plain" || intent.hasExtra(Intent.EXTRA_TEXT)) {
                     val shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: ""
-                    val isSharedMica = shared.contains("awt-sriram.github.io/MICA", true) ||
-                        shared.contains("mica://", true) ||
-                        shared.contains("MICA:PLAYLIST:", true) ||
-                        shared.contains("dpaste.org/", true) ||
-                        shared.contains("paste.rs/", true)
-                    if (isSharedMica) {
-                        val extracted = Regex("""(?:https?://[^\s]+|mica://[^\s]+|MICA:PLAYLIST:[A-Za-z0-9_-]+)""")
-                            .find(shared)?.value ?: shared.trim()
-                        Uri.parse(extracted)
+                    if (isMicaDeepLinkText(shared)) {
+                        Uri.parse(extractMicaUrlFromText(shared))
                     } else {
                         val normalized = PlaybackRules.normalizeStreamUrl(shared)
                         if (PlaybackRules.isStreamUrl(normalized)) Uri.parse(normalized)
@@ -739,17 +725,12 @@ class MainActivity : ComponentActivity() {
         handleWidgetPlayback(intent)
     }
 
-    private fun openIncomingUri(uri: Uri) {
+    internal fun openIncomingUri(uri: Uri) {
         lifecycleScope.launch {
             runCatching {
-            val uriStr = uri.toString()
-            val isMicaDeepLink = uriStr.startsWith("mica://", ignoreCase = true) ||
-                uriStr.startsWith("https://paste.rs/", ignoreCase = true) ||
-                uriStr.startsWith("http://paste.rs/", ignoreCase = true) ||
-                uriStr.startsWith("https://dpaste.org/", ignoreCase = true) ||
-                uriStr.startsWith("http://dpaste.org/", ignoreCase = true) ||
-                uriStr.startsWith("https://awt-sriram.github.io/MICA", ignoreCase = true) ||
-                uriStr.startsWith("MICA:PLAYLIST:", ignoreCase = true)
+            val rawUriStr = uri.toString().trim()
+            val uriStr = if (isMicaDeepLinkText(rawUriStr)) extractMicaUrlFromText(rawUriStr) else rawUriStr
+            val isMicaDeepLink = isMicaDeepLinkText(uriStr)
             if (isMicaDeepLink) {
                 when (val deepResult = withContext(Dispatchers.IO) { resolveMicaDeepLink(this@MainActivity, uriStr) }) {
                     is MicaDeepLinkResult.Song -> {
@@ -788,8 +769,6 @@ class MainActivity : ComponentActivity() {
                         }
                         activeBrowserUrl = null
                         showPlayer = false
-                        pendingTargetTab = "Playlists"
-                        targetTabTrigger++
                         pendingOpenPlaylist = savedName
                         playlistOpenTrigger++
                         toast(
@@ -800,7 +779,9 @@ class MainActivity : ComponentActivity() {
                     }
                     null -> {
                         if (uriStr.equals("https://awt-sriram.github.io/MICA", true) ||
-                            uriStr.equals("https://awt-sriram.github.io/MICA/", true)
+                            uriStr.equals("https://awt-sriram.github.io/MICA/", true) ||
+                            uriStr.equals("http://awt-sriram.github.io/MICA", true) ||
+                            uriStr.equals("http://awt-sriram.github.io/MICA/", true)
                         ) {
                             pendingTargetTab = "Library"
                             targetTabTrigger++
@@ -840,15 +821,25 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            val item = if (uriStr.startsWith("http://") || uriStr.startsWith("https://") || uriStr.startsWith("rtsp://") || uriStr.startsWith("intent:")) {
-                val resolved = StreamResolver.resolve(uriStr)
+            val normalizedStreamUri = when {
+                uriStr.startsWith("https://", ignoreCase = true) -> "https://" + uriStr.substring(8)
+                uriStr.startsWith("http://", ignoreCase = true) -> "http://" + uriStr.substring(7)
+                uriStr.startsWith("rtsp://", ignoreCase = true) -> "rtsp://" + uriStr.substring(7)
+                else -> uriStr
+            }
+            val item = if (normalizedStreamUri.startsWith("http://", ignoreCase = true) ||
+                normalizedStreamUri.startsWith("https://", ignoreCase = true) ||
+                normalizedStreamUri.startsWith("rtsp://", ignoreCase = true) ||
+                normalizedStreamUri.startsWith("intent:", ignoreCase = true)
+            ) {
+                val resolved = StreamResolver.resolve(normalizedStreamUri)
                 if (resolved.streamUrl.isBlank()) {
                     toast("Unable to resolve playable stream")
                     return@launch
                 }
-                Store.recordStream(this@MainActivity, uriStr)
-                val isYouTubeMusic = uriStr.contains("music.youtube.com", ignoreCase = true)
-                val isYouTube = !isYouTubeMusic && (uriStr.contains("youtube.com") || uriStr.contains("youtu.be") || resolved.streamUrl.contains("googlevideo.com"))
+                Store.recordStream(this@MainActivity, normalizedStreamUri)
+                val isYouTubeMusic = normalizedStreamUri.contains("music.youtube.com", ignoreCase = true)
+                val isYouTube = !isYouTubeMusic && (normalizedStreamUri.contains("youtube.com", ignoreCase = true) || normalizedStreamUri.contains("youtu.be", ignoreCase = true) || resolved.streamUrl.contains("googlevideo.com", ignoreCase = true))
                 val isAudio = if (isYouTube) false else !resolved.isVideo
                 val mItem = MediaItem(resolved.streamUrl, resolved.title, artist = resolved.author, folder = "Network Streams", size = 0L, audio = isAudio, thumbUri = resolved.thumbUrl.ifBlank { null }, streamUserAgent = resolved.userAgent, subtitleUri = resolved.subtitleUrl)
                 if (isAudio) {
@@ -2226,8 +2217,8 @@ private fun LibraryHome(
                                         onTabChange("Playlists")
                                         onActivePlaylistChange(name)
                                     },
-                                    onOpenMedia = { item ->
-                                        activity.startMedia(listOf(item), item)
+                                    onOpenMedia = { queue, item ->
+                                        activity.startMedia(queue.ifEmpty { listOf(item) }, item)
                                     },
                                     onNavigateToOnline = {
                                         onTabChange("Online")
@@ -2248,8 +2239,8 @@ private fun LibraryHome(
                                         onTabChange("Playlists")
                                         onActivePlaylistChange(name)
                                     },
-                                    onOpenMedia = { item ->
-                                        activity.startMedia(listOf(item), item)
+                                    onOpenMedia = { queue, item ->
+                                        activity.startMedia(queue.ifEmpty { listOf(item) }, item)
                                     },
                                     onNavigateToOnline = {
                                         onTabChange("Online")
@@ -3426,6 +3417,10 @@ private fun LibraryHome(
             onPlayUrl = { cleanUrl ->
                 onStreamDialogChange(false)
                 onStreamUrlChange("")
+                if (isMicaDeepLinkText(cleanUrl)) {
+                    activity.openIncomingUri(Uri.parse(extractMicaUrlFromText(cleanUrl)))
+                    return@StreamUrlDialog
+                }
                 if (cleanUrl.contains("youtube.com", ignoreCase = true) || cleanUrl.contains("youtu.be", ignoreCase = true)) {
                     activity.activeBrowserUrl = cleanUrl to "YouTube"
                     return@StreamUrlDialog
@@ -4781,8 +4776,11 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
             item(key = "cloud_ai_access") {
                 var expandedCloudAi by remember { mutableStateOf(false) }
                 var aiUnlocked by remember(epoch) { mutableStateOf(AiAccessGate.isUnlocked(activity)) }
+                var hasBackupPasscode by remember(epoch) { mutableStateOf(AiAccessGate.hasBackupPasscode(activity)) }
                 var totpInput by remember { mutableStateOf("") }
                 var totpError by remember { mutableStateOf<String?>(null) }
+                var backupPasscodeInput by remember { mutableStateOf("") }
+                var backupPasscodeMsg by remember { mutableStateOf<String?>(null) }
                 SettingsGlassCard(palette) {
                     Row(
                         modifier = Modifier
@@ -4799,8 +4797,11 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                                 color = palette.accent,
                             )
                             Text(
-                                if (aiUnlocked) "Active"
-                                else "Restricted",
+                                when {
+                                    aiUnlocked && hasBackupPasscode -> "Active • Backup passcode set"
+                                    aiUnlocked -> "Active"
+                                    else -> "Restricted"
+                                },
                                 fontSize = 12.sp,
                                 color = if (aiUnlocked) palette.accentSecondary else palette.textSecondary,
                                 modifier = Modifier.padding(top = 2.dp),
@@ -4816,17 +4817,85 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     }
 
                     AnimatedVisibility(visible = expandedCloudAi) {
-                        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (aiUnlocked) {
+                                Text(
+                                    if (hasBackupPasscode) "Update or clear your local backup passcode for quick re-unlock."
+                                    else "Optional: set a local backup passcode (4+ chars) to unlock without an authenticator app.",
+                                    color = palette.textSecondary,
+                                    fontSize = 12.sp,
+                                )
                                 Row(
                                     Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
+                                    OutlinedTextField(
+                                        value = backupPasscodeInput,
+                                        onValueChange = { raw ->
+                                            backupPasscodeInput = raw.take(32)
+                                            backupPasscodeMsg = null
+                                        },
+                                        label = { Text(if (hasBackupPasscode) "New backup passcode" else "Backup passcode") },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = palette.accent,
+                                            unfocusedBorderColor = palette.cardBorder,
+                                            focusedTextColor = palette.textPrimary,
+                                            unfocusedTextColor = palette.textPrimary,
+                                        ),
+                                    )
+                                    Button(
+                                        enabled = backupPasscodeInput.trim().length >= 4,
+                                        onClick = {
+                                            if (AiAccessGate.setBackupPasscode(activity, backupPasscodeInput)) {
+                                                hasBackupPasscode = true
+                                                backupPasscodeInput = ""
+                                                backupPasscodeMsg = "Backup passcode saved"
+                                                epoch++
+                                            } else {
+                                                backupPasscodeMsg = "Passcode must be at least 4 characters"
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = palette.accent,
+                                            contentColor = Color.White,
+                                        ),
+                                    ) {
+                                        Text("Save", fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                                if (backupPasscodeMsg != null) {
+                                    Text(
+                                        backupPasscodeMsg!!,
+                                        color = palette.accentSecondary,
+                                        fontSize = 12.sp,
+                                    )
+                                }
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (hasBackupPasscode) {
+                                        TextButton(onClick = {
+                                            AiAccessGate.clearBackupPasscode(activity)
+                                            hasBackupPasscode = false
+                                            backupPasscodeMsg = "Backup passcode cleared"
+                                            epoch++
+                                        }) {
+                                            Text("Clear Passcode", color = palette.textSecondary)
+                                        }
+                                    } else {
+                                        Spacer(Modifier.width(1.dp))
+                                    }
                                     TextButton(onClick = {
                                         AiAccessGate.lock(activity)
                                         aiUnlocked = false
                                         totpInput = ""
                                         totpError = null
+                                        backupPasscodeMsg = null
                                         epoch++
                                     }) {
                                         Icon(Icons.Default.Lock, null, tint = palette.accent, modifier = Modifier.size(16.dp))
@@ -4843,13 +4912,22 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                                     OutlinedTextField(
                                         value = totpInput,
                                         onValueChange = { raw ->
-                                            totpInput = raw.filter { it.isDigit() }.take(6)
+                                            totpInput = raw.take(32)
                                             totpError = null
                                         },
-                                        label = { Text("Access code") },
+                                        label = {
+                                            Text(
+                                                if (hasBackupPasscode) "6-digit code or passcode"
+                                                else "Access code",
+                                            )
+                                        },
                                         singleLine = true,
                                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                                            keyboardType = if (hasBackupPasscode) {
+                                                androidx.compose.ui.text.input.KeyboardType.Password
+                                            } else {
+                                                androidx.compose.ui.text.input.KeyboardType.Number
+                                            },
                                         ),
                                         modifier = Modifier.weight(1f),
                                         colors = OutlinedTextFieldDefaults.colors(
@@ -4860,16 +4938,29 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                                         ),
                                     )
                                     Button(
-                                        enabled = totpInput.length == 6,
+                                        enabled = totpInput.trim().length >= 4,
                                         onClick = {
-                                            if (AiAccessGate.verifyAndUnlock(activity, totpInput)) {
-                                                aiUnlocked = true
-                                                totpInput = ""
-                                                totpError = null
-                                                expandedCloudAi = false
-                                                epoch++
-                                            } else {
-                                                totpError = "Invalid or expired code"
+                                            when (AiAccessGate.verifyAndUnlockDetailed(activity, totpInput)) {
+                                                AiAccessGate.VerifyResult.UNLOCKED -> {
+                                                    aiUnlocked = true
+                                                    totpInput = ""
+                                                    totpError = null
+                                                    expandedCloudAi = false
+                                                    epoch++
+                                                }
+                                                AiAccessGate.VerifyResult.SECRET_NOT_CONFIGURED -> {
+                                                    totpError = "No authenticator secret is configured in this build. Use Direct Unlock below."
+                                                }
+                                                AiAccessGate.VerifyResult.SECRET_MALFORMED -> {
+                                                    totpError = "Authenticator secret format is invalid. Use Direct Unlock below."
+                                                }
+                                                AiAccessGate.VerifyResult.INVALID_OR_EXPIRED -> {
+                                                    totpError = if (hasBackupPasscode) {
+                                                        "Invalid passcode or expired 6-digit code"
+                                                    } else {
+                                                        "Invalid or expired code"
+                                                    }
+                                                }
                                             }
                                         },
                                         colors = ButtonDefaults.buttonColors(
@@ -4885,8 +4976,32 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                                         totpError!!,
                                         color = Color(0xFFEF4444),
                                         fontSize = 12.sp,
-                                        modifier = Modifier.padding(top = 6.dp),
                                     )
+                                }
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        "No code handy?",
+                                        color = palette.textSecondary,
+                                        fontSize = 12.sp,
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            AiAccessGate.unlockDirect(activity)
+                                            aiUnlocked = true
+                                            totpInput = ""
+                                            totpError = null
+                                            epoch++
+                                        },
+                                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.6f)),
+                                    ) {
+                                        Icon(Icons.Default.LockOpen, null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Direct Unlock", color = palette.accent, fontWeight = FontWeight.SemiBold)
+                                    }
                                 }
                             }
                         }

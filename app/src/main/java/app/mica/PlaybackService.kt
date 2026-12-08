@@ -1325,11 +1325,14 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     }
                 MediaPlayer.Event.EndReached -> {
                     val elapsedPlaybackMs = SystemClock.elapsedRealtime() - trackPlayStartTime
-                    val isImmediateFailure = elapsedPlaybackMs in 1..2500L
+                    val currentItem = state.value.item
+                    val isStream = currentItem != null && (PlaybackRules.isStreamUrl(currentItem.uri) || isLazyOnlineUri(currentItem.uri))
+                    val durMs = state.value.duration
+                    val posMs = state.value.position
+                    val reachedEndOfShortLocal = !isStream && durMs > 0L && posMs >= (durMs - 1500L).coerceAtLeast(0L)
+                    val isImmediateFailure = elapsedPlaybackMs in 1..2500L && !reachedEndOfShortLocal
                     if (isImmediateFailure) {
-                        android.util.Log.w("MSPlayer", "EndReached within ${elapsedPlaybackMs}ms (pos=${state.value.position}) - HLS live-edge or stream load failure!")
-                        val currentItem = state.value.item
-                        val isStream = currentItem != null && (PlaybackRules.isStreamUrl(currentItem.uri) || isLazyOnlineUri(currentItem.uri))
+                        android.util.Log.w("MSPlayer", "EndReached within ${elapsedPlaybackMs}ms (pos=$posMs) - HLS live-edge or stream load failure!")
                         if (isStream && !retried) {
                             retried = true
                             handleOnlineAudioFallback(currentItem)
@@ -1358,33 +1361,46 @@ class PlaybackService : MediaBrowserServiceCompat() {
                         stopForeground(STOP_FOREGROUND_DETACH)
                         return@setEventListener
                     }
-                    if (shuffleEnabled.value && queue.size > 1 && repeatMode.value != "one") { next(); return@setEventListener }
-                    when (Store.prefs(this).getString("repeat", "off")) {
-                        "one" -> {
-                            val prior = state.value.copy(playing = true)
-                            pendingStyleRestore = prior
-                            pendingStyleTracks = prior
-                            openCurrent(0, restore = false, keepSubtitleChoice = true)
+                    val endedUri = currentItem?.uri
+                    val endedIndex = index
+                    scope.launch(Dispatchers.Main) {
+                        if (released || !finished || index != endedIndex || state.value.item?.uri != endedUri) return@launch
+                        val mode = repeatMode.value.ifBlank {
+                            Store.prefs(this@PlaybackService).getString("repeat", "off") ?: "off"
                         }
-                        "all" -> {
-                            index = (index + 1) % queue.size.coerceAtLeast(1)
-                            openCurrent(0)
+                        if (shuffleEnabled.value && queue.size > 1 && mode != "one") {
+                            next()
+                            return@launch
                         }
-                        else ->
-                            if (index + 1 < queue.size) {
-                                index++
-                                openCurrent(0)
-                            } else {
-                                state.value =
-                                    state.value.copy(
-                                        playing = false,
-                                        position = state.value.duration,
-                                    )
-                                timeline.value = PlaybackTimeline(state.value.duration, state.value.duration, state.value.seekable)
-                                updateNotification()
-                                abandonFocus()
-                                stopForeground(STOP_FOREGROUND_DETACH)
+                        when (mode) {
+                            "one" -> {
+                                val prior = state.value.copy(playing = true)
+                                pendingStyleRestore = prior
+                                pendingStyleTracks = prior
+                                openCurrent(0, restore = false, keepSubtitleChoice = true)
                             }
+                            "all" -> {
+                                index = (index + 1) % queue.size.coerceAtLeast(1)
+                                retried = false
+                                openCurrent(0)
+                            }
+                            else ->
+                                if (index + 1 < queue.size) {
+                                    index++
+                                    retried = false
+                                    openCurrent(0)
+                                } else {
+                                    state.value =
+                                        state.value.copy(
+                                            playing = false,
+                                            position = state.value.duration,
+                                        )
+                                    timeline.value = PlaybackTimeline(state.value.duration, state.value.duration, state.value.seekable)
+                                    updateNotification()
+                                    abandonFocus()
+                                    stopForeground(STOP_FOREGROUND_DETACH)
+                                }
+                        }
                     }
                 }
                 MediaPlayer.Event.EncounteredError -> {
