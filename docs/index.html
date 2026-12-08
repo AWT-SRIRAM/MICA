@@ -178,7 +178,7 @@
         document.getElementById("previewSub").textContent = artist || "Tap Open in MICA to play";
       }
 
-      var MICA_PASTE_BASE_URL = "";
+      var MICA_PASTE_BASE_URL = "https://mica-paste.tgbsri2006.workers.dev";
       async function renderCompressedPlaylist(b64Val) {
         if (!b64Val || typeof DecompressionStream !== "function") return;
         try {

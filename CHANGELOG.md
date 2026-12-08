@@ -1,3 +1,6 @@
+## v1.1.0.3
+- Connected MICA's live Cloudflare Worker custom paste short-link engine (short ~41-char playlist links)
+
 ## v1.1.0.2
 - Native YouTube captions now start right at 0:00 without waiting 5 minutes after ads
 - YouTube Shorts fits cleanly on screen with no cropped or stretched edges
