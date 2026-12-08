@@ -1,5 +1,8 @@
 ## v1.1.0.3
-- Connected MICA's live Cloudflare Worker custom paste short-link engine (short ~41-char playlist links)
+- Connected MICA's live Cloudflare Worker for short ~41-char playlist links
+- Shared playlist links now open straight inside the playlist's songs screen
+- More reliable native YouTube and Shorts captions without sudden drops
+- Automatic backup short-link hosts if the main server is briefly unreachable
 
 ## v1.1.0.2
 - Native YouTube captions now start right at 0:00 without waiting 5 minutes after ads
