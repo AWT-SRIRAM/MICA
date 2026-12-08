@@ -178,31 +178,43 @@
         document.getElementById("previewSub").textContent = artist || "Tap Open in MICA to play";
       }
 
-      if (cVal && typeof DecompressionStream === "function") {
-        (async function () {
-          try {
-            var b64 = cVal.replace(/-/g, "+").replace(/_/g, "/");
-            while (b64.length % 4) b64 += "=";
-            var bin = atob(b64);
-            var bytes = new Uint8Array(bin.length);
-            for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-            var ds = new DecompressionStream("deflate-raw");
-            var text = await new Response(new Blob([bytes]).stream().pipeThrough(ds)).text();
-            var lines = text.split("\n").filter(function (l) { return l.trim().length > 0; });
-            if (lines.length > 1) {
-              var plName = lines[0].trim() || "MICA Playlist";
-              var songs = lines.slice(1).map(function (ln) {
-                var cols = ln.split("\t");
-                if ((cols[0] === "s" || cols[0] === "q" || cols[0] === "y") && cols.length >= 2) {
-                  return cols[0] === "s" ? (cols[2] || cols[1]) : cols[1];
-                }
-                return cols[1] || cols[0];
-              }).filter(Boolean);
-              document.getElementById("previewTitle").textContent = plName + " (" + songs.length + " songs)";
-              document.getElementById("previewSub").textContent = songs.slice(0, 5).join(" • ");
-            }
-          } catch (_) {}
-        })();
+      var MICA_PASTE_BASE_URL = "";
+      async function renderCompressedPlaylist(b64Val) {
+        if (!b64Val || typeof DecompressionStream !== "function") return;
+        try {
+          var b64 = b64Val.replace(/-/g, "+").replace(/_/g, "/");
+          while (b64.length % 4) b64 += "=";
+          var bin = atob(b64);
+          var bytes = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          var ds = new DecompressionStream("deflate-raw");
+          var text = await new Response(new Blob([bytes]).stream().pipeThrough(ds)).text();
+          var lines = text.split("\n").filter(function (l) { return l.trim().length > 0; });
+          if (lines.length > 1) {
+            var plName = lines[0].trim() || "MICA Playlist";
+            var songs = lines.slice(1).map(function (ln) {
+              var cols = ln.split("\t");
+              if ((cols[0] === "s" || cols[0] === "q" || cols[0] === "y") && cols.length >= 2) {
+                return cols[0] === "s" ? (cols[2] || cols[1]) : cols[1];
+              }
+              return cols[1] || cols[0];
+            }).filter(Boolean);
+            document.getElementById("previewTitle").textContent = plName + " (" + songs.length + " songs)";
+            document.getElementById("previewSub").textContent = songs.slice(0, 5).join(" • ");
+          }
+        } catch (_) {}
+      }
+
+      if (cVal) {
+        renderCompressedPlaylist(cVal);
+      } else if (idVal && MICA_PASTE_BASE_URL) {
+        fetch(MICA_PASTE_BASE_URL.replace(/\/+$/, "") + "/p/" + encodeURIComponent(idVal))
+          .then(function (r) { return r.ok ? r.text() : ""; })
+          .then(function (txt) {
+            var m = (txt || "").match(/MICA:PLAYLIST:([A-Za-z0-9_-]+)/);
+            if (m && m[1]) renderCompressedPlaylist(m[1]);
+          })
+          .catch(function () {});
       }
 
       var openBtn = document.getElementById("openBtn");

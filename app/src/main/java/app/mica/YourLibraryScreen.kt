@@ -1458,7 +1458,7 @@ fun EmptyNotice(text: String, palette: AppPalette) {
     }
 }
 
-private const val MICA_PASTE_BASE_URL = "" // Optional deployed Cloudflare Worker URL (e.g. https://mica-paste.example.workers.dev)
+private val MICA_PASTE_BASE_URL: String get() = BuildConfig.MICA_PASTE_BASE_URL
 private val playlistShareLinkCache = android.util.LruCache<String, String>(32)
 
 /** Builds a short clickable https:// link for any MICA playlist (falls back to mica://p?c=... if offline). */

@@ -47,6 +47,8 @@ android {
         buildConfigField("String", "DEFAULT_WYZIE_KEY", "\"${localSecret("MICA_WYZIE_KEY")}\"")
         buildConfigField("String", "DEFAULT_TMDB_KEY", "\"${localSecret("MICA_TMDB_KEY")}\"")
         buildConfigField("String", "AI_TOTP_SECRET", "\"${localSecret("MICA_AI_TOTP_SECRET")}\"")
+        val pasteBaseUrl = (localProps.getProperty("MICA_PASTE_BASE_URL") ?: System.getenv("MICA_PASTE_BASE_URL") ?: "").trim().replace("\"", "\\\"")
+        buildConfigField("String", "MICA_PASTE_BASE_URL", "\"$pasteBaseUrl\"")
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
