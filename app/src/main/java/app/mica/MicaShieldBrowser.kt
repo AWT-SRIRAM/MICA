@@ -122,7 +122,7 @@ object MicaAdShield {
             lower.contains("youtube.com/ptracking") ||
             lower.contains("youtube.com/get_midroll_info") ||
             lower.contains("youtubei/v1/player/ad_break") ||
-            (lower.contains("googlevideo.com/videoplayback") && (lower.contains("&oad=") || lower.contains("&adformat="))) ||
+            (lower.contains("googlevideo.com/videoplayback") && (lower.contains("&oad=") || lower.contains("?oad=") || lower.contains("&adformat=") || lower.contains("?adformat="))) ||
             lower.contains("doubleclick.net") ||
             lower.contains("googlesyndication.com") ||
             lower.contains("googleadservices.com")
