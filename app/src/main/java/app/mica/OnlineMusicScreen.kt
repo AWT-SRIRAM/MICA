@@ -170,6 +170,12 @@ fun OnlineMusicScreen(
     var isSearchFocused by remember { mutableStateOf(false) }
     var userSelectedSuggestion by remember { mutableStateOf(false) }
     var isSearching by remember { mutableStateOf(false) }
+    // Persistent language preferences (Default: Tamil)
+    val availableLanguages = listOf("Tamil", "English", "Telugu", "Hindi", "Malayalam", "Punjabi", "Kannada")
+    var selectedLanguages by remember {
+        val saved = Store.prefs(context).getStringSet("online_languages_v1", setOf("Tamil")) ?: setOf("Tamil")
+        mutableStateOf(saved)
+    }
     var searchResults by remember { mutableStateOf<List<YtTrack>>(SessionFeedStore.get(activity.savedOnlineCategory, selectedLanguages) ?: FeedCacheManager.cachedTopHits.value.ifEmpty { FeedCacheManager.defaultCuratedHits() }.let { FeedCacheManager.run { it.deduplicated() } }) }
     var homeQuickPicks by remember { mutableStateOf<List<YtTrack>>(SessionFeedStore.get("Home", selectedLanguages) ?: FeedCacheManager.cachedTopHits.value.ifEmpty { FeedCacheManager.defaultCuratedHits() }.let { FeedCacheManager.run { it.deduplicated() } }) }
     var activeCategory by rememberSaveable { mutableStateOf(activity.savedOnlineCategory) }
@@ -210,13 +216,6 @@ fun OnlineMusicScreen(
     var playlistTracks by remember { mutableStateOf<List<YtTrack>>(emptyList()) }
     var isLoadingPlaylistTracks by remember { mutableStateOf(false) }
     var searchedPlaylists by remember { mutableStateOf<List<PlaylistCard>>(emptyList()) }
-
-    // Persistent language preferences (Default: Tamil)
-    val availableLanguages = listOf("Tamil", "English", "Telugu", "Hindi", "Malayalam", "Punjabi", "Kannada")
-    var selectedLanguages by remember {
-        val saved = Store.prefs(context).getStringSet("online_languages_v1", setOf("Tamil")) ?: setOf("Tamil")
-        mutableStateOf(saved)
-    }
 
     // Track user's favorite / recently played artists for personalized "For You" recommendations
     var topPersonalArtists by remember { mutableStateOf<List<String>>(emptyList()) }
