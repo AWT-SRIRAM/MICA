@@ -1057,7 +1057,7 @@ fun MusicPlayerScreen(
                                     buildMicaSongShareLink(
                                         title = title,
                                         artist = artist,
-                                        thumbUrl = item.thumbUri,
+                                        thumbUrl = item.thumbUri.orEmpty(),
                                         videoId = item.sourceVideoId,
                                     )
                                 }
