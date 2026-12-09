@@ -5364,7 +5364,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
     }
 }
 
-@Composable
 private data class LicenseSummaryEntry(
     val name: String,
     val author: String,
