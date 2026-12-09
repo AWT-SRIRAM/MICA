@@ -1,10 +1,10 @@
 ## v1.1.0.6
-- Single audio tracks now share short branded MICA links (`awt-sriram.github.io/MICA/s?id=...`) with clean track captions
-- Import Playlist now automatically removes duplicate tracks across MICA, Spotify, and YouTube imports
-- Curated Music playlists now load 100+ tracks (including A.R. Rahman, Harris Jayaraj, and Top Hits) and default strictly to Tamil
-- Home Quick Picks now filters out 1-hour DJ mixes and jukeboxes so real individual Tamil songs show cleanly
-- Settings → Languages is now a collapsible dropdown card, and Cloud AI Access supports the default access code alongside Authenticator TOTP
-- YouTube Shorts now fits unzoomed inside the screen without cropping
+- Share any song with a short, clean MICA link
+- Importing a playlist now skips duplicate songs automatically
+- All Music playlists now load 100+ songs, with Tamil set as the default
+- Music Home Quick Picks now shows real songs instead of 1-hour mixes
+- Languages in Settings is now a neat collapsible dropdown
+- YouTube Shorts now fits the full video on screen without zooming in
 
 ## v1.1.0.5
 - Fixed Liked Songs and Online Music becoming unresponsive after playing and stopping local downloaded audio
