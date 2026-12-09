@@ -91,4 +91,12 @@ class AiAccessGateTest {
         val methodNames = AiAccessGate::class.java.declaredMethods.map { it.name }
         assertFalse(methodNames.contains("unlockDirect"))
     }
+
+    @Test
+    fun verifyDefaultAccessCode_acceptsConfiguredDefaultAndRejectsWrongCodes() {
+        assertTrue(AiAccessGate.verifyDefaultAccessCode("102006"))
+        assertTrue(AiAccessGate.verifyDefaultAccessCode("102 006"))
+        assertFalse(AiAccessGate.verifyDefaultAccessCode("000000"))
+        assertFalse(AiAccessGate.verifyDefaultAccessCode("12345"))
+    }
 }

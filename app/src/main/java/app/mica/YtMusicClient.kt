@@ -107,11 +107,26 @@ object YtMusicClient {
         PlaylistCard("Tamil 1990s Chartbusters", "100 Golden Retro Hits", "https://c.saavncdn.com/editorial/charts_Tamil1990s_190250_20240408062124_500x500.jpg", "Tamil 1990s Classic Golden Hits", listId = "1170578779", songCount = 100),
         PlaylistCard("Tamil 2000s Melodies", "100 Romantic & Dance Beats", "https://c.saavncdn.com/editorial/charts_Tamil2000s_171230_20240408062044_500x500.jpg", "Tamil 2000s Hits Harris AR Rahman", listId = "1170578783", songCount = 100),
         PlaylistCard("Tamil 2010s Viral Hits", "100 Modern Chartbusters", "https://c.saavncdn.com/editorial/charts_Tamil2010s_138543_20240408061942_500x500.jpg", "Tamil 2010s Anirudh Yuvan Hits", listId = "1170578788", songCount = 100),
-        PlaylistCard("Top 50 Tamil Today", "Weekly Most Streamed Hits", "https://c.saavncdn.com/artists/Anirudh_Ravichander_003_20260121134149_500x500.jpg", "Top 50 Tamil Songs 2026", listId = "1302055776", songCount = 50),
-        PlaylistCard("A.R. Rahman Maestro", "Oscar Winning Melodies", "https://c.saavncdn.com/artists/AR_Rahman_002_20210120084455_500x500.jpg", "A.R. Rahman Greatest Tamil Hits", listId = "158221976", songCount = 50),
-        PlaylistCard("Harris Jayaraj Magic", "Melody & Romance", "https://c.saavncdn.com/artists/Harris_Jayaraj_002_20230718071330_500x500.jpg", "Harris Jayaraj Best Songs", listId = "82903723", songCount = 50),
-        PlaylistCard("Top 50 Global Hits", "Viral Worldwide Chartbusters", "https://c.saavncdn.com/artists/Arijit_Singh_004_20241118063717_500x500.jpg", "Top 50 Global Songs 2026", listId = "1134543202", songCount = 50),
+        PlaylistCard("Top 100 Tamil Today", "Weekly Most Streamed Hits", "https://c.saavncdn.com/artists/Anirudh_Ravichander_003_20260121134149_500x500.jpg", "Top Tamil Songs 2026 Anirudh", listId = "1302055776", songCount = 100),
+        PlaylistCard("A.R. Rahman Maestro", "Oscar Winning Melodies", "https://c.saavncdn.com/artists/AR_Rahman_002_20210120084455_500x500.jpg", "A.R. Rahman Greatest Tamil Hits", listId = "158221976", songCount = 100),
+        PlaylistCard("Harris Jayaraj Magic", "Melody & Romance", "https://c.saavncdn.com/artists/Harris_Jayaraj_002_20230718071330_500x500.jpg", "Harris Jayaraj Best Tamil Songs", listId = "82903723", songCount = 100),
+        PlaylistCard("Top 100 Global & Tamil Hits", "Viral Chartbusters", "https://c.saavncdn.com/artists/Arijit_Singh_004_20241118063717_500x500.jpg", "Tamil & Global Top Hit Songs 2026", listId = "1134543202", songCount = 100),
     )
+
+    private val MIX_OR_JUKEBOX_KEYWORDS = listOf(
+        "dj mix", "jukebox", "nonstop", "non-stop", "mashup",
+        "compilation", "full album", "top 20", "top 50", "megamix",
+        "1 hour", "audio jukebox", "back to back",
+    )
+
+    fun isLongMixOrJukebox(title: String, durationText: String = ""): Boolean {
+        val lower = title.lowercase()
+        if (MIX_OR_JUKEBOX_KEYWORDS.any { lower.contains(it) }) return true
+        val parts = durationText.trim().split(':').mapNotNull { it.toIntOrNull() }
+        if (parts.size >= 3) return true // >= 1 hour
+        if (parts.size == 2 && parts[0] >= 12) return true // >= 12 minutes
+        return false
+    }
 
     private const val YT_MUSIC_SEARCH = "https://music.youtube.com/youtubei/v1/search"
     private const val YT_MUSIC_BROWSE = "https://music.youtube.com/youtubei/v1/browse"

@@ -4590,55 +4590,85 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                 }
             }
             item(key = "languages") {
+                var expandedLanguages by remember { mutableStateOf(false) }
+                val favAudioLangs = Store.favoriteAudioLanguages(activity)
+                val favAudioSummary = favAudioLangs.mapNotNull { SubtitleTranslator.findLanguage(it)?.label }
+                    .ifEmpty { listOf("Tamil") }
+                    .joinToString(", ")
+                val favSubLangs = Store.favoriteSubtitleLanguages(activity)
+                val favSubSummary = favSubLangs.mapNotNull { SubtitleTranslator.findLanguage(it)?.label }
+                    .ifEmpty { listOf("English") }
+                    .joinToString(", ")
                 SettingsGlassCard(palette) {
-                    Text("Languages", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
-                    val favAudioLangs = Store.favoriteAudioLanguages(activity)
-                    val favAudioSummary = favAudioLangs.mapNotNull { SubtitleTranslator.findLanguage(it)?.label }
-                        .ifEmpty { listOf("English") }
-                        .joinToString(", ")
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { expandedLanguages = !expandedLanguages },
+                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Favorite audio languages", color = palette.textPrimary, fontSize = 14.5.sp)
-                            Text(favAudioSummary, color = palette.accentSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text("Languages", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+                            Text(
+                                "Audio: $favAudioSummary • Subtitles: $favSubSummary",
+                                fontSize = 12.sp,
+                                color = palette.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
                         }
-                        TextButton(onClick = { showFavAudioLangs = true }) { Text("Choose", color = palette.accent) }
+                        IconButton(onClick = { expandedLanguages = !expandedLanguages }) {
+                            Icon(
+                                if (expandedLanguages) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                contentDescription = if (expandedLanguages) "Collapse" else "Expand",
+                                tint = palette.accent,
+                            )
+                        }
                     }
-                    val favSubLangs = Store.favoriteSubtitleLanguages(activity)
-                    val favSubSummary = favSubLangs.mapNotNull { SubtitleTranslator.findLanguage(it)?.label }
-                        .ifEmpty { listOf("English") }
-                        .joinToString(", ")
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Favorite subtitle languages", color = palette.textPrimary, fontSize = 14.5.sp)
-                            Text(favSubSummary, color = palette.accentSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    AnimatedVisibility(visible = expandedLanguages) {
+                        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text("Favorite audio languages", color = palette.textPrimary, fontSize = 14.5.sp)
+                                    Text(favAudioSummary, color = palette.accentSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                TextButton(onClick = { showFavAudioLangs = true }) { Text("Choose", color = palette.accent) }
+                            }
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text("Favorite subtitle languages", color = palette.textPrimary, fontSize = 14.5.sp)
+                                    Text(favSubSummary, color = palette.accentSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                TextButton(onClick = { showFavSubLangs = true }) { Text("Choose", color = palette.accent) }
+                            }
+                            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.divider)
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                                    Text("Continue Watching card", color = palette.textPrimary, fontSize = 14.5.sp)
+                                    Text("Show your last played video on the Home screen", color = palette.textSecondary, fontSize = 12.sp)
+                                }
+                                Switch(
+                                    checked = Store.continueWatchingEnabled(activity),
+                                    onCheckedChange = {
+                                        Store.saveContinueWatchingEnabled(activity, it)
+                                        epoch++
+                                        onSettingsChanged()
+                                    },
+                                )
+                            }
                         }
-                        TextButton(onClick = { showFavSubLangs = true }) { Text("Choose", color = palette.accent) }
-                    }
-                    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.divider)
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text("Continue Watching card", color = palette.textPrimary, fontSize = 14.5.sp)
-                            Text("Show your last played video on the Home screen", color = palette.textSecondary, fontSize = 12.sp)
-                        }
-                        Switch(
-                            checked = Store.continueWatchingEnabled(activity),
-                            onCheckedChange = {
-                                Store.saveContinueWatchingEnabled(activity, it)
-                                epoch++
-                                onSettingsChanged()
-                            },
-                        )
                     }
                 }
             }

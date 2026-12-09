@@ -1053,21 +1053,19 @@ fun MusicPlayerScreen(
                     IconButton(
                         onClick = {
                             scope.launch {
-                                val ytIdRegex = Regex("""^[A-Za-z0-9_-]{11}$""")
-                                val directVid = item.sourceVideoId.takeIf { ytIdRegex.matches(it) }
-                                    ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                        runCatching { YtMusicClient.searchSongs("$title $artist").firstOrNull()?.videoId }.getOrNull()
-                                            ?.takeIf { ytIdRegex.matches(it) }
-                                    }
-                                val shareLink = if (!directVid.isNullOrBlank()) {
-                                    "https://music.youtube.com/watch?v=$directVid"
-                                } else {
-                                    "https://music.youtube.com/search?q=" + java.net.URLEncoder.encode("$title $artist", "UTF-8")
+                                val shareLink = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    buildMicaSongShareLink(
+                                        title = title,
+                                        artist = artist,
+                                        thumbUrl = item.thumbUri,
+                                        videoId = item.sourceVideoId,
+                                    )
                                 }
+                                val caption = formatNowPlayingShareCaption(title, artist)
                                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
                                     putExtra(Intent.EXTRA_SUBJECT, "Listening to $title on MICA")
-                                    putExtra(Intent.EXTRA_TEXT, "Now playing: $title - $artist\n$shareLink")
+                                    putExtra(Intent.EXTRA_TEXT, "$caption\n$shareLink")
                                 }
                                 activity.startActivity(Intent.createChooser(shareIntent, "Share Track via"))
                             }

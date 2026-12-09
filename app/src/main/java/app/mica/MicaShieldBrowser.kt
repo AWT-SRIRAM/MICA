@@ -150,10 +150,18 @@ object MicaAdShield {
             opacity: 0 !important;
             pointer-events: none !important;
         }
-        ytm-shorts-player video, #shorts-player video, ytm-reel-video-renderer video {
+        ytm-shorts-player video, #shorts-player video, ytm-reel-video-renderer video,
+        reel-video-in-sequence-new video, #player-shorts-container video,
+        ytm-shorts-lockup-view-model video, .reel-video-in-sequence-item video {
             object-fit: contain !important;
+            inset: 0 !important;
+            left: 0 !important;
+            top: 0 !important;
             width: 100% !important;
             height: 100% !important;
+            max-width: 100% !important;
+            max-height: 100% !important;
+            transform: none !important;
             background-color: #000 !important;
         }
     """.trimIndent()
@@ -190,7 +198,31 @@ object MicaAdShield {
                     }
                 }
             }
+            function fitShortsVideo() {
+                try {
+                    if (window.location.pathname.indexOf('/shorts') === -1) return;
+                    var vids = document.querySelectorAll('ytm-shorts-player video, #shorts-player video, ytm-reel-video-renderer video, reel-video-in-sequence-new video, #player-shorts-container video, .html5-video-container video, video');
+                    for (var vi = 0; vi < vids.length; vi++) {
+                        var v = vids[vi];
+                        if (!v) continue;
+                        v.style.setProperty('position', 'absolute', 'important');
+                        v.style.setProperty('inset', '0', 'important');
+                        v.style.setProperty('left', '0', 'important');
+                        v.style.setProperty('top', '0', 'important');
+                        v.style.setProperty('right', '0', 'important');
+                        v.style.setProperty('bottom', '0', 'important');
+                        v.style.setProperty('width', '100%', 'important');
+                        v.style.setProperty('height', '100%', 'important');
+                        v.style.setProperty('max-width', '100%', 'important');
+                        v.style.setProperty('max-height', '100%', 'important');
+                        v.style.setProperty('object-fit', 'contain', 'important');
+                        v.style.setProperty('transform', 'none', 'important');
+                        v.style.setProperty('background-color', '#000', 'important');
+                    }
+                } catch (_) {}
+            }
             function skipAd() {
+                fitShortsVideo();
                 hideFeedAds();
                 var skipSelectors = '.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, ytm-skip-ad-button, .ytp-ad-skip-button-slot button, [id^="skip-button"] button, button[aria-label*="Skip" i]';
                 var btns = document.querySelectorAll(skipSelectors);

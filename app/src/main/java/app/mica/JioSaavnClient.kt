@@ -281,8 +281,31 @@ object JioSaavnClient {
         list
     }
 
+    private fun parsePlaylistSongJson(s: JSONObject): YtTrack? {
+        val id = s.optString("id", "").trim()
+        val songTitle = s.optString("song", s.optString("title", ""))
+            .replace("&quot;", "\"").replace("&#039;", "'").replace("&amp;", "&").trim()
+        if (id.isBlank() || songTitle.isBlank()) return null
+        val artist = extractArtist(s)
+        val durSec = s.optInt("duration", 0)
+        val durText = if (durSec > 0) "${durSec / 60}:${(durSec % 60).toString().padStart(2, '0')}" else ""
+        val img = s.optString("image", "")
+            .replace("150x150.jpg", "500x500.jpg")
+            .replace("50x50.jpg", "500x500.jpg")
+        val encUrl = s.optString("encrypted_media_url", "")
+        val directStream = if (encUrl.isNotBlank()) decryptMediaUrl(encUrl) ?: "" else ""
+        return YtTrack(
+            videoId = "saavn_$id",
+            title = songTitle,
+            artist = artist,
+            durationText = durText,
+            thumbUrl = img,
+            directStreamUrl = directStream,
+        )
+    }
+
     /**
-     * Fetches up to 50+ individual songs with 320kbps streams from a JioSaavn playlist.
+     * Fetches 100+ individual songs with 320kbps streams from a JioSaavn playlist.
      */
     suspend fun fetchPlaylistTracks(listId: String): List<YtTrack> = withContext(Dispatchers.IO) {
         if (listId.isBlank()) return@withContext emptyList()
@@ -291,38 +314,24 @@ object JioSaavnClient {
             val url = "https://www.jiosaavn.com/api.php?__call=playlist.getDetails&listid=$listId&_format=json&_marker=0&ctx=android"
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 4000
-                readTimeout = 5000
+                connectTimeout = 5000
+                readTimeout = 6000
                 setRequestProperty("User-Agent", "Mozilla/5.0")
             }
             if (conn.responseCode in 200..299) {
-                val text = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+                val text = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }.trim()
                 val root = JSONObject(text)
-                for (i in 0 until 100) {
-                    val s = root.optJSONObject(i.toString()) ?: continue
-                    val id = s.optString("id", "")
-                    var songTitle = s.optString("song", s.optString("title", ""))
-                        .replace("&quot;", "\"").replace("&#039;", "'").replace("&amp;", "&")
-                    val artist = extractArtist(s)
-                    val durSec = s.optInt("duration", 0)
-                    val durText = if (durSec > 0) "${durSec / 60}:${(durSec % 60).toString().padStart(2, '0')}" else ""
-                    var img = s.optString("image", "")
-                        .replace("150x150.jpg", "500x500.jpg")
-                        .replace("50x50.jpg", "500x500.jpg")
-                    val encUrl = s.optString("encrypted_media_url", "")
-                    val directStream = if (encUrl.isNotBlank()) decryptMediaUrl(encUrl) ?: "" else ""
-
-                    if (id.isNotBlank() && songTitle.isNotBlank()) {
-                        tracks.add(
-                            YtTrack(
-                                videoId = "saavn_$id",
-                                title = songTitle,
-                                artist = artist,
-                                durationText = durText,
-                                thumbUrl = img,
-                                directStreamUrl = directStream
-                            )
-                        )
+                val listArr = root.optJSONArray("list") ?: root.optJSONArray("songs")
+                if (listArr != null) {
+                    for (i in 0 until listArr.length()) {
+                        val s = listArr.optJSONObject(i) ?: continue
+                        parsePlaylistSongJson(s)?.let { tracks.add(it) }
+                    }
+                }
+                if (tracks.isEmpty()) {
+                    for (i in 0 until 300) {
+                        val s = root.optJSONObject(i.toString()) ?: continue
+                        parsePlaylistSongJson(s)?.let { tracks.add(it) }
                     }
                 }
             }

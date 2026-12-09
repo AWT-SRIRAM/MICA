@@ -279,32 +279,60 @@ fun OnlineMusicScreen(
         selectedPlaylist = playlist
         isLoadingPlaylistTracks = true
         scope.launch {
-            val tracks = when {
-                playlist.listId.startsWith("VL") || playlist.listId.startsWith("PL") || playlist.listId.startsWith("RD") || playlist.listId.startsWith("MPREb_") -> {
-                    YtMusicClient.fetchPlaylistTracks(playlist.listId)
-                }
-                playlist.listId.isNotBlank() -> {
-                    val jioTracks = JioSaavnClient.fetchPlaylistTracks(playlist.listId)
-                    if (jioTracks.isNotEmpty()) jioTracks else YtMusicClient.fetchPlaylistTracks(playlist.listId)
-                }
-                else -> {
-                    val ytHits = runCatching { YtMusicClient.searchSongs(playlist.searchQuery.ifBlank { playlist.title }) }.getOrDefault(emptyList())
-                    if (ytHits.isNotEmpty()) ytHits else {
-                        runCatching {
-                            JioSaavnClient.searchSongs(playlist.searchQuery.ifBlank { playlist.title }).map { s ->
-                                YtTrack(
-                                    videoId = "saavn_${s.id}",
-                                    title = s.title,
-                                    artist = s.artist,
-                                    thumbUrl = s.thumbUrl,
-                                    directStreamUrl = s.streamUrl
-                                )
-                            }
-                        }.getOrDefault(emptyList())
+            val collected = mutableListOf<YtTrack>()
+            val baseQuery = playlist.searchQuery.ifBlank { playlist.title }
+            val isYtId = playlist.listId.startsWith("VL") ||
+                playlist.listId.startsWith("PL") ||
+                playlist.listId.startsWith("RD") ||
+                playlist.listId.startsWith("MPREb_")
+            if (isYtId) {
+                collected += runCatching { YtMusicClient.fetchPlaylistTracks(playlist.listId) }.getOrDefault(emptyList())
+            } else if (playlist.listId.isNotBlank()) {
+                collected += runCatching { JioSaavnClient.fetchPlaylistTracks(playlist.listId) }.getOrDefault(emptyList())
+            }
+
+            // If upstream playlist ID was sparse or expired, hydrate from live JioSaavn playlists + multi-source songs to 100+ tracks
+            var deduped = FeedCacheManager.run { collected.deduplicated() }
+            if (deduped.size < 100) {
+                val matchingPlaylists = runCatching { JioSaavnClient.searchPlaylists(baseQuery) }.getOrDefault(emptyList())
+                for (cand in matchingPlaylists.take(3)) {
+                    if (deduped.size >= 100) break
+                    if (cand.listId.isNotBlank() && cand.listId != playlist.listId) {
+                        collected += runCatching { JioSaavnClient.fetchPlaylistTracks(cand.listId) }.getOrDefault(emptyList())
+                        deduped = FeedCacheManager.run { collected.deduplicated() }
                     }
                 }
             }
-            playlistTracks = FeedCacheManager.run { tracks.deduplicated() }
+            if (deduped.size < 100) {
+                val queries = listOf(
+                    baseQuery,
+                    "$baseQuery Tamil",
+                    "${playlist.title} Hits",
+                    "Latest Tamil Hit Songs 2026",
+                ).distinct()
+                for (q in queries) {
+                    if (deduped.size >= 100) break
+                    val jio = runCatching {
+                        JioSaavnClient.searchSongs(q).map { s ->
+                            YtTrack(
+                                videoId = "saavn_${s.id}",
+                                title = s.title,
+                                artist = s.artist,
+                                thumbUrl = s.thumbUrl,
+                                directStreamUrl = s.streamUrl,
+                                language = s.language,
+                            )
+                        }
+                    }.getOrDefault(emptyList())
+                    val yt = runCatching {
+                        YtMusicClient.searchSongs(q)
+                            .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText) }
+                    }.getOrDefault(emptyList())
+                    collected += jio + yt
+                    deduped = FeedCacheManager.run { collected.deduplicated() }
+                }
+            }
+            playlistTracks = if (deduped.isNotEmpty()) deduped else FeedCacheManager.defaultCuratedHits()
             isLoadingPlaylistTracks = false
         }
     }
@@ -496,8 +524,11 @@ fun OnlineMusicScreen(
 
         if (activeCategory != "Playlists") {
             val cached = if (!forceRefresh) OnlineMusicCache.get(context, q) else null
-            if (cached != null && cached.isNotEmpty()) {
-                searchResults = FeedCacheManager.run { cached.deduplicated() }
+            val cleanCached = if (!userInitiated && cached != null) {
+                cached.filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText) }
+            } else cached
+            if (cleanCached != null && cleanCached.isNotEmpty()) {
+                searchResults = FeedCacheManager.run { cleanCached.deduplicated() }
                 isSearching = false
                 return
             }
@@ -562,7 +593,9 @@ fun OnlineMusicScreen(
                 val allBaseYt = if (userInitiated) {
                     (ytResults + ytLangResults).distinctBy { it.videoId }
                 } else {
-                    (ytLangResults + ytResults).distinctBy { it.videoId }
+                    (ytLangResults + ytResults)
+                        .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText) }
+                        .distinctBy { it.videoId }
                 }
                 val allBaseJio = if (userInitiated) {
                     (jioResults + jioLangResults).distinctBy { it.videoId }
@@ -595,7 +628,9 @@ fun OnlineMusicScreen(
                 val combined = if (userInitiated) {
                     (directMatches + preferredLanguageTracks).distinctBy { it.videoId }
                 } else {
-                    (preferredLanguageTracks + enrichedYt + allBaseJio).distinctBy { it.videoId }
+                    (allBaseJio + preferredLanguageTracks + enrichedYt)
+                        .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText) }
+                        .distinctBy { it.videoId }
                 }
 
                 var results = FeedCacheManager.run { combined.deduplicated() }

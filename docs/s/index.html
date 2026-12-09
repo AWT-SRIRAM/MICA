@@ -157,18 +157,21 @@
       var rVal = params.get("r") || "";
       var hasDeepPayload = !!(cVal || idVal || kVal || dVal || rVal || params.get("t") || params.get("v") || params.get("url"));
       var releaseUrl = "https://github.com/AWT-SRIRAM/MICA/releases/latest";
-      var isPlaylist = !!(cVal || idVal || kVal || dVal || rVal);
-      var micaUrl = idVal
-        ? ("mica://p?id=" + encodeURIComponent(idVal))
-        : (kVal
-          ? ("mica://p?k=" + encodeURIComponent(kVal))
-          : (dVal
-            ? ("mica://p?d=" + encodeURIComponent(dVal))
-            : (rVal
-              ? ("mica://p?r=" + encodeURIComponent(rVal))
-              : (cVal
-                ? ("mica://p?c=" + encodeURIComponent(cVal))
-                : (params.get("t") ? ("mica://s" + search) : ("mica://open" + search))))));
+      var isSongRoute = path.indexOf("/s") !== -1 && (idVal || params.get("t"));
+      var isPlaylist = !isSongRoute && !!(cVal || idVal || kVal || dVal || rVal);
+      var micaUrl = isSongRoute && idVal
+        ? ("mica://s?id=" + encodeURIComponent(idVal))
+        : (idVal
+          ? ("mica://p?id=" + encodeURIComponent(idVal))
+          : (kVal
+            ? ("mica://p?k=" + encodeURIComponent(kVal))
+            : (dVal
+              ? ("mica://p?d=" + encodeURIComponent(dVal))
+              : (rVal
+                ? ("mica://p?r=" + encodeURIComponent(rVal))
+                : (cVal
+                  ? ("mica://p?c=" + encodeURIComponent(cVal))
+                  : (params.get("t") ? ("mica://s" + search) : ("mica://open" + search)))))));
       var intentUrl = "intent://" + micaUrl.replace(/^mica:\/\//, "") + "#Intent;scheme=mica;package=app.mica;S.browser_fallback_url=" + encodeURIComponent(releaseUrl) + ";end";
 
       var title = params.get("t") || params.get("title") || "";
@@ -208,12 +211,38 @@
         } catch (_) {}
       }
 
+      async function renderCompressedSong(b64Val) {
+        if (!b64Val || typeof DecompressionStream !== "function") return;
+        try {
+          var b64 = b64Val.replace(/-/g, "+").replace(/_/g, "/");
+          while (b64.length % 4) b64 += "=";
+          var bin = atob(b64);
+          var bytes = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          var ds = new DecompressionStream("deflate-raw");
+          var text = await new Response(new Blob([bytes]).stream().pipeThrough(ds)).text();
+          var cols = text.split("\t");
+          if (cols[0]) {
+            var box = document.getElementById("preview");
+            box.style.display = "block";
+            document.getElementById("previewTag").textContent = "Shared Track";
+            document.getElementById("previewTitle").textContent = cols[0];
+            document.getElementById("previewSub").textContent = cols[1] || "Tap Open in MICA to play";
+          }
+        } catch (_) {}
+      }
+
       if (cVal) {
         renderCompressedPlaylist(cVal);
       } else if (idVal && MICA_PASTE_BASE_URL) {
         fetch(MICA_PASTE_BASE_URL.replace(/\/+$/, "") + "/p/" + encodeURIComponent(idVal))
           .then(function (r) { return r.ok ? r.text() : ""; })
           .then(function (txt) {
+            var sm = (txt || "").match(/MICA:SONG:([A-Za-z0-9_-]+)/);
+            if (sm && sm[1]) {
+              renderCompressedSong(sm[1]);
+              return;
+            }
             var m = (txt || "").match(/MICA:PLAYLIST:([A-Za-z0-9_-]+)/);
             if (m && m[1]) renderCompressedPlaylist(m[1]);
           })

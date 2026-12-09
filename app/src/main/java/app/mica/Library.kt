@@ -262,8 +262,9 @@ object Store {
     }
 
     fun favoriteAudioLanguages(context: Context): List<String> {
-        val raw = prefs(context).getString("favorite_audio_langs_v1", null) ?: return emptyList()
+        val raw = prefs(context).getString("favorite_audio_langs_v1", null) ?: return listOf("ta")
         return raw.split(',').map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotBlank() }.distinct()
+            .ifEmpty { listOf("ta") }
     }
 
     fun saveFavoriteAudioLanguages(context: Context, codes: List<String>) {

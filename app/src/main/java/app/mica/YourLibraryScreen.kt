@@ -757,17 +757,24 @@ fun YourLibraryScreen(
                                     Store.prefs(context).edit().putString("playlist_cover_$targetName", ytRes.thumbUrl).apply()
                                     TrackArtworkStore.downloadAndCacheCover(context, "playlist://$targetName", targetName, "YouTube Playlist", ytRes.thumbUrl)
                                 }
-                                ytRes.tracks.forEach { tr ->
+                                val existingUris = dao.entries(targetName).map { it.uri }.toHashSet()
+                                val existingKeys = dao.entries(targetName).mapNotNull {
+                                    normalizeTrackDedupeKey(it.title).takeIf { k -> k.isNotBlank() }
+                                }.toHashSet()
+                                ytRes.tracks.forEachIndexed { idx, tr ->
                                     val lazyUri = if (importAsVideo) {
                                         "resolve://ytvideo/${tr.videoId}::${tr.title}::${tr.artist}"
                                     } else {
                                         "yt_${tr.videoId}"
                                     }
+                                    val dedupeKey = normalizeTrackDedupeKey(tr.title, tr.artist)
+                                    val isDupKey = dedupeKey.isNotBlank() && !existingKeys.add(dedupeKey)
+                                    if (!existingUris.add(lazyUri) || isDupKey) return@forEachIndexed
                                     dao.add(PlaylistEntry().apply {
                                         playlist = targetName
                                         uri = lazyUri
                                         this.title = "${tr.title} • ${tr.artist}"
-                                        added = now
+                                        added = now + idx
                                     })
                                     if (tr.thumbUrl.isNotBlank()) {
                                         TrackArtworkStore.saveMeta(context, lazyUri, tr.title, tr.artist, tr.thumbUrl)
@@ -798,15 +805,22 @@ fun YourLibraryScreen(
                                 Store.prefs(context).edit().putString("playlist_cover_$targetName", result.thumbUrl).apply()
                                 TrackArtworkStore.downloadAndCacheCover(context, "playlist://$targetName", targetName, "Spotify Playlist", result.thumbUrl)
                             }
-                            result.tracks.forEach { tr ->
+                            val existingSpotifyUris = dao.entries(targetName).map { it.uri }.toHashSet()
+                            val existingSpotifyKeys = dao.entries(targetName).mapNotNull {
+                                normalizeTrackDedupeKey(it.title).takeIf { k -> k.isNotBlank() }
+                            }.toHashSet()
+                            result.tracks.forEachIndexed { idx, tr ->
                                 val trId = tr.trackId
                                 val lazyUri = if (trId.isNotBlank()) "resolve://spotify/${trId}::${tr.title}::${tr.artist}" else "resolve://spotify/${tr.title}::${tr.artist}"
+                                val dedupeKey = normalizeTrackDedupeKey(tr.title, tr.artist)
+                                val isDupKey = dedupeKey.isNotBlank() && !existingSpotifyKeys.add(dedupeKey)
+                                if (!existingSpotifyUris.add(lazyUri) || isDupKey) return@forEachIndexed
                                 val specificThumb = if (trId.isNotBlank()) "spotify_track://$trId" else tr.thumbUrl
                                 dao.add(PlaylistEntry().apply {
                                     playlist = targetName
                                     uri = lazyUri
                                     this.title = "${tr.title} • ${tr.artist}"
-                                    added = now
+                                    added = now + idx
                                 })
                                 if (specificThumb.isNotBlank()) {
                                     TrackArtworkStore.saveMeta(context, lazyUri, tr.title, tr.artist, specificThumb)
@@ -1422,6 +1436,7 @@ fun isMicaDeepLinkText(raw: String): Boolean {
     return s.contains("awt-sriram.github.io/MICA", ignoreCase = true) ||
         s.contains("mica://", ignoreCase = true) ||
         s.contains("MICA:PLAYLIST:", ignoreCase = true) ||
+        s.contains("MICA:SONG:", ignoreCase = true) ||
         s.contains("mica-paste.", ignoreCase = true) ||
         s.contains("dpaste.com/", ignoreCase = true) ||
         s.contains("dpaste.org/", ignoreCase = true) ||
@@ -1432,17 +1447,104 @@ fun extractMicaUrlFromText(raw: String): String {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return ""
     val found = Regex(
-        """(?:https?://[^\s]+|mica://[^\s]+|MICA:PLAYLIST:[A-Za-z0-9_-]+)""",
+        """(?:https?://[^\s]+|mica://[^\s]+|MICA:(?:PLAYLIST|SONG):[A-Za-z0-9_%-]+)""",
         RegexOption.IGNORE_CASE,
     ).find(trimmed)?.value ?: trimmed
-    val cleaned = found.trimEnd('.', ',', ')', ']', '>', '"', '\'', ';', '!')
+    val cleaned = found
+        .trimStart('.', ',', '(', '[', '<', '"', '\'', ';', '!')
+        .trimEnd('.', ',', ')', ']', '>', '"', '\'', ';', '!')
     return when {
         cleaned.startsWith("https://", ignoreCase = true) -> "https://" + cleaned.substring(8)
         cleaned.startsWith("http://", ignoreCase = true) -> "http://" + cleaned.substring(7)
         cleaned.startsWith("mica://", ignoreCase = true) -> "mica://" + cleaned.substring(7)
         cleaned.startsWith("MICA:PLAYLIST:", ignoreCase = true) -> "MICA:PLAYLIST:" + cleaned.substring(14)
+        cleaned.startsWith("MICA:SONG:", ignoreCase = true) -> "MICA:SONG:" + cleaned.substring(10)
         else -> cleaned
     }
+}
+
+internal fun normalizeTrackDedupeKey(title: String, artist: String = ""): String {
+    val rawTitle = title.substringBefore(" • ")
+    val rawArtist = artist.ifBlank { if (title.contains(" • ")) title.substringAfter(" • ") else "" }
+    val cleanTitle = rawTitle
+        .replace(Regex("""\s*[\(\[][^\)\]]*[\)\]]"""), " ")
+        .lowercase()
+        .replace(Regex("""[^a-z0-9]+"""), " ")
+        .trim()
+    val cleanArtist = rawArtist
+        .substringBefore(',')
+        .substringBefore('&')
+        .lowercase()
+        .replace(Regex("""[^a-z0-9]+"""), " ")
+        .trim()
+    return if (cleanArtist.isNotBlank()) "$cleanTitle|$cleanArtist" else cleanTitle
+}
+
+fun formatNowPlayingShareCaption(title: String, artist: String): String {
+    val cleanTitle = title.trim()
+    val cleanArtist = artist.trim()
+    if (cleanArtist.isBlank() ||
+        cleanArtist.equals(cleanTitle, ignoreCase = true) ||
+        cleanTitle.contains(cleanArtist, ignoreCase = true)
+    ) {
+        return "Now playing: $cleanTitle"
+    }
+    return "Now playing: $cleanTitle - $cleanArtist"
+}
+
+fun encodeMicaSongPayload(
+    title: String,
+    artist: String = "",
+    thumbUrl: String = "",
+    videoId: String = "",
+): String {
+    val clean = listOf(
+        title.replace('\n', ' ').replace('\t', ' ').trim(),
+        artist.replace('\n', ' ').replace('\t', ' ').trim(),
+        thumbUrl.replace('\n', ' ').replace('\t', ' ').trim(),
+        videoId.replace('\n', ' ').replace('\t', ' ').trim(),
+    ).joinToString("\t")
+    val bos = java.io.ByteArrayOutputStream()
+    val deflater = java.util.zip.Deflater(java.util.zip.Deflater.BEST_COMPRESSION, true)
+    try {
+        java.util.zip.DeflaterOutputStream(bos, deflater).use {
+            it.write(clean.toByteArray(Charsets.UTF_8))
+        }
+    } finally {
+        deflater.end()
+    }
+    return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bos.toByteArray())
+}
+
+fun decodeMicaSongPayload(encoded: String): MicaDeepLinkResult.Song? {
+    return runCatching {
+        val clean = encoded.trim().trimEnd('.', ',', ')', ']', '>', '"', '\'', ';', '!')
+        if (clean.isBlank()) return@runCatching null
+        val rawBytes = java.util.Base64.getUrlDecoder().decode(clean)
+        val inflater = java.util.zip.Inflater(true)
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(2048)
+        try {
+            java.util.zip.InflaterInputStream(java.io.ByteArrayInputStream(rawBytes), inflater).use { iis ->
+                var total = 0
+                while (true) {
+                    val read = iis.read(buf)
+                    if (read <= 0) break
+                    total += read
+                    if (total > 256 * 1024) error("Payload too large")
+                    out.write(buf, 0, read)
+                }
+            }
+        } finally {
+            inflater.end()
+        }
+        val cols = out.toString("UTF-8").split('\t')
+        val songTitle = cols.getOrNull(0)?.trim().orEmpty()
+        if (songTitle.isBlank()) return@runCatching null
+        val songArtist = cols.getOrNull(1)?.trim().orEmpty()
+        val songThumb = cols.getOrNull(2)?.trim().orEmpty()
+        MicaDeepLinkResult.Song(songTitle, songArtist, songThumb)
+    }.getOrNull()
 }
 
 fun encodeMicaPlaylistPayload(name: String, entries: List<PlaylistEntry>): String {
@@ -1629,6 +1731,51 @@ private fun uploadShortFallbackPaste(payload: String): String? {
     return null
 }
 
+private fun postPayloadToMicaWorker(payload: String): String? {
+    val workerBase = MICA_PASTE_BASE_URL.trimEnd('/')
+    if (workerBase.isBlank()) return null
+    return runCatching {
+        val payloadBytes = payload.toByteArray(Charsets.UTF_8)
+        val conn = (java.net.URL("$workerBase/p").openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 4000
+            readTimeout = 4000
+            doOutput = true
+            setFixedLengthStreamingMode(payloadBytes.size)
+            setRequestProperty("User-Agent", MICA_HTTP_UA)
+            setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+        }
+        conn.outputStream.use { it.write(payloadBytes) }
+        if (conn.responseCode in 200..299) {
+            val respText = readBoundedHttpText(conn.inputStream, 8192)
+            org.json.JSONObject(respText).optString("id").takeIf { it.isNotBlank() }
+        } else null
+    }.getOrNull()
+}
+
+/** Builds a short clickable https:// link for a single MICA song (Worker -> offline /s?t=... fallback). */
+fun buildMicaSongShareLink(
+    title: String,
+    artist: String = "",
+    thumbUrl: String = "",
+    videoId: String = "",
+): String {
+    val encoded = encodeMicaSongPayload(title, artist, thumbUrl, videoId)
+    val payload = "MICA:SONG:$encoded"
+    playlistShareLinkCache.get(payload)?.let { return it }
+    val workerId = postPayloadToMicaWorker(payload)
+    if (workerId != null) {
+        val shortUrl = "https://awt-sriram.github.io/MICA/s?id=$workerId"
+        playlistShareLinkCache.put(payload, shortUrl)
+        return shortUrl
+    }
+    val enc = { v: String -> java.net.URLEncoder.encode(v.trim(), "UTF-8") }
+    val sb = StringBuilder("https://awt-sriram.github.io/MICA/s?t=").append(enc(title))
+    if (artist.isNotBlank()) sb.append("&a=").append(enc(artist))
+    if (videoId.isNotBlank()) sb.append("&v=").append(enc(videoId))
+    return sb.toString()
+}
+
 /** Builds a short clickable https:// link for any MICA playlist (Worker -> free paste fallback -> offline inline link). */
 fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): String {
     val encoded = encodeMicaPlaylistPayload(name, entries)
@@ -1643,30 +1790,11 @@ fun buildMicaPlaylistShareBody(name: String, entries: List<PlaylistEntry>): Stri
         playlistShareLinkCache.put(payload, inlineUrl)
         return inlineUrl
     }
-    val workerBase = MICA_PASTE_BASE_URL.trimEnd('/')
-    if (workerBase.isNotBlank()) {
-        val workerId = runCatching {
-            val payloadBytes = payload.toByteArray(Charsets.UTF_8)
-            val conn = (java.net.URL("$workerBase/p").openConnection() as java.net.HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 4000
-                readTimeout = 4000
-                doOutput = true
-                setFixedLengthStreamingMode(payloadBytes.size)
-                setRequestProperty("User-Agent", MICA_HTTP_UA)
-                setRequestProperty("Content-Type", "text/plain; charset=utf-8")
-            }
-            conn.outputStream.use { it.write(payloadBytes) }
-            if (conn.responseCode in 200..299) {
-                val respText = readBoundedHttpText(conn.inputStream, 8192)
-                org.json.JSONObject(respText).optString("id").takeIf { it.isNotBlank() }
-            } else null
-        }.getOrNull()
-        if (workerId != null) {
-            val shortUrl = "https://awt-sriram.github.io/MICA/p?id=$workerId"
-            playlistShareLinkCache.put(payload, shortUrl)
-            return shortUrl
-        }
+    val workerId = postPayloadToMicaWorker(payload)
+    if (workerId != null) {
+        val shortUrl = "https://awt-sriram.github.io/MICA/p?id=$workerId"
+        playlistShareLinkCache.put(payload, shortUrl)
+        return shortUrl
     }
     val fallbackShort = uploadShortFallbackPaste(payload)
     if (fallbackShort != null) {
@@ -1756,8 +1884,13 @@ fun saveSharedPlaylistToLibrary(
     var addedCount = 0
     db.runInTransaction {
         val existingUris = dao.entries(targetName).map { it.uri }.toHashSet()
+        val existingKeys = dao.entries(targetName).mapNotNull {
+            normalizeTrackDedupeKey(it.title).takeIf { k -> k.isNotBlank() }
+        }.toHashSet()
         tracks.forEachIndexed { i, tr ->
-            if (tr.uri.isNotBlank() && tr.title.isNotBlank() && existingUris.add(tr.uri)) {
+            val dedupeKey = normalizeTrackDedupeKey(tr.title, tr.artist)
+            val isDupKey = dedupeKey.isNotBlank() && !existingKeys.add(dedupeKey)
+            if (tr.uri.isNotBlank() && tr.title.isNotBlank() && existingUris.add(tr.uri) && !isDupKey) {
                 dao.add(PlaylistEntry().apply {
                     playlist = targetName
                     uri = tr.uri
@@ -1834,7 +1967,11 @@ fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
         if (!fetched.isNullOrBlank()) resolved = fetched
     }
 
-    // Check opaque MICA:PLAYLIST: payloads before hierarchical Uri.getQueryParameter calls
+    // Check opaque MICA:SONG: / MICA:PLAYLIST: payloads before hierarchical Uri.getQueryParameter calls
+    Regex("""MICA:SONG:([A-Za-z0-9_%-]+)""", RegexOption.IGNORE_CASE)
+        .find(resolved)?.groupValues?.getOrNull(1)?.let { songParam ->
+            return decodeMicaSongPayload(songParam)
+        }
     extractMicaPlaylistParam(resolved)?.let { cParam ->
         return decodeMicaPlaylistPayload(cParam)
     }

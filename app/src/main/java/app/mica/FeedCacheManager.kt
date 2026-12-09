@@ -62,23 +62,25 @@ object FeedCacheManager {
             val primaryLang = savedLangs.firstOrNull { it.equals("Tamil", true) } ?: savedLangs.firstOrNull() ?: "Tamil"
             val query = if (primaryLang.equals("Tamil", true)) "Latest Tamil Hit Songs 2026 Anirudh" else "$primaryLang Top Hit Songs 2026"
 
-            // Fetch top trending hits personalized for user's language preference (Tamil by default)
+            // Fetch top trending individual songs personalized for user's language preference (Tamil strictly by default)
             val freshHits = runCatching {
-                val ytHits = YtMusicClient.searchSongs(query)
-                if (ytHits.isNotEmpty()) ytHits else {
-                    val saavnQuery = if (primaryLang.equals("Tamil", true)) "Tamil Top Hits 2026" else "$primaryLang Top Hits"
-                    val saavnHits = JioSaavnClient.searchSongs(saavnQuery).map { s ->
-                        YtTrack(
-                            videoId = "saavn_${s.id}",
-                            title = s.title,
-                            artist = s.artist,
-                            durationText = "",
-                            thumbUrl = s.thumbUrl,
-                            directStreamUrl = s.streamUrl
-                        )
-                    }
-                    if (saavnHits.isNotEmpty()) saavnHits else AltMusicEngineClient.searchTracks(query)
+                val saavnQuery = if (primaryLang.equals("Tamil", true)) "Tamil Top Hits 2026" else "$primaryLang Top Hits"
+                val saavnHits = JioSaavnClient.searchSongs(saavnQuery).map { s ->
+                    YtTrack(
+                        videoId = "saavn_${s.id}",
+                        title = s.title,
+                        artist = s.artist,
+                        durationText = "",
+                        thumbUrl = s.thumbUrl,
+                        directStreamUrl = s.streamUrl,
+                        language = s.language.ifBlank { primaryLang },
+                    )
                 }
+                val ytHits = YtMusicClient.searchSongs(query)
+                    .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText) }
+                val merged = (saavnHits + ytHits)
+                if (merged.isNotEmpty()) merged else AltMusicEngineClient.searchTracks(query)
+                    .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText) }
             }.getOrDefault(emptyList())
 
             if (freshHits.isNotEmpty()) {
@@ -103,7 +105,12 @@ object FeedCacheManager {
     private fun loadFromDisk(context: Context) {
         runCatching {
             val hits = loadListFromDisk(context, "feed_top_hits.json") { ytTrackFromJson(it) }
-            val hasNonTamilSpam = hits.any { it.title.contains("Instagram", true) || it.title.contains("Deewaniyat", true) || it.artist.contains("Dhanda", true) }
+            val hasNonTamilSpam = hits.any {
+                it.title.contains("Instagram", true) ||
+                    it.title.contains("Deewaniyat", true) ||
+                    it.artist.contains("Dhanda", true) ||
+                    YtMusicClient.isLongMixOrJukebox(it.title, it.durationText)
+            }
             if (hits.isNotEmpty() && !hasNonTamilSpam) {
                 _cachedTopHits.value = hits
             } else {
