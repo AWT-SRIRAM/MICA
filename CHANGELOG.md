@@ -1,3 +1,9 @@
+## v1.1.0.8
+- YouTube full videos now start ad-free right away from the very first video
+- YouTube browser videos now support Picture-in-Picture and background playback
+- Music Home and For You keep the exact same songs when returning from an artist or switching tabs
+- Filtered out non-Tamil tracks like Telugu-tagged songs from Tamil Home Quick Picks
+
 ## v1.1.0.7
 - YouTube full videos now start right away without waiting for ads to skip
 - Ads between YouTube Shorts are blocked and skipped automatically

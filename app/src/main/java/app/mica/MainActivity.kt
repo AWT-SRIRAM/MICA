@@ -116,6 +116,8 @@ class MainActivity : ComponentActivity() {
     var pendingStreamPrompt by mutableStateOf<String?>(null)
     var showIntroScreen by mutableStateOf(false)
     var activeBrowserUrl by mutableStateOf<Pair<String, String>?>(null)
+    var browserVideoPlaying by mutableStateOf(false)
+    var browserVideoPortrait by mutableStateOf(false)
     private var bound = false
     var scanJob: Job? = null
     private var externalQueue = emptyList<MediaItem>()
@@ -940,14 +942,14 @@ class MainActivity : ComponentActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         val stateVal = service?.state?.value
-        if (
-            !closing && showPlayer &&
-                stateVal?.item != null &&
-                stateVal.item.audio.not() &&
-                stateVal.playing &&
-                Store.prefs(this).getBoolean("auto_pip", true)
-        )
-            enterPip()
+        val autoPipOn = Store.prefs(this).getBoolean("auto_pip", true)
+        if (!closing && autoPipOn) {
+            if (showPlayer && stateVal?.item != null && stateVal.item.audio.not() && stateVal.playing) {
+                enterPip()
+            } else if (activeBrowserUrl != null && !showPlayer && browserVideoPlaying) {
+                enterPip()
+            }
+        }
     }
 
     override fun onPictureInPictureModeChanged(
@@ -963,10 +965,12 @@ class MainActivity : ComponentActivity() {
 
     private fun buildPipParams(autoEnter: Boolean): PictureInPictureParams {
         val video = service?.state?.value
-        val ratio =
-            if (video != null && video.videoWidth > 0 && video.videoHeight > 0)
+        val ratio = when {
+            showPlayer && video != null && video.videoWidth > 0 && video.videoHeight > 0 ->
                 video.videoWidth.toFloat() / video.videoHeight
-            else 16f / 9f
+            activeBrowserUrl != null && !showPlayer && browserVideoPortrait -> 9f / 16f
+            else -> 16f / 9f
+        }
         val builder = PictureInPictureParams.Builder()
             .setAspectRatio(Rational((ratio.coerceIn(0.42f, 2.39f) * 1000).toInt(), 1000))
         pipSourceRect?.takeIf { !it.isEmpty }?.let { rect ->
@@ -983,11 +987,13 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
         val stateVal = service?.state?.value
-        val canAutoEnter = !closing &&
-            showPlayer &&
+        val playerCanPip = showPlayer &&
             stateVal?.item != null &&
             stateVal.item.audio.not() &&
-            stateVal.playing &&
+            stateVal.playing
+        val browserCanPip = activeBrowserUrl != null && !showPlayer && browserVideoPlaying
+        val canAutoEnter = !closing &&
+            (playerCanPip || browserCanPip) &&
             Store.prefs(this).getBoolean("auto_pip", true)
         runCatching {
             setPictureInPictureParams(buildPipParams(autoEnter = canAutoEnter))
@@ -996,10 +1002,11 @@ class MainActivity : ComponentActivity() {
 
     fun enterPip() {
         val currentItem = service?.state?.value?.item
+        val playerEligible = showPlayer && currentItem != null && currentItem.audio.not()
+        val browserEligible = activeBrowserUrl != null && !showPlayer && browserVideoPlaying
         if (
             packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) &&
-                currentItem != null &&
-                currentItem.audio.not()
+                (playerEligible || browserEligible)
         ) {
             val autoEnter = Store.prefs(this).getBoolean("auto_pip", true)
             runCatching {
@@ -1456,7 +1463,16 @@ fun App(activity: MainActivity) {
                 MicaShieldBrowserScreen(
                     initialUrl = bUrl,
                     title = bTitle,
-                    onBack = { activity.activeBrowserUrl = null },
+                    isInPip = activity.inPip,
+                    onVideoPlaybackStateChanged = { playing, isPortrait ->
+                        activity.browserVideoPlaying = playing
+                        activity.browserVideoPortrait = isPortrait
+                        activity.updatePipParams()
+                    },
+                    onBack = {
+                        activity.browserVideoPlaying = false
+                        activity.activeBrowserUrl = null
+                    },
                     onPlayInMica = { item ->
                         activity.startMedia(listOf(item), item)
                     }

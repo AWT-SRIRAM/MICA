@@ -194,8 +194,54 @@ object MicaAdShield {
                 } catch (_) {}
                 return obj;
             }
-            if (window.ytInitialPlayerResponse) {
+            if (!window._micaPlayerRespTrapped) {
+                window._micaPlayerRespTrapped = true;
+                var _cachedPlayerResp = stripAdFields(window.ytInitialPlayerResponse);
+                try {
+                    Object.defineProperty(window, 'ytInitialPlayerResponse', {
+                        configurable: true,
+                        enumerable: true,
+                        get: function() { return _cachedPlayerResp; },
+                        set: function(val) { _cachedPlayerResp = stripAdFields(val); }
+                    });
+                } catch (_) {}
+            } else if (window.ytInitialPlayerResponse) {
                 stripAdFields(window.ytInitialPlayerResponse);
+            }
+            if (!window._micaJsonParsePatched && typeof JSON !== 'undefined' && typeof JSON.parse === 'function') {
+                window._micaJsonParsePatched = true;
+                var origParse = JSON.parse;
+                JSON.parse = function(text) {
+                    var res = origParse.apply(this, arguments);
+                    if (typeof text === 'string' && (text.indexOf('adPlacements') !== -1 || text.indexOf('playerAds') !== -1 || text.indexOf('adSlots') !== -1 || text.indexOf('adSlotRenderer') !== -1)) {
+                        stripAdFields(res);
+                    }
+                    return res;
+                };
+            }
+            if (!window._micaXhrPatched && typeof XMLHttpRequest !== 'undefined') {
+                window._micaXhrPatched = true;
+                var origOpen = XMLHttpRequest.prototype.open;
+                XMLHttpRequest.prototype.open = function(method, url) {
+                    this._micaUrl = (typeof url === 'string') ? url : '';
+                    return origOpen.apply(this, arguments);
+                };
+                var respDesc = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'responseText');
+                if (respDesc && respDesc.get) {
+                    Object.defineProperty(XMLHttpRequest.prototype, 'responseText', {
+                        configurable: true,
+                        get: function() {
+                            var txt = respDesc.get.call(this);
+                            var u = this._micaUrl || '';
+                            if (txt && (u.indexOf('/youtubei/v1/player') !== -1 || u.indexOf('/youtubei/v1/reel/reel_watch_sequence') !== -1)) {
+                                try {
+                                    return JSON.stringify(stripAdFields(JSON.parse(txt)));
+                                } catch (_) {}
+                            }
+                            return txt;
+                        }
+                    });
+                }
             }
             if (window._micaEarlyFetchPatched || typeof window.fetch !== 'function') return;
             window._micaEarlyFetchPatched = true;
@@ -225,6 +271,26 @@ object MicaAdShield {
                     }
                 });
             };
+        })();
+    """.trimIndent()
+
+    val BACKGROUND_PLAY_SCRIPT = """
+        (function() {
+            if (window._micaBgPlayInit) return;
+            window._micaBgPlayInit = true;
+            try {
+                Object.defineProperty(Document.prototype, 'hidden', { configurable: true, get: function() { return false; } });
+                Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get: function() { return 'visible'; } });
+            } catch (_) {
+                try {
+                    Object.defineProperty(document, 'hidden', { configurable: true, get: function() { return false; } });
+                    Object.defineProperty(document, 'visibilityState', { configurable: true, get: function() { return 'visible'; } });
+                } catch (_) {}
+            }
+            ['visibilitychange', 'webkitvisibilitychange', 'pagehide', 'freeze'].forEach(function(evt) {
+                window.addEventListener(evt, function(e) { e.stopImmediatePropagation(); }, true);
+                document.addEventListener(evt, function(e) { e.stopImmediatePropagation(); }, true);
+            });
         })();
     """.trimIndent()
 
@@ -349,6 +415,13 @@ object MicaAdShield {
                     } catch (_) {}
                 }
                 var video = document.querySelector('#movie_player video, .html5-main-video') || document.querySelector('video');
+                try {
+                    if (window.MicaSniffer && window.MicaSniffer.onVideoPlaybackState) {
+                        var isPlayingNow = !!(video && !video.paused && !video.ended && video.readyState >= 2);
+                        var isPortraitNow = !!(video && (video.videoHeight || 0) > (video.videoWidth || 0));
+                        window.MicaSniffer.onVideoPlaybackState(isPlayingNow, isPortraitNow);
+                    }
+                } catch (_) {}
                 var adContainer = document.querySelector('.html5-video-player.ad-showing, .html5-video-player.ad-interrupting, .ad-showing, .ytp-ad-player-overlay, ytm-ad-player-overlay-renderer');
                 if (video && adContainer) {
                     window._micaWasAdShowing = true;
@@ -388,11 +461,26 @@ data class DetectedStream(
     val mimeType: String = "video/mp4",
 )
 
+private class BackgroundPlayWebView(
+    context: Context,
+    private val allowBackground: () -> Boolean,
+) : WebView(context) {
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        if (allowBackground() && visibility != android.view.View.VISIBLE) {
+            super.onWindowVisibilityChanged(android.view.View.VISIBLE)
+        } else {
+            super.onWindowVisibilityChanged(visibility)
+        }
+    }
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun MicaShieldBrowserScreen(
     initialUrl: String,
     title: String,
+    isInPip: Boolean = false,
+    onVideoPlaybackStateChanged: (playing: Boolean, isPortrait: Boolean) -> Unit = { _, _ -> },
     onBack: () -> Unit,
     onPlayInMica: (MediaItem) -> Unit,
 ) {
@@ -633,13 +721,13 @@ fun MicaShieldBrowserScreen(
             .fillMaxSize()
             .background(if (isShorts) Color.Black else Color(0xFF0A0E1A))
             .then(
-                if (fullscreenView != null) Modifier
+                if (fullscreenView != null || isInPip) Modifier
                 else Modifier.statusBarsPadding().navigationBarsPadding()
             )
     ) {
         Column(Modifier.fillMaxSize()) {
-            // Linear Top Bar: Back | URL | Refresh | X (hidden on YouTube Shorts for full screen)
-            if (!isShorts) {
+            // Linear Top Bar: Back | URL | Refresh | X (hidden on YouTube Shorts and PiP for full screen)
+            if (!isShorts && !isInPip) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -727,7 +815,27 @@ fun MicaShieldBrowserScreen(
             // Embedded Android WebView
             AndroidView(
                 factory = { ctx ->
-                    WebView(ctx).apply {
+                    BackgroundPlayWebView(ctx) {
+                        val prefs = Store.prefs(ctx)
+                        prefs.getBoolean("background", false) || prefs.getBoolean("auto_pip", true)
+                    }.apply {
+                        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                            runCatching {
+                                androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
+                                    this,
+                                    MicaAdShield.EARLY_AD_PAYLOAD_STRIPPER,
+                                    setOf("*"),
+                                )
+                                val prefs = Store.prefs(ctx)
+                                if (prefs.getBoolean("background", false) || prefs.getBoolean("auto_pip", true)) {
+                                    androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
+                                        this,
+                                        MicaAdShield.BACKGROUND_PLAY_SCRIPT,
+                                        setOf("*"),
+                                    )
+                                }
+                            }
+                        }
                         layoutParams = android.view.ViewGroup.LayoutParams(
                             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
@@ -810,6 +918,11 @@ fun MicaShieldBrowserScreen(
                                 post {
                                     lastActiveVideoIsPortrait = isPortrait
                                 }
+                            }
+
+                            @JavascriptInterface
+                            fun onVideoPlaybackState(playing: Boolean, isPortrait: Boolean) {
+                                post { onVideoPlaybackStateChanged(playing, isPortrait) }
                             }
 
                             @JavascriptInterface

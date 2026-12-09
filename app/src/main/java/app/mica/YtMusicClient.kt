@@ -135,10 +135,18 @@ object YtMusicClient {
         return false
     }
 
+    private val NON_TAMIL_TITLE_TAGS = listOf(
+        "(telugu)", "(hindi)", "(malayalam)", "(kannada)", "(punjabi)", "telugu)",
+    )
+
     fun isPreferredLanguageTrack(track: YtTrack, primaryLang: String): Boolean {
         val lang = track.language.trim()
-        if (lang.isBlank()) return true
-        return lang.equals(primaryLang, ignoreCase = true)
+        if (lang.isNotBlank() && !lang.equals(primaryLang, ignoreCase = true)) return false
+        if (primaryLang.equals("Tamil", ignoreCase = true)) {
+            val lowerTitle = track.title.lowercase()
+            if (NON_TAMIL_TITLE_TAGS.any { lowerTitle.contains(it) }) return false
+        }
+        return true
     }
 
     private const val YT_MUSIC_SEARCH = "https://music.youtube.com/youtubei/v1/search"

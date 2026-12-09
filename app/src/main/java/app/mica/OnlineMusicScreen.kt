@@ -170,7 +170,8 @@ fun OnlineMusicScreen(
     var isSearchFocused by remember { mutableStateOf(false) }
     var userSelectedSuggestion by remember { mutableStateOf(false) }
     var isSearching by remember { mutableStateOf(false) }
-    var searchResults by remember { mutableStateOf<List<YtTrack>>(FeedCacheManager.cachedTopHits.value.ifEmpty { FeedCacheManager.defaultCuratedHits() }.let { FeedCacheManager.run { it.deduplicated() } }) }
+    var searchResults by remember { mutableStateOf<List<YtTrack>>(SessionFeedStore.get(activity.savedOnlineCategory, selectedLanguages) ?: FeedCacheManager.cachedTopHits.value.ifEmpty { FeedCacheManager.defaultCuratedHits() }.let { FeedCacheManager.run { it.deduplicated() } }) }
+    var homeQuickPicks by remember { mutableStateOf<List<YtTrack>>(SessionFeedStore.get("Home", selectedLanguages) ?: FeedCacheManager.cachedTopHits.value.ifEmpty { FeedCacheManager.defaultCuratedHits() }.let { FeedCacheManager.run { it.deduplicated() } }) }
     var activeCategory by rememberSaveable { mutableStateOf(activity.savedOnlineCategory) }
     LaunchedEffect(activeCategory) { activity.savedOnlineCategory = activeCategory }
 
@@ -658,6 +659,12 @@ fun OnlineMusicScreen(
                 }
                 if (results.isNotEmpty()) {
                     searchResults = results
+                    if (!userInitiated) {
+                        SessionFeedStore.put(activeCategory, selectedLanguages, results)
+                        if (activeCategory == "Home") {
+                            homeQuickPicks = results
+                        }
+                    }
                     OnlineMusicCache.put(context, q, results)
                 }
                 // Background pre-fetch playlists for seamless instant filter toggle
@@ -680,6 +687,15 @@ fun OnlineMusicScreen(
     }
 
     fun loadCategoryTracks(cat: String) {
+        if (cat != "Playlists") {
+            val sessionCached = SessionFeedStore.get(cat, selectedLanguages)
+            if (sessionCached != null && sessionCached.isNotEmpty()) {
+                searchResults = sessionCached
+                if (cat == "Home") homeQuickPicks = sessionCached
+                isSearching = false
+                return
+            }
+        }
         if (cat == "Playlists") {
             selectedPlaylist = null
             if (searchQuery.isNotBlank()) {
@@ -745,9 +761,17 @@ fun OnlineMusicScreen(
                     "$userLang $pickedArtists $seedVibe 2026"
                 }
                 isSearching = true
-                val freshYt = withContext(Dispatchers.IO) { runCatching { YtMusicClient.searchSongs(chosenQuery) }.getOrDefault(emptyList()) }
+                val freshYt = withContext(Dispatchers.IO) {
+                    runCatching {
+                        YtMusicClient.searchSongs(chosenQuery)
+                            .filter { YtMusicClient.isPreferredLanguageTrack(it, userLang) }
+                            .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
+                    }.getOrDefault(emptyList())
+                }
                 if (freshYt.isNotEmpty()) {
-                    searchResults = freshYt.shuffled()
+                    val shuffled = freshYt.shuffled()
+                    searchResults = shuffled
+                    SessionFeedStore.put("✨ For You", selectedLanguages, shuffled)
                     isSearching = false
                 } else {
                     performSearch(chosenQuery, userInitiated = false)
@@ -757,24 +781,19 @@ fun OnlineMusicScreen(
         }
         val cached = OnlineMusicCache.get(context, cat)
         if (cached != null && cached.isNotEmpty()) {
-            searchResults = FeedCacheManager.run { cached.deduplicated() }
+            val deduped = FeedCacheManager.run { cached.deduplicated() }
+            searchResults = deduped
+            SessionFeedStore.put(cat, selectedLanguages, deduped)
+            if (cat == "Home") homeQuickPicks = deduped
             isSearching = false
             return
         }
-        val personalSeed = topPersonalArtists.take(2).joinToString(" ")
         val langHint = selectedLanguages.take(2).joinToString(" ")
-        val themeHint = when (palette.mode) {
-            AppThemeMode.WHITE_LIQUID_GLASS -> "Acoustic Feel Good Pop"
-            AppThemeMode.LIGHT -> "Upbeat Bright Hits"
-            AppThemeMode.DARK_LIQUID_GLASS -> "Chill Midnight Lo-Fi"
-            AppThemeMode.DARK -> "Bass Mass BGM"
-        }
         val query = when (cat) {
             "Home" -> {
-                if (personalSeed.isNotBlank()) "$personalSeed $langHint Top Hits 2026"
-                else if ("Tamil" in selectedLanguages && "English" in selectedLanguages) "Top Tamil English Hits 2026 Anirudh"
+                if ("Tamil" in selectedLanguages && "English" in selectedLanguages) "Top Tamil English Hits 2026 Anirudh"
                 else if ("Tamil" in selectedLanguages) "Latest Tamil Hit Songs 2026"
-                else "Top Global Hits 2026"
+                else "${selectedLanguages.firstOrNull() ?: "Tamil"} Top Hit Songs 2026"
             }
             "Top Hits" -> "Top Tamil Hit Songs 2026 Anirudh"
             "Playlists" -> "Tamil Hit Playlists 2026"
@@ -804,10 +823,14 @@ fun OnlineMusicScreen(
         performSearch(query, userInitiated = false)
     }
 
-    // Initial load & refresh when theme or language changes on Home
-    LaunchedEffect(selectedLanguages, palette.mode) {
-        if (searchResults.isEmpty() || (activeCategory == "✨ For You" && searchQuery.isBlank())) {
+    // Initial load & refresh only when no session-cached feed exists for the active category & language
+    LaunchedEffect(selectedLanguages) {
+        val existing = SessionFeedStore.get(activeCategory, selectedLanguages)
+        if (existing == null || existing.isEmpty()) {
             loadCategoryTracks(activeCategory)
+        } else {
+            searchResults = existing
+            if (activeCategory == "Home") homeQuickPicks = existing
         }
     }
 
@@ -1458,7 +1481,7 @@ fun OnlineMusicScreen(
                             }
                         }
                     }
-                } else if (activeCategory == "Home" && searchQuery.isBlank() && searchResults.isNotEmpty()) {
+                } else if (activeCategory == "Home" && searchQuery.isBlank() && homeQuickPicks.isNotEmpty()) {
                     // Section 1: "Quick Picks"
                     item(key = "home_start_listening_hdr") {
                         Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp)) {
@@ -1466,7 +1489,7 @@ fun OnlineMusicScreen(
                         }
                     }
 
-                    val topPicks = searchResults.take(8)
+                    val topPicks = homeQuickPicks.take(8)
                     items(topPicks, key = { "pick_${it.videoId}" }) { track ->
                         val dlProgress = activeDownloads[track.videoId]
                         val isPlaying = playerState.playing && playerState.item?.title == track.title
@@ -1479,7 +1502,7 @@ fun OnlineMusicScreen(
                             isDlComplete = dlProgress?.isComplete == true || AudioDownloadManager.isDownloaded(track.title, track.artist),
                             dlProgress = dlProgress?.progress ?: 0f,
                             isPlaying = isPlaying,
-                            onPlay = { playTrack(track, searchResults) },
+                            onPlay = { playTrack(track, homeQuickPicks) },
                             onDownload = {
                                 AudioDownloadManager.downloadSong(context, scope, track.videoId, track.title, track.artist, track.thumbUrl)
                             }

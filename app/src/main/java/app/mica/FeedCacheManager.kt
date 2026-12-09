@@ -11,6 +11,27 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
+object SessionFeedStore {
+    private val feeds = java.util.concurrent.ConcurrentHashMap<String, List<YtTrack>>()
+
+    fun key(category: String, languages: Set<String>): String {
+        val langKey = languages.map { it.trim().lowercase() }.filter { it.isNotBlank() }.sorted().joinToString(",")
+        return "$category|$langKey"
+    }
+
+    fun get(category: String, languages: Set<String>): List<YtTrack>? = feeds[key(category, languages)]
+
+    fun put(category: String, languages: Set<String>, tracks: List<YtTrack>) {
+        if (tracks.isNotEmpty()) {
+            feeds[key(category, languages)] = tracks
+        }
+    }
+
+    fun clear() {
+        feeds.clear()
+    }
+}
+
 object FeedCacheManager {
     private val scope = CoroutineScope(Dispatchers.IO)
 
