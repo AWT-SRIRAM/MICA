@@ -326,7 +326,7 @@ fun OnlineMusicScreen(
                     }.getOrDefault(emptyList())
                     val yt = runCatching {
                         YtMusicClient.searchSongs(q)
-                            .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText) }
+                            .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
                     }.getOrDefault(emptyList())
                     collected += jio + yt
                     deduped = FeedCacheManager.run { collected.deduplicated() }
@@ -525,7 +525,9 @@ fun OnlineMusicScreen(
         if (activeCategory != "Playlists") {
             val cached = if (!forceRefresh) OnlineMusicCache.get(context, q) else null
             val cleanCached = if (!userInitiated && cached != null) {
-                cached.filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText) }
+                val primaryLang = selectedLanguages.firstOrNull { it.equals("Tamil", true) } ?: selectedLanguages.firstOrNull() ?: "Tamil"
+                cached.filter { YtMusicClient.isPreferredLanguageTrack(it, primaryLang) }
+                    .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
             } else cached
             if (cleanCached != null && cleanCached.isNotEmpty()) {
                 searchResults = FeedCacheManager.run { cleanCached.deduplicated() }
@@ -594,7 +596,7 @@ fun OnlineMusicScreen(
                     (ytResults + ytLangResults).distinctBy { it.videoId }
                 } else {
                     (ytLangResults + ytResults)
-                        .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText) }
+                        .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
                         .distinctBy { it.videoId }
                 }
                 val allBaseJio = if (userInitiated) {
@@ -629,7 +631,8 @@ fun OnlineMusicScreen(
                     (directMatches + preferredLanguageTracks).distinctBy { it.videoId }
                 } else {
                     (allBaseJio + preferredLanguageTracks + enrichedYt)
-                        .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText) }
+                        .filter { YtMusicClient.isPreferredLanguageTrack(it, primaryLang) }
+                        .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
                         .distinctBy { it.videoId }
                 }
 

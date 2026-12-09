@@ -1,3 +1,9 @@
+## v1.1.0.7
+- YouTube full videos now start right away without waiting for ads to skip
+- Ads between YouTube Shorts are blocked and skipped automatically
+- Music Home Quick Picks now shows only real Tamil songs without mixes
+- Additional settings in Settings is now a neat collapsible dropdown
+
 ## v1.1.0.6
 - Share any song with a short, clean MICA link
 - Importing a playlist now skips duplicate songs automatically

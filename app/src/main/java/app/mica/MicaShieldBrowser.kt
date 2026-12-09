@@ -119,8 +119,10 @@ object MicaAdShield {
         val lower = url.lowercase()
         return lower.contains("youtube.com/api/stats/ads") ||
             lower.contains("youtube.com/pagead/") ||
+            lower.contains("youtube.com/ptracking") ||
             lower.contains("youtube.com/get_midroll_info") ||
             lower.contains("youtubei/v1/player/ad_break") ||
+            (lower.contains("googlevideo.com/videoplayback") && (lower.contains("&oad=") || lower.contains("&adformat="))) ||
             lower.contains("doubleclick.net") ||
             lower.contains("googlesyndication.com") ||
             lower.contains("googleadservices.com")
@@ -141,6 +143,11 @@ object MicaAdShield {
         ytd-in-feed-ad-layout-renderer, [data-ad-slot],
         ytm-rich-item-renderer:has(ytm-ad-slot-renderer),
         ytm-item-section-renderer:has(ytm-ad-slot-renderer),
+        ytm-reel-video-renderer:has(ytm-ad-slot-renderer),
+        ytm-reel-video-renderer:has([aria-label*="Sponsored" i]),
+        reel-video-in-sequence-new:has(ad-slot-renderer),
+        reel-video-in-sequence-new:has(ytm-ad-slot-renderer),
+        reel-video-in-sequence-new:has([aria-label*="Sponsored" i]),
         .ytp-ad-module, .ytp-ad-overlay-container, #player-ads,
         ytm-mealbar-promo-renderer, ytd-banner-promo-renderer { 
             display: none !important; 
@@ -164,6 +171,61 @@ object MicaAdShield {
             transform: none !important;
             background-color: #000 !important;
         }
+    """.trimIndent()
+
+    val EARLY_AD_PAYLOAD_STRIPPER = """
+        (function() {
+            function stripAdFields(obj) {
+                if (!obj || typeof obj !== 'object') return obj;
+                try {
+                    delete obj.adPlacements;
+                    delete obj.playerAds;
+                    delete obj.adSlots;
+                    delete obj.adBreakHeartbeatParams;
+                    if (Array.isArray(obj.entries)) {
+                        obj.entries = obj.entries.filter(function(e) {
+                            if (!e || typeof e !== 'object') return true;
+                            var s = JSON.stringify(e);
+                            return s.indexOf('adClientParams') === -1 &&
+                                s.indexOf('adSlotRenderer') === -1 &&
+                                s.indexOf('"isAd":true') === -1;
+                        });
+                    }
+                } catch (_) {}
+                return obj;
+            }
+            if (window.ytInitialPlayerResponse) {
+                stripAdFields(window.ytInitialPlayerResponse);
+            }
+            if (window._micaEarlyFetchPatched || typeof window.fetch !== 'function') return;
+            window._micaEarlyFetchPatched = true;
+            var origFetch = window.fetch;
+            window.fetch = function(input, init) {
+                var url = (typeof input === 'string') ? input : (input && input.url ? input.url : '');
+                var isTarget = url.indexOf('/youtubei/v1/player') !== -1 || url.indexOf('/youtubei/v1/reel/reel_watch_sequence') !== -1;
+                if (!isTarget) return origFetch.apply(this, arguments);
+                return origFetch.apply(this, arguments).then(function(resp) {
+                    try {
+                        var cloned = resp.clone();
+                        return cloned.text().then(function(txt) {
+                            try {
+                                var data = JSON.parse(txt);
+                                stripAdFields(data);
+                                return new Response(JSON.stringify(data), {
+                                    status: resp.status,
+                                    statusText: resp.statusText,
+                                    headers: resp.headers
+                                });
+                            } catch (_) {
+                                return resp;
+                            }
+                        });
+                    } catch (_) {
+                        return resp;
+                    }
+                });
+            };
+        })();
     """.trimIndent()
 
     val YOUTUBE_SKIP_SCRIPT = """
@@ -221,8 +283,43 @@ object MicaAdShield {
                     }
                 } catch (_) {}
             }
+            function skipShortsAd() {
+                try {
+                    if (window.location.pathname.indexOf('/shorts') === -1) return;
+                    var activeReel = document.querySelector('reel-video-in-sequence-new[is-active], ytm-reel-video-renderer[is-active]') ||
+                        document.querySelector('reel-video-in-sequence-new, ytm-reel-video-renderer');
+                    if (!activeReel) return;
+                    var hasAdNode = activeReel.querySelector('ytm-ad-slot-renderer, ad-slot-renderer, ytm-promoted-sparkles-web-renderer, .ytp-ad-player-overlay, [aria-label*="Sponsored" i]');
+                    var hasAdClass = activeReel.classList.contains('ad-showing') || !!document.querySelector('#shorts-player.ad-showing, ytm-shorts-player.ad-showing, .html5-video-player.ad-showing');
+                    if (!hasAdNode && !hasAdClass) return;
+                    var rv = activeReel.querySelector('video') || document.querySelector('#shorts-player video, ytm-shorts-player video, video');
+                    if (rv) {
+                        rv.muted = true;
+                        if (isFinite(rv.duration) && rv.duration > 0.1 && rv.currentTime < rv.duration - 0.1) {
+                            rv.currentTime = rv.duration;
+                        } else {
+                            rv.playbackRate = 16.0;
+                        }
+                    }
+                    activeReel.style.setProperty('display', 'none', 'important');
+                    var nextBtn = document.querySelector('#navigation-button-down button, button[aria-label*="Next" i]');
+                    if (nextBtn) {
+                        fireClick(nextBtn);
+                    } else if (typeof window.scrollBy === 'function') {
+                        window.scrollBy(0, window.innerHeight || 800);
+                    }
+                } catch (_) {}
+            }
             function skipAd() {
+                if (window.ytInitialPlayerResponse) {
+                    try {
+                        delete window.ytInitialPlayerResponse.adPlacements;
+                        delete window.ytInitialPlayerResponse.playerAds;
+                        delete window.ytInitialPlayerResponse.adSlots;
+                    } catch (_) {}
+                }
                 fitShortsVideo();
+                skipShortsAd();
                 hideFeedAds();
                 var skipSelectors = '.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, ytm-skip-ad-button, .ytp-ad-skip-button-slot button, [id^="skip-button"] button, button[aria-label*="Skip" i]';
                 var btns = document.querySelectorAll(skipSelectors);
@@ -257,9 +354,8 @@ object MicaAdShield {
                     window._micaWasAdShowing = true;
                     video.muted = true;
                     if (isFinite(video.duration) && video.duration > 0.15) {
-                        if (!video.seeking && video._micaLastSkippedDur !== video.duration) {
-                            video._micaLastSkippedDur = video.duration;
-                            video.currentTime = video.duration - 0.05;
+                        if (!video.seeking && video.currentTime < video.duration - 0.25) {
+                            video.currentTime = video.duration;
                         }
                     } else {
                         video.playbackRate = 16.0;
@@ -278,7 +374,10 @@ object MicaAdShield {
                 }
             }
             skipAd();
-            setInterval(skipAd, 350);
+            ['loadedmetadata', 'durationchange', 'play', 'playing'].forEach(function(evt) {
+                document.addEventListener(evt, skipAd, true);
+            });
+            setInterval(skipAd, 120);
         })();
     """.trimIndent()
 }
@@ -887,6 +986,16 @@ fun MicaShieldBrowserScreen(
                                 isLoading = true
                                 currentUrl = url.orEmpty()
                                 canGoBack = view?.canGoBack() == true
+                                view?.evaluateJavascript(MicaAdShield.EARLY_AD_PAYLOAD_STRIPPER, null)
+                                val earlyCss = "(function() { if (!document.getElementById('mica-shield-css')) { " +
+                                    "var style = document.createElement('style'); " +
+                                    "style.id = 'mica-shield-css'; " +
+                                    "style.type = 'text/css'; " +
+                                    "style.textContent = " + org.json.JSONObject.quote(MicaAdShield.COSMETIC_CSS.replace("\n", " ")) + "; " +
+                                    "(document.head || document.documentElement).appendChild(style); " +
+                                    "} })();"
+                                view?.evaluateJavascript(earlyCss, null)
+                                view?.evaluateJavascript(MicaAdShield.YOUTUBE_SKIP_SCRIPT, null)
                                 view?.evaluateJavascript(spaUrlSyncJs, null)
                                 view?.evaluateJavascript(buildYtQualityJs(ytQuality), null)
                             }

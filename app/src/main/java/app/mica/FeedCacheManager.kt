@@ -77,10 +77,13 @@ object FeedCacheManager {
                     )
                 }
                 val ytHits = YtMusicClient.searchSongs(query)
-                    .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText) }
+                    .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
                 val merged = (saavnHits + ytHits)
+                    .filter { YtMusicClient.isPreferredLanguageTrack(it, primaryLang) }
+                    .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
                 if (merged.isNotEmpty()) merged else AltMusicEngineClient.searchTracks(query)
-                    .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText) }
+                    .filter { YtMusicClient.isPreferredLanguageTrack(it, primaryLang) }
+                    .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
             }.getOrDefault(emptyList())
 
             if (freshHits.isNotEmpty()) {
@@ -109,7 +112,8 @@ object FeedCacheManager {
                 it.title.contains("Instagram", true) ||
                     it.title.contains("Deewaniyat", true) ||
                     it.artist.contains("Dhanda", true) ||
-                    YtMusicClient.isLongMixOrJukebox(it.title, it.durationText)
+                    YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) ||
+                    !YtMusicClient.isPreferredLanguageTrack(it, "Tamil")
             }
             if (hits.isNotEmpty() && !hasNonTamilSpam) {
                 _cachedTopHits.value = hits

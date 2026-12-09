@@ -117,15 +117,28 @@ object YtMusicClient {
         "dj mix", "jukebox", "nonstop", "non-stop", "mashup",
         "compilation", "full album", "top 20", "top 50", "megamix",
         "1 hour", "audio jukebox", "back to back",
+        "latest hit songs", "hit songs 2026 |",
     )
 
-    fun isLongMixOrJukebox(title: String, durationText: String = ""): Boolean {
+    private val MIX_OR_JUKEBOX_ARTISTS = listOf(
+        "music dj mix", "classic maxi music", "jukebox", "nonstop",
+    )
+
+    fun isLongMixOrJukebox(title: String, durationText: String = "", artist: String = ""): Boolean {
         val lower = title.lowercase()
+        val lowerArtist = artist.lowercase()
         if (MIX_OR_JUKEBOX_KEYWORDS.any { lower.contains(it) }) return true
+        if (lowerArtist.isNotBlank() && MIX_OR_JUKEBOX_ARTISTS.any { lowerArtist.contains(it) }) return true
         val parts = durationText.trim().split(':').mapNotNull { it.toIntOrNull() }
         if (parts.size >= 3) return true // >= 1 hour
         if (parts.size == 2 && parts[0] >= 12) return true // >= 12 minutes
         return false
+    }
+
+    fun isPreferredLanguageTrack(track: YtTrack, primaryLang: String): Boolean {
+        val lang = track.language.trim()
+        if (lang.isBlank()) return true
+        return lang.equals(primaryLang, ignoreCase = true)
     }
 
     private const val YT_MUSIC_SEARCH = "https://music.youtube.com/youtubei/v1/search"
