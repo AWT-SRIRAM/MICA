@@ -10,6 +10,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object GeminiRecommender {
+    val MODELS = listOf("gemini-4-hydrogen", "gemini-3.5-flash-lite")
+
     /**
      * Uses Gemini to generate personalized song recommendations and queries based on
      * user's favorite artists, preferred language (defaults to Tamil), and vibe.
@@ -21,7 +23,7 @@ object GeminiRecommender {
         mood: String = "Feel Good"
     ): List<String> = withContext(Dispatchers.IO) {
         val apiKey = SpeechToTextClient.activeGeminiKey(context).takeIf { it.isNotBlank() } ?: return@withContext emptyList()
-        val models = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash")
+        val models = MODELS
 
         val artistsHint = if (favoriteArtists.isNotEmpty()) {
             favoriteArtists.take(5).joinToString(", ")
@@ -29,7 +31,7 @@ object GeminiRecommender {
             "Anirudh Ravichander, AR Rahman, Yuvan Shankar Raja, Harris Jayaraj, Santhosh Narayanan"
         }
 
-        val prompt = "Recommend 8 specific, trending $preferredLanguage song titles or artist playlists based on user listening to: $artistsHint. Mood: $mood. Return STRICT JSON: {\"queries\": [\"Song Title 1 $preferredLanguage\", \"Song Title 2 $preferredLanguage\"]}"
+        val prompt = "Recommend 10 specific, trending $preferredLanguage song titles or artist playlists based on user listening to: $artistsHint. Mood: $mood. Return STRICT JSON: {\"queries\": [\"Song Title 1 $preferredLanguage\", \"Song Title 2 $preferredLanguage\"]}"
 
         for (m in models) {
             try {

@@ -898,6 +898,19 @@ fun MicaShieldBrowserScreen(
                 lastNonShortsUrl = currentUrl
             }
         }
+        val isYtWatch = !isShorts && (currentUrl.contains("youtube.com/watch", ignoreCase = true) || currentUrl.contains("youtu.be/", ignoreCase = true))
+        if (isYtWatch) {
+            val vid = runCatching { Uri.parse(currentUrl).getQueryParameter("v") }.getOrNull()
+                ?: currentUrl.substringAfter("youtu.be/", "").substringBefore("?").substringBefore("/")
+            if (!vid.isNullOrBlank() && preResolvedYtStream?.first != vid) {
+                val resolved = withContext(Dispatchers.IO) {
+                    runCatching { YtMusicClient.resolveVideoStreamUrlWithUa(vid) }.getOrNull()
+                }
+                if (resolved != null && resolved.isVideo && resolved.url.isNotBlank()) {
+                    preResolvedYtStream = vid to resolved
+                }
+            }
+        }
     }
 
     androidx.compose.runtime.LaunchedEffect(isFirstVideoRefreshing) {
@@ -1542,16 +1555,18 @@ fun MicaShieldBrowserScreen(
                     .fillMaxWidth()
                     .weight(1f)
                     .onGloballyPositioned { coords ->
-                        val b = coords.boundsInWindow()
-                        if (b.width > 0f && b.height > 0f) {
-                            onVideoSourceRectChanged(
-                                android.graphics.Rect(
-                                    b.left.toInt(),
-                                    b.top.toInt(),
-                                    b.right.toInt(),
-                                    b.bottom.toInt(),
+                        if (!latestIsInPip) {
+                            val b = coords.boundsInWindow()
+                            if (b.width > 0f && b.height > 0f) {
+                                onVideoSourceRectChanged(
+                                    android.graphics.Rect(
+                                        b.left.toInt(),
+                                        b.top.toInt(),
+                                        b.right.toInt(),
+                                        b.bottom.toInt(),
+                                    )
                                 )
-                            )
+                            }
                         }
                     }
             )

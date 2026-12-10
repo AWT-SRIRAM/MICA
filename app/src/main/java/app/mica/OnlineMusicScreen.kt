@@ -259,12 +259,14 @@ fun OnlineMusicScreen(
     val categories = remember(palette.mode) {
         listOf(
             "✨ For You",
+            "Feel Good",
+            "Workout",
+            "Relax",
+            "Sleep",
+            "Focus",
+            "#trending",
             "🎬 Videos",
             "💎 Hi-Res FLAC",
-            "#tamil dance",
-            "#tamil pop",
-            "🎵 Feel Good",
-            "#trending",
             "Popular Artists",
             "Kollywood",
             "Spotify"
@@ -641,18 +643,38 @@ fun OnlineMusicScreen(
                 }
 
                 var results = FeedCacheManager.run { combined.deduplicated() }
-                if (!userInitiated && results.size < 25) {
+                val desiredCount = if (activeCategory == "Top Hits" || activeCategory == "#trending") 50 else 25
+                if (!userInitiated && results.size < desiredCount) {
                     val topUpQueries = listOf(
                         "$primaryLang Top Hits 2026",
                         "Latest $primaryLang Hit Songs 2026",
                         "$primaryLang Melody Hits 2026",
+                        "$primaryLang Top 50 Chartbusters",
+                        "$primaryLang Trending Viral Songs 2026",
+                        "$primaryLang Blockbuster Hit Songs",
                     ).distinct()
                     val extra = mutableListOf<YtTrack>()
                     extra += results
+                    for (pageNum in 1..3) {
+                        if (FeedCacheManager.run { extra.deduplicated() }.size >= desiredCount) break
+                        val pageJio = runCatching {
+                            JioSaavnClient.searchSongs(q, page = pageNum).map { s ->
+                                YtTrack(
+                                    videoId = "saavn_${s.id}",
+                                    title = s.title,
+                                    artist = s.artist,
+                                    thumbUrl = s.thumbUrl,
+                                    directStreamUrl = s.streamUrl,
+                                    language = s.language,
+                                )
+                            }
+                        }.getOrDefault(emptyList())
+                        extra += pageJio.filter { YtMusicClient.isPreferredLanguageTrack(it, primaryLang) }
+                    }
                     for (tq in topUpQueries) {
-                        if (FeedCacheManager.run { extra.deduplicated() }.size >= 25) break
+                        if (FeedCacheManager.run { extra.deduplicated() }.size >= desiredCount) break
                         val jioMore = runCatching {
-                            JioSaavnClient.searchSongs(tq).map { s ->
+                            JioSaavnClient.searchSongs(tq, page = 1).map { s ->
                                 YtTrack(
                                     videoId = "saavn_${s.id}",
                                     title = s.title,
@@ -783,26 +805,41 @@ fun OnlineMusicScreen(
             isSearching = false
             return
         }
-        if (cat == "✨ For You") {
+        val geminiMoods = setOf("✨ For You", "Feel Good", "Workout", "Relax", "Sleep", "Focus")
+        if (cat in geminiMoods) {
             scope.launch {
                 val userLang = selectedLanguages.firstOrNull()?.takeIf { it.isNotBlank() } ?: "Tamil"
-                val geminiQueries = GeminiRecommender.recommendMusicQueries(context, topPersonalArtists, userLang)
-                val chosenQuery = geminiQueries.randomOrNull() ?: run {
-                    val discoverySeeds = listOf("Melody Hits", "Radio Mix", "Unplugged", "Chill Vibes", "Acoustic Hits", "Essentials", "Top Tracks", "Latest Hits")
-                    val seedVibe = discoverySeeds.random()
+                val moodLabel = musicTabDisplayLabel(cat)
+                val geminiQueries = GeminiRecommender.recommendMusicQueries(
+                    context = context,
+                    favoriteArtists = topPersonalArtists,
+                    preferredLanguage = userLang,
+                    mood = moodLabel,
+                )
+                val querySeeds = if (geminiQueries.isNotEmpty()) {
+                    geminiQueries.take(4)
+                } else {
                     val pickedArtists = if (topPersonalArtists.isNotEmpty()) topPersonalArtists.shuffled().take(2).joinToString(" ") else "Trending"
-                    "$userLang $pickedArtists $seedVibe 2026"
+                    listOf("$userLang $moodLabel $pickedArtists 2026", "$userLang $moodLabel Hits 2026")
                 }
                 isSearching = true
-                val freshYt = withContext(Dispatchers.IO) {
+                val freshTracks = withContext(Dispatchers.IO) {
                     val collected = mutableListOf<YtTrack>()
-                    collected += runCatching {
-                        YtMusicClient.searchSongs(chosenQuery)
-                            .filter { YtMusicClient.isPreferredLanguageTrack(it, userLang) }
-                            .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
-                    }.getOrDefault(emptyList())
+                    for (qSeed in querySeeds) {
+                        if (FeedCacheManager.run { collected.deduplicated() }.size >= 30) break
+                        collected += runCatching {
+                            JioSaavnClient.searchSongs(qSeed).map { s ->
+                                YtTrack(videoId = "saavn_${s.id}", title = s.title, artist = s.artist, thumbUrl = s.thumbUrl, directStreamUrl = s.streamUrl, language = s.language)
+                            }
+                        }.getOrDefault(emptyList())
+                        collected += runCatching {
+                            YtMusicClient.searchSongs(qSeed)
+                                .filter { YtMusicClient.isPreferredLanguageTrack(it, userLang) }
+                                .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
+                        }.getOrDefault(emptyList())
+                    }
                     if (collected.size < 25) {
-                        val fallbackQueries = listOf("$userLang Top Hits 2026", "$userLang Melody Hits 2026")
+                        val fallbackQueries = listOf("$userLang $moodLabel Hits 2026", "$userLang Top Hits 2026")
                         for (fq in fallbackQueries) {
                             if (FeedCacheManager.run { collected.deduplicated() }.size >= 25) break
                             collected += runCatching {
@@ -819,13 +856,13 @@ fun OnlineMusicScreen(
                     }
                     FeedCacheManager.run { collected.deduplicated() }
                 }
-                if (freshYt.isNotEmpty()) {
-                    val shuffled = freshYt.shuffled()
+                if (freshTracks.isNotEmpty()) {
+                    val shuffled = freshTracks.shuffled()
                     searchResults = shuffled
-                    SessionFeedStore.put("✨ For You", selectedLanguages, shuffled)
+                    SessionFeedStore.put(cat, selectedLanguages, shuffled)
                     isSearching = false
                 } else {
-                    performSearch(chosenQuery, userInitiated = false)
+                    performSearch(querySeeds.firstOrNull() ?: "$userLang $moodLabel Hits", userInitiated = false)
                 }
             }
             return
@@ -1006,10 +1043,11 @@ fun OnlineMusicScreen(
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        MusicTabGlyph(MusicTabIconType.HOME, palette.accent, palette.accentSecondary, isHome)
+                        val chipColor = if (isHome) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary
+                        MusicTabGlyph(MusicTabIconType.HOME, chipColor, chipColor, isHome)
                         Text(
                             "Home",
-                            color = if (isHome) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary,
+                            color = chipColor,
                             fontSize = 13.sp,
                             maxLines = 1,
                             fontWeight = if (isHome) FontWeight.Bold else FontWeight.Medium
@@ -1048,10 +1086,11 @@ fun OnlineMusicScreen(
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        MusicTabGlyph(MusicTabIconType.TOP_HITS, Color(0xFFFF5722), Color(0xFFFFB300), isTop)
+                        val chipColor = if (isTop) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary
+                        MusicTabGlyph(MusicTabIconType.TOP_HITS, chipColor, chipColor, isTop)
                         Text(
                             "Top Hits",
-                            color = if (isTop) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary,
+                            color = chipColor,
                             fontSize = 13.sp,
                             maxLines = 1,
                             fontWeight = if (isTop) FontWeight.Bold else FontWeight.Medium
@@ -1096,10 +1135,11 @@ fun OnlineMusicScreen(
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        MusicTabGlyph(MusicTabIconType.PLAYLISTS, Color(0xFF8B5CF6), Color(0xFFC4B5FD), isPlaylists)
+                        val chipColor = if (isPlaylists) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary
+                        MusicTabGlyph(MusicTabIconType.PLAYLISTS, chipColor, chipColor, isPlaylists)
                         Text(
                             "Playlists",
-                            color = if (isPlaylists) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary,
+                            color = chipColor,
                             fontSize = 13.sp,
                             maxLines = 1,
                             fontWeight = if (isPlaylists) FontWeight.Bold else FontWeight.Medium
@@ -1143,11 +1183,11 @@ fun OnlineMusicScreen(
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val (catType, catPrimary, catSecondary) = musicTabIconSpec(cat, palette.accent, palette.accentSecondary)
-                        MusicTabGlyph(catType, catPrimary, catSecondary, isSelected)
+                        val chipColor = if (isSelected) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary
+                        MusicTabGlyph(musicTabIconTypeFor(cat), chipColor, chipColor, isSelected)
                         Text(
                             musicTabDisplayLabel(cat),
-                            color = if (isSelected) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary,
+                            color = chipColor,
                             fontSize = 13.sp,
                             maxLines = 1,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
@@ -2169,6 +2209,14 @@ internal enum class MusicTabIconType {
     VIDEOS,
     FLAC,
     FEEL_GOOD,
+    WORKOUT,
+    RELAX,
+    SLEEP,
+    FOCUS,
+    TRENDING,
+    POPULAR_ARTISTS,
+    KOLLYWOOD,
+    SPOTIFY,
     BGM_OST,
     ACOUSTIC,
     LANGUAGES,
@@ -2180,41 +2228,46 @@ internal fun musicTabDisplayLabel(rawCategory: String): String =
 
 internal fun musicTabIconTypeFor(category: String): MusicTabIconType = when {
     category.equals("Home", ignoreCase = true) -> MusicTabIconType.HOME
-    category.contains("Top Hits", ignoreCase = true) || category.contains("Trending", ignoreCase = true) -> MusicTabIconType.TOP_HITS
+    category.contains("Top Hits", ignoreCase = true) -> MusicTabIconType.TOP_HITS
+    category.contains("Trending", ignoreCase = true) -> MusicTabIconType.TRENDING
     category.contains("Playlist", ignoreCase = true) -> MusicTabIconType.PLAYLISTS
     category.contains("For You", ignoreCase = true) -> MusicTabIconType.FOR_YOU
+    category.contains("Feel Good", ignoreCase = true) -> MusicTabIconType.FEEL_GOOD
+    category.contains("Workout", ignoreCase = true) -> MusicTabIconType.WORKOUT
+    category.contains("Relax", ignoreCase = true) -> MusicTabIconType.RELAX
+    category.contains("Sleep", ignoreCase = true) -> MusicTabIconType.SLEEP
+    category.contains("Focus", ignoreCase = true) -> MusicTabIconType.FOCUS
     category.contains("Videos", ignoreCase = true) -> MusicTabIconType.VIDEOS
     category.contains("FLAC", ignoreCase = true) -> MusicTabIconType.FLAC
-    category.contains("Feel Good", ignoreCase = true) -> MusicTabIconType.FEEL_GOOD
+    category.contains("Popular Artists", ignoreCase = true) -> MusicTabIconType.POPULAR_ARTISTS
+    category.contains("Kollywood", ignoreCase = true) -> MusicTabIconType.KOLLYWOOD
+    category.contains("Spotify", ignoreCase = true) -> MusicTabIconType.SPOTIFY
     category.contains("BGM", ignoreCase = true) || category.contains("OST", ignoreCase = true) -> MusicTabIconType.BGM_OST
     category.contains("Acoustic", ignoreCase = true) -> MusicTabIconType.ACOUSTIC
     category.contains("Language", ignoreCase = true) -> MusicTabIconType.LANGUAGES
     else -> MusicTabIconType.DEFAULT
 }
 
-private fun musicTabIconSpec(category: String, defaultPrimary: Color, defaultSecondary: Color): Triple<MusicTabIconType, Color, Color> =
-    when (val type = musicTabIconTypeFor(category)) {
-        MusicTabIconType.FOR_YOU -> Triple(type, Color(0xFFEC4899), Color(0xFFF9A8D4))
-        MusicTabIconType.VIDEOS -> Triple(type, Color(0xFFEF4444), Color(0xFFFCA5A5))
-        MusicTabIconType.FLAC -> Triple(type, Color(0xFF0EA5E9), Color(0xFF7DD3FC))
-        MusicTabIconType.FEEL_GOOD -> Triple(type, Color(0xFF10B981), Color(0xFF6EE7B7))
-        MusicTabIconType.BGM_OST -> Triple(type, Color(0xFFF97316), Color(0xFFFDBA74))
-        MusicTabIconType.ACOUSTIC -> Triple(type, Color(0xFFA855F7), Color(0xFFD8B4FE))
-        else -> Triple(type, defaultPrimary, defaultSecondary)
-    }
-
-internal fun musicTabDrawableRes(type: MusicTabIconType): Int = when (type) {
-    MusicTabIconType.HOME -> R.drawable.ic_tab_home
-    MusicTabIconType.TOP_HITS -> R.drawable.ic_tab_trending
-    MusicTabIconType.PLAYLISTS -> R.drawable.ic_tab_playlists
-    MusicTabIconType.FOR_YOU -> R.drawable.ic_tab_for_you
-    MusicTabIconType.VIDEOS -> R.drawable.ic_tab_videos
-    MusicTabIconType.FLAC -> R.drawable.ic_tab_flac
-    MusicTabIconType.FEEL_GOOD -> R.drawable.ic_tab_feel_good
-    MusicTabIconType.BGM_OST -> R.drawable.ic_tab_bgm
-    MusicTabIconType.ACOUSTIC -> R.drawable.ic_tab_acoustic
-    MusicTabIconType.LANGUAGES -> R.drawable.ic_tab_languages
-    MusicTabIconType.DEFAULT -> R.drawable.ic_tab_music
+internal fun musicTabVectorFor(type: MusicTabIconType): androidx.compose.ui.graphics.vector.ImageVector = when (type) {
+    MusicTabIconType.HOME -> Icons.Rounded.Home
+    MusicTabIconType.TOP_HITS -> Icons.Rounded.LocalFireDepartment
+    MusicTabIconType.TRENDING -> Icons.Rounded.TrendingUp
+    MusicTabIconType.PLAYLISTS -> Icons.Rounded.LibraryMusic
+    MusicTabIconType.FOR_YOU -> Icons.Rounded.AutoAwesome
+    MusicTabIconType.FEEL_GOOD -> Icons.Rounded.SentimentSatisfied
+    MusicTabIconType.WORKOUT -> Icons.Rounded.FitnessCenter
+    MusicTabIconType.RELAX -> Icons.Rounded.Spa
+    MusicTabIconType.SLEEP -> Icons.Rounded.Bedtime
+    MusicTabIconType.FOCUS -> Icons.Rounded.CenterFocusStrong
+    MusicTabIconType.VIDEOS -> Icons.Rounded.OndemandVideo
+    MusicTabIconType.FLAC -> Icons.Rounded.GraphicEq
+    MusicTabIconType.POPULAR_ARTISTS -> Icons.Rounded.Person
+    MusicTabIconType.KOLLYWOOD -> Icons.Rounded.Movie
+    MusicTabIconType.SPOTIFY -> Icons.Rounded.Headphones
+    MusicTabIconType.BGM_OST -> Icons.Rounded.Equalizer
+    MusicTabIconType.ACOUSTIC -> Icons.Rounded.GraphicEq
+    MusicTabIconType.LANGUAGES -> Icons.Rounded.Language
+    MusicTabIconType.DEFAULT -> Icons.Rounded.MusicNote
 }
 
 @Composable
@@ -2225,9 +2278,9 @@ private fun MusicTabGlyph(
     active: Boolean,
 ) {
     Icon(
-        painter = painterResource(musicTabDrawableRes(type)),
+        imageVector = musicTabVectorFor(type),
         contentDescription = null,
-        tint = if (active) primaryTint else primaryTint.copy(alpha = 0.90f),
-        modifier = Modifier.size(20.dp),
+        tint = if (active) primaryTint else primaryTint.copy(alpha = 0.85f),
+        modifier = Modifier.size(18.dp),
     )
 }

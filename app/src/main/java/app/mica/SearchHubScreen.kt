@@ -129,9 +129,9 @@ fun SearchHubScreen(
     // Discover cards
     val discoverPicks = remember {
         listOf(
-            Triple("#tamil dance", "Energy Booster", listOf(Color(0xFFFF5722), Color(0xFFFF9800))),
-            Triple("#tamil pop", "Modern Grooves", listOf(Color(0xFFE91E63), Color(0xFFFF4081))),
-            Triple("#feel good", "Breezy Hits", listOf(Color(0xFF009688), Color(0xFF4DB6AC))),
+            Triple("Workout", "Energy Booster", listOf(Color(0xFFFF5722), Color(0xFFFF9800))),
+            Triple("Relax", "Calm & Unwind", listOf(Color(0xFFE91E63), Color(0xFFFF4081))),
+            Triple("Feel Good", "Breezy Hits", listOf(Color(0xFF009688), Color(0xFF4DB6AC))),
             Triple("#trending", "Viral 2026", listOf(Color(0xFF3F51B5), Color(0xFF7986CB))),
             Triple("#lo-fi chill", "Midnight Beats", listOf(Color(0xFF673AB7), Color(0xFF9575CD))),
         )

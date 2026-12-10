@@ -115,14 +115,15 @@ object JioSaavnClient {
     private fun cleanHtml(s: String): String =
         s.replace("&quot;", "\"").replace("&#039;", "'").replace("&amp;", "&").trim()
 
-    suspend fun searchSongs(query: String): List<JioTrack> = withContext(Dispatchers.IO) {
+    suspend fun searchSongs(query: String, page: Int = 1): List<JioTrack> = withContext(Dispatchers.IO) {
         val cleanQuery = query.trim()
         if (cleanQuery.isBlank()) return@withContext emptyList()
+        val safePage = page.coerceAtLeast(1)
         val results = mutableListOf<JioTrack>()
 
         try {
             val encodedQuery = URLEncoder.encode(cleanQuery, "UTF-8")
-            val searchUrl = "https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&n=15&p=1&q=$encodedQuery&_marker=0&api_version=4&ctx=web6dot0"
+            val searchUrl = "https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&n=20&p=$safePage&q=$encodedQuery&_marker=0&api_version=4&ctx=web6dot0"
             val conn = (URL(searchUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 3500

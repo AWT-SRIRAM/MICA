@@ -1,3 +1,9 @@
+## v1.1.0.14
+- Removed Seek, Pause, and Forward buttons from Picture-in-Picture and fixed cross-orientation sourceRectHint so YouTube PiP plays edge-to-edge at 60fps with zero left gray gap
+- Switched Music category tabs to clean monochrome Material 3 Rounded icons while keeping the bottom dock bar untouched
+- Expanded Top Hits and Trending to load a full 50 unique tracks
+- Replaced Tamil Dance and Tamil Pop with Gemini-personalized Feel Good, Workout, Relax, Sleep, and Focus mood tabs
+
 ## v1.1.0.13
 - Added seamless background-to-native hardware PiP handoff for long YouTube videos so PiP plays continuously at 60fps with zero left gray gap
 - Fixed the swipe-home pause-guard bug and fullscreen WebView dismissal so YouTube Shorts and fallback PiP never stall

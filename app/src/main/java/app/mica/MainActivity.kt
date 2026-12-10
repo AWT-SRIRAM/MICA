@@ -1053,21 +1053,14 @@ class MainActivity : ComponentActivity() {
             activeBrowserUrl != null && !showPlayer && (browserVideoPortrait || activeBrowserUrl?.first?.contains("/shorts", ignoreCase = true) == true) -> 9f / 16f
             else -> 16f / 9f
         }
-        val actions = listOf(
-            pipRemoteAction(101, "rewind", android.R.drawable.ic_media_rew, "Rewind 10s"),
-            pipRemoteAction(
-                102,
-                "play_pause",
-                if (isPlayingNow) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
-                if (isPlayingNow) "Pause" else "Play",
-            ),
-            pipRemoteAction(103, "forward", android.R.drawable.ic_media_ff, "Forward 10s"),
-        )
         val builder = PictureInPictureParams.Builder()
             .setAspectRatio(Rational((ratio.coerceIn(0.42f, 2.39f) * 1000).toInt(), 1000))
-            .setActions(actions)
-        pipSourceRect?.takeIf { !it.isEmpty }?.let { rect ->
-            builder.setSourceRectHint(rect)
+            .setActions(emptyList())
+        pipSourceRect?.takeIf { !it.isEmpty && it.height() > 0 }?.let { rect ->
+            val rectRatio = rect.width().toFloat() / rect.height().toFloat()
+            if (kotlin.math.abs(rectRatio - ratio) <= 0.35f) {
+                builder.setSourceRectHint(rect)
+            }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.setAutoEnterEnabled(autoEnter)
@@ -1553,6 +1546,12 @@ fun App(activity: MainActivity) {
         val useDarkIcons = palette.isLight && screenMode == AppScreenMode.LIBRARY
         controller.isAppearanceLightStatusBars = useDarkIcons
         controller.isAppearanceLightNavigationBars = useDarkIcons
+    }
+
+    // Clear stale PiP source rect when switching between native player and browser
+    LaunchedEffect(activity.showPlayer) {
+        activity.pipSourceRect = null
+        activity.updatePipParams()
     }
 
     // Keep Android 12+ auto-PiP strictly synced: enabled ONLY during active video playback, NEVER for music

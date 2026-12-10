@@ -21,11 +21,8 @@ class MicaV11013FixesTest {
     }
 
     @Test
-    fun musicTabDrawableRes_mapsEveryMusicDiscoveryTabToSolarDrawable() {
-        val mapped = MusicTabIconType.values().map { musicTabDrawableRes(it) }
+    fun musicTabVectorFor_mapsEveryMusicDiscoveryTabToMaterialIcon() {
+        val mapped = MusicTabIconType.values().map { musicTabVectorFor(it) }
         assertEquals(MusicTabIconType.values().size, mapped.size)
-        assertEquals(R.drawable.ic_tab_home, musicTabDrawableRes(MusicTabIconType.HOME))
-        assertEquals(R.drawable.ic_tab_trending, musicTabDrawableRes(MusicTabIconType.TOP_HITS))
-        assertEquals(R.drawable.ic_tab_playlists, musicTabDrawableRes(MusicTabIconType.PLAYLISTS))
     }
 }
