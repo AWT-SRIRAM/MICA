@@ -111,40 +111,40 @@ internal fun interpolateHeroMorph(progress: Float): HeroMorphSpec {
 val introSlides = listOf(
     IntroSlide(
         title = "Welcome to MICA",
-        subtitle = "Cinematic Soundstage",
-        description = "Pristine lossless music, hardware-accelerated 4K video with PiP, and ad-free YouTube in one liquid-glass player.",
+        subtitle = "",
+        description = "Music, movies, and YouTube in one clean player.",
         icon = Icons.Rounded.GraphicEq,
         accentColor = Color(0xFF6366F1),
         secondaryColor = Color(0xFF22D3EE),
     ),
     IntroSlide(
-        title = "Zero-Delay Ad Shield & Shorts PiP",
-        subtitle = "Vertical 9:16 Chromeless PiP",
-        description = "Document-start ad stripping starts your first video instantly, while Shorts play unzoomed in clean 9:16 PiP or background.",
+        title = "Ad-Free YouTube",
+        subtitle = "",
+        description = "Watch videos and Shorts without ads or popups.",
         icon = Icons.Rounded.Shield,
         accentColor = Color(0xFFFF5722),
         secondaryColor = Color(0xFFFFB300),
     ),
     IntroSlide(
-        title = "Lossless Music & Branded Links",
-        subtitle = "100+ Playlists & Short URLs",
-        description = "Stream curated Tamil & global collections and share any song or playlist with a clean MICA link.",
-        icon = Icons.Rounded.MusicNote,
-        accentColor = Color(0xFF10B981),
-        secondaryColor = Color(0xFF06B6D4),
-    ),
-    IntroSlide(
-        title = "Cinema PiP & Compact Subtitles",
-        subtitle = "Dual Captions & Smart Gestures",
-        description = "Movies keep crisp video in PiP with compact 1–2 line bottom subtitles, and restore full styling on return.",
+        title = "Float Anywhere",
+        subtitle = "",
+        description = "Keep videos playing cleanly in a mini window.",
         icon = Icons.Rounded.Subtitles,
         accentColor = Color(0xFFF43F5E),
         secondaryColor = Color(0xFFA855F7),
     ),
     IntroSlide(
-        title = "Privacy-First Launchpad",
-        subtitle = "Strictly On Your Device",
-        description = "Media access organizes your local library and notifications power lock-screen controls—nothing leaves your phone.",
+        title = "Pure Music",
+        subtitle = "",
+        description = "Stream crisp audio, playlists, and your local songs.",
+        icon = Icons.Rounded.MusicNote,
+        accentColor = Color(0xFF10B981),
+        secondaryColor = Color(0xFF06B6D4),
+    ),
+    IntroSlide(
+        title = "Private by Design",
+        subtitle = "",
+        description = "Your media stays on your phone, never uploaded.",
         icon = Icons.Rounded.FolderOpen,
         accentColor = Color(0xFF10B981),
         secondaryColor = Color(0xFF38BDF8),
@@ -388,35 +388,30 @@ fun IntroOnboardingScreen(
                 ) {
                     Text(
                         text = slide.title,
-                        color = Color.White,
-                        fontSize = 26.sp,
+                        color = Color(0xFFF8FAFC),
+                        fontSize = 30.sp,
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center,
-                        letterSpacing = (-0.4).sp,
-                    )
-                    Spacer(modifier = Modifier.height(5.dp))
-                    Text(
-                        text = slide.subtitle,
-                        color = slide.accentColor,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
+                        letterSpacing = (-0.5).sp,
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         text = slide.description,
-                        color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 13.5.sp,
-                        lineHeight = 19.sp,
+                        color = Color(0xFFCBD5E1),
+                        fontSize = 15.5.sp,
+                        lineHeight = 23.sp,
                         textAlign = TextAlign.Center,
+                        modifier = Modifier.widthIn(max = 290.dp),
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    IntroSlideDemoCard(
-                        page = page,
-                        accentColor = slide.accentColor,
-                        context = context,
-                        onSelectMood = { moodOverride = it },
-                    )
+                    if (slide.isPermissionSlide) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        IntroSlideDemoCard(
+                            page = page,
+                            accentColor = slide.accentColor,
+                            context = context,
+                            onSelectMood = { moodOverride = it },
+                        )
+                    }
                 }
             }
 

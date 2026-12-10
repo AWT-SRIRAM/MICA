@@ -28,8 +28,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -1001,13 +1005,14 @@ fun OnlineMusicScreen(
                         }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        MusicTabGlyph(Icons.Rounded.Home, palette.accent, palette.accentSecondary, isHome)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MusicTabGlyph(MusicTabIconType.HOME, palette.accent, palette.accentSecondary, isHome)
                         Text(
                             "Home",
                             color = if (isHome) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary,
-                            fontSize = 12.5.sp,
-                            fontWeight = if (isHome) FontWeight.Bold else FontWeight.Normal
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            fontWeight = if (isHome) FontWeight.Bold else FontWeight.Medium
                         )
                     }
                 }
@@ -1042,13 +1047,14 @@ fun OnlineMusicScreen(
                         }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        MusicTabGlyph(Icons.Rounded.Whatshot, Color(0xFFFF5722), Color(0xFFFFB300), isTop)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MusicTabGlyph(MusicTabIconType.TOP_HITS, Color(0xFFFF5722), Color(0xFFFFB300), isTop)
                         Text(
                             "Top Hits",
                             color = if (isTop) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary,
-                            fontSize = 12.5.sp,
-                            fontWeight = if (isTop) FontWeight.Bold else FontWeight.Normal
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            fontWeight = if (isTop) FontWeight.Bold else FontWeight.Medium
                         )
                     }
                 }
@@ -1089,13 +1095,14 @@ fun OnlineMusicScreen(
                         }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        MusicTabGlyph(Icons.Rounded.QueueMusic, palette.accentSecondary, palette.accent, isPlaylists)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MusicTabGlyph(MusicTabIconType.PLAYLISTS, Color(0xFF8B5CF6), Color(0xFFC4B5FD), isPlaylists)
                         Text(
                             "Playlists",
                             color = if (isPlaylists) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary,
-                            fontSize = 12.5.sp,
-                            fontWeight = if (isPlaylists) FontWeight.Bold else FontWeight.Normal
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            fontWeight = if (isPlaylists) FontWeight.Bold else FontWeight.Medium
                         )
                     }
                 }
@@ -1135,14 +1142,15 @@ fun OnlineMusicScreen(
                         }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        val (catIcon, catTint) = musicTabIconAndTint(cat, palette.accent)
-                        MusicTabGlyph(catIcon, catTint, palette.accentSecondary, isSelected)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val (catType, catPrimary, catSecondary) = musicTabIconSpec(cat, palette.accent, palette.accentSecondary)
+                        MusicTabGlyph(catType, catPrimary, catSecondary, isSelected)
                         Text(
                             musicTabDisplayLabel(cat),
                             color = if (isSelected) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary,
-                            fontSize = 12.5.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                         )
                     }
                 }
@@ -1164,12 +1172,13 @@ fun OnlineMusicScreen(
                         .clickable { showLanguageModal = true }
                         .padding(horizontal = 12.dp, vertical = 7.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        MusicTabGlyph(Icons.Rounded.Translate, palette.accent, palette.accentSecondary, false)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MusicTabGlyph(MusicTabIconType.LANGUAGES, palette.accent, palette.accentSecondary, false)
                         Text(
                             "Languages ▾",
                             color = palette.accent,
-                            fontSize = 12.5.sp,
+                            fontSize = 13.sp,
+                            maxLines = 1,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -2152,44 +2161,221 @@ fun PlayingAudioWaveBars(
     }
 }
 
+internal enum class MusicTabIconType {
+    HOME,
+    TOP_HITS,
+    PLAYLISTS,
+    FOR_YOU,
+    VIDEOS,
+    FLAC,
+    FEEL_GOOD,
+    BGM_OST,
+    ACOUSTIC,
+    LANGUAGES,
+    DEFAULT,
+}
+
 internal fun musicTabDisplayLabel(rawCategory: String): String =
     rawCategory.replace(Regex("""^[^\p{L}\p{N}#]+"""), "").trim().ifBlank { rawCategory }
 
-private fun musicTabIconAndTint(category: String, defaultAccent: Color): Pair<androidx.compose.ui.graphics.vector.ImageVector, Color> =
-    when {
-        category.contains("For You", ignoreCase = true) -> Icons.Rounded.AutoAwesome to Color(0xFFEC4899)
-        category.contains("Videos", ignoreCase = true) -> Icons.Rounded.PlayCircle to Color(0xFFEF4444)
-        category.contains("FLAC", ignoreCase = true) -> Icons.Rounded.HighQuality to Color(0xFF38BDF8)
-        category.contains("Feel Good", ignoreCase = true) -> Icons.Rounded.MusicNote to Color(0xFF10B981)
-        category.contains("BGM", ignoreCase = true) || category.contains("OST", ignoreCase = true) -> Icons.Rounded.Whatshot to Color(0xFFF97316)
-        category.contains("Acoustic", ignoreCase = true) -> Icons.Rounded.GraphicEq to Color(0xFFA855F7)
-        else -> Icons.Rounded.MusicNote to defaultAccent
+internal fun musicTabIconTypeFor(category: String): MusicTabIconType = when {
+    category.equals("Home", ignoreCase = true) -> MusicTabIconType.HOME
+    category.contains("Top Hits", ignoreCase = true) || category.contains("Trending", ignoreCase = true) -> MusicTabIconType.TOP_HITS
+    category.contains("Playlist", ignoreCase = true) -> MusicTabIconType.PLAYLISTS
+    category.contains("For You", ignoreCase = true) -> MusicTabIconType.FOR_YOU
+    category.contains("Videos", ignoreCase = true) -> MusicTabIconType.VIDEOS
+    category.contains("FLAC", ignoreCase = true) -> MusicTabIconType.FLAC
+    category.contains("Feel Good", ignoreCase = true) -> MusicTabIconType.FEEL_GOOD
+    category.contains("BGM", ignoreCase = true) || category.contains("OST", ignoreCase = true) -> MusicTabIconType.BGM_OST
+    category.contains("Acoustic", ignoreCase = true) -> MusicTabIconType.ACOUSTIC
+    category.contains("Language", ignoreCase = true) -> MusicTabIconType.LANGUAGES
+    else -> MusicTabIconType.DEFAULT
+}
+
+private fun musicTabIconSpec(category: String, defaultPrimary: Color, defaultSecondary: Color): Triple<MusicTabIconType, Color, Color> =
+    when (val type = musicTabIconTypeFor(category)) {
+        MusicTabIconType.FOR_YOU -> Triple(type, Color(0xFFEC4899), Color(0xFFF9A8D4))
+        MusicTabIconType.VIDEOS -> Triple(type, Color(0xFFEF4444), Color(0xFFFCA5A5))
+        MusicTabIconType.FLAC -> Triple(type, Color(0xFF0EA5E9), Color(0xFF7DD3FC))
+        MusicTabIconType.FEEL_GOOD -> Triple(type, Color(0xFF10B981), Color(0xFF6EE7B7))
+        MusicTabIconType.BGM_OST -> Triple(type, Color(0xFFF97316), Color(0xFFFDBA74))
+        MusicTabIconType.ACOUSTIC -> Triple(type, Color(0xFFA855F7), Color(0xFFD8B4FE))
+        else -> Triple(type, defaultPrimary, defaultSecondary)
     }
 
 @Composable
 private fun MusicTabGlyph(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    type: MusicTabIconType,
     primaryTint: Color,
     secondaryTint: Color,
     active: Boolean,
 ) {
-    Box(
-        modifier = Modifier.size(21.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = secondaryTint.copy(alpha = if (active) 0.55f else 0.35f),
-            modifier = Modifier
-                .size(20.dp)
-                .padding(start = 1.5.dp, top = 1.5.dp),
-        )
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = primaryTint,
-            modifier = Modifier.size(if (active) 20.dp else 19.dp),
-        )
+    val secondary = if (active) secondaryTint else secondaryTint.copy(alpha = 0.85f)
+    Canvas(modifier = Modifier.size(20.dp)) {
+        val s = size.width / 24f
+        when (type) {
+            MusicTabIconType.HOME -> {
+                val roof = Path().apply {
+                    moveTo(12f * s, 3f * s)
+                    lineTo(21.5f * s, 10.5f * s)
+                    lineTo(19f * s, 10.5f * s)
+                    lineTo(19f * s, 20.5f * s)
+                    lineTo(5f * s, 20.5f * s)
+                    lineTo(5f * s, 10.5f * s)
+                    lineTo(2.5f * s, 10.5f * s)
+                    close()
+                }
+                drawPath(roof, color = primaryTint)
+                drawRoundRect(
+                    color = secondary,
+                    topLeft = Offset(9.5f * s, 13f * s),
+                    size = Size(5f * s, 7.5f * s),
+                    cornerRadius = CornerRadius(1.5f * s, 1.5f * s),
+                )
+            }
+            MusicTabIconType.TOP_HITS -> {
+                val outer = Path().apply {
+                    moveTo(12.5f * s, 2.2f * s)
+                    cubicTo(12.5f * s, 2.2f * s, 19.5f * s, 7.5f * s, 19.5f * s, 13.8f * s)
+                    cubicTo(19.5f * s, 18.4f * s, 16.2f * s, 21.8f * s, 12f * s, 21.8f * s)
+                    cubicTo(7.8f * s, 21.8f * s, 4.5f * s, 18.4f * s, 4.5f * s, 13.8f * s)
+                    cubicTo(4.5f * s, 10.3f * s, 6.6f * s, 7.2f * s, 8.2f * s, 5.8f * s)
+                    cubicTo(8.0f * s, 8.0f * s, 9.5f * s, 9.2f * s, 9.5f * s, 9.2f * s)
+                    cubicTo(9.5f * s, 6.5f * s, 12.5f * s, 2.2f * s, 12.5f * s, 2.2f * s)
+                    close()
+                }
+                drawPath(outer, color = primaryTint)
+                val inner = Path().apply {
+                    moveTo(12.2f * s, 11.2f * s)
+                    cubicTo(14.5f * s, 12.8f * s, 15.8f * s, 14.8f * s, 15.8f * s, 16.6f * s)
+                    cubicTo(15.8f * s, 19.0f * s, 14.1f * s, 20.6f * s, 12f * s, 20.6f * s)
+                    cubicTo(9.9f * s, 20.6f * s, 8.2f * s, 19.0f * s, 8.2f * s, 16.6f * s)
+                    cubicTo(8.2f * s, 14.5f * s, 9.8f * s, 12.6f * s, 12.2f * s, 11.2f * s)
+                    close()
+                }
+                drawPath(inner, color = secondary)
+            }
+            MusicTabIconType.PLAYLISTS -> {
+                drawRoundRect(
+                    color = secondary,
+                    topLeft = Offset(3f * s, 4f * s),
+                    size = Size(14f * s, 14f * s),
+                    cornerRadius = CornerRadius(3f * s, 3f * s),
+                )
+                drawRoundRect(
+                    color = primaryTint,
+                    topLeft = Offset(6f * s, 7f * s),
+                    size = Size(15f * s, 14f * s),
+                    cornerRadius = CornerRadius(3f * s, 3f * s),
+                )
+                val play = Path().apply {
+                    moveTo(11.5f * s, 10.8f * s)
+                    lineTo(16.8f * s, 14f * s)
+                    lineTo(11.5f * s, 17.2f * s)
+                    close()
+                }
+                drawPath(play, color = Color.White.copy(alpha = 0.92f))
+            }
+            MusicTabIconType.FOR_YOU -> {
+                val star = Path().apply {
+                    moveTo(11f * s, 2.5f * s)
+                    lineTo(13.4f * s, 8.6f * s)
+                    lineTo(19.5f * s, 11f * s)
+                    lineTo(13.4f * s, 13.4f * s)
+                    lineTo(11f * s, 19.5f * s)
+                    lineTo(8.6f * s, 13.4f * s)
+                    lineTo(2.5f * s, 11f * s)
+                    lineTo(8.6f * s, 8.6f * s)
+                    close()
+                }
+                drawPath(star, color = primaryTint)
+                val mini = Path().apply {
+                    moveTo(18.5f * s, 14.5f * s)
+                    lineTo(19.6f * s, 17.4f * s)
+                    lineTo(22f * s, 18.5f * s)
+                    lineTo(19.6f * s, 19.6f * s)
+                    lineTo(18.5f * s, 22f * s)
+                    lineTo(17.4f * s, 19.6f * s)
+                    lineTo(15f * s, 18.5f * s)
+                    lineTo(17.4f * s, 17.4f * s)
+                    close()
+                }
+                drawPath(mini, color = secondary)
+            }
+            MusicTabIconType.VIDEOS -> {
+                drawRoundRect(
+                    color = primaryTint,
+                    topLeft = Offset(2.5f * s, 4.5f * s),
+                    size = Size(19f * s, 15f * s),
+                    cornerRadius = CornerRadius(4f * s, 4f * s),
+                )
+                val tri = Path().apply {
+                    moveTo(10f * s, 8.5f * s)
+                    lineTo(16.2f * s, 12f * s)
+                    lineTo(10f * s, 15.5f * s)
+                    close()
+                }
+                drawPath(tri, color = secondary)
+            }
+            MusicTabIconType.FLAC -> {
+                drawRoundRect(
+                    color = primaryTint,
+                    topLeft = Offset(2.5f * s, 4.5f * s),
+                    size = Size(19f * s, 15f * s),
+                    cornerRadius = CornerRadius(4f * s, 4f * s),
+                )
+                drawRoundRect(color = secondary, topLeft = Offset(6.5f * s, 10f * s), size = Size(2.2f * s, 4f * s), cornerRadius = CornerRadius(1f * s, 1f * s))
+                drawRoundRect(color = secondary, topLeft = Offset(10.9f * s, 7.5f * s), size = Size(2.2f * s, 9f * s), cornerRadius = CornerRadius(1f * s, 1f * s))
+                drawRoundRect(color = secondary, topLeft = Offset(15.3f * s, 9.5f * s), size = Size(2.2f * s, 5f * s), cornerRadius = CornerRadius(1f * s, 1f * s))
+            }
+            MusicTabIconType.FEEL_GOOD -> {
+                drawCircle(color = primaryTint, radius = 3.4f * s, center = Offset(7.2f * s, 17.6f * s))
+                drawCircle(color = secondary, radius = 3.4f * s, center = Offset(16.8f * s, 16f * s))
+                drawRoundRect(color = primaryTint, topLeft = Offset(8.6f * s, 5f * s), size = Size(2.2f * s, 12.6f * s), cornerRadius = CornerRadius(1f * s, 1f * s))
+                drawRoundRect(color = secondary, topLeft = Offset(18.2f * s, 3.6f * s), size = Size(2.2f * s, 12.4f * s), cornerRadius = CornerRadius(1f * s, 1f * s))
+                val beam = Path().apply {
+                    moveTo(8.6f * s, 5f * s)
+                    lineTo(20.4f * s, 3.2f * s)
+                    lineTo(20.4f * s, 6.4f * s)
+                    lineTo(8.6f * s, 8.2f * s)
+                    close()
+                }
+                drawPath(beam, color = primaryTint)
+            }
+            MusicTabIconType.BGM_OST, MusicTabIconType.ACOUSTIC -> {
+                drawRoundRect(color = secondary, topLeft = Offset(3.5f * s, 10f * s), size = Size(3.2f * s, 9.5f * s), cornerRadius = CornerRadius(1.6f * s, 1.6f * s))
+                drawRoundRect(color = primaryTint, topLeft = Offset(8.2f * s, 4.5f * s), size = Size(3.2f * s, 15f * s), cornerRadius = CornerRadius(1.6f * s, 1.6f * s))
+                drawRoundRect(color = secondary, topLeft = Offset(12.9f * s, 7.5f * s), size = Size(3.2f * s, 12f * s), cornerRadius = CornerRadius(1.6f * s, 1.6f * s))
+                drawRoundRect(color = primaryTint, topLeft = Offset(17.6f * s, 11.5f * s), size = Size(3.2f * s, 8f * s), cornerRadius = CornerRadius(1.6f * s, 1.6f * s))
+            }
+            MusicTabIconType.LANGUAGES -> {
+                drawRoundRect(
+                    color = primaryTint,
+                    topLeft = Offset(3f * s, 4f * s),
+                    size = Size(12.5f * s, 10.5f * s),
+                    cornerRadius = CornerRadius(2.8f * s, 2.8f * s),
+                )
+                drawRoundRect(
+                    color = secondary,
+                    topLeft = Offset(8.5f * s, 9.5f * s),
+                    size = Size(12.5f * s, 10.5f * s),
+                    cornerRadius = CornerRadius(2.8f * s, 2.8f * s),
+                )
+                drawCircle(color = Color.White.copy(alpha = 0.9f), radius = 1.6f * s, center = Offset(9.2f * s, 9.2f * s))
+                drawCircle(color = Color.White.copy(alpha = 0.9f), radius = 1.6f * s, center = Offset(14.8f * s, 14.8f * s))
+            }
+            MusicTabIconType.DEFAULT -> {
+                drawCircle(color = primaryTint, radius = 4f * s, center = Offset(9.2f * s, 17f * s))
+                drawRoundRect(color = primaryTint, topLeft = Offset(11f * s, 4f * s), size = Size(2.4f * s, 13f * s), cornerRadius = CornerRadius(1.2f * s, 1.2f * s))
+                val flag = Path().apply {
+                    moveTo(11f * s, 4f * s)
+                    lineTo(19f * s, 6.5f * s)
+                    lineTo(19f * s, 10f * s)
+                    lineTo(11f * s, 7.5f * s)
+                    close()
+                }
+                drawPath(flag, color = secondary)
+            }
+        }
     }
 }

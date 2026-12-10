@@ -8,10 +8,13 @@
 package app.mica
 
 import android.Manifest
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
 import android.content.*
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.drawable.Icon
 import android.media.AudioManager
 import android.net.Uri
 import android.os.*
@@ -118,6 +121,26 @@ class MainActivity : ComponentActivity() {
     var activeBrowserUrl by mutableStateOf<Pair<String, String>?>(null)
     var browserVideoPlaying by mutableStateOf(false)
     var browserVideoPortrait by mutableStateOf(false)
+    var browserPipControl: ((String) -> Unit)? = null
+    private val pipControlAction = "app.mica.ACTION_PIP_CONTROL"
+    private val pipControlReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val action = intent?.getStringExtra("pip_action") ?: return
+            if (showPlayer) {
+                when (action) {
+                    "rewind" -> service?.seekBy(-10_000L)
+                    "play_pause" -> service?.toggle()
+                    "forward" -> service?.seekBy(10_000L)
+                }
+            } else if (activeBrowserUrl != null) {
+                if (action == "play_pause") {
+                    browserVideoPlaying = !browserVideoPlaying
+                }
+                browserPipControl?.invoke(action)
+            }
+            updatePipParams()
+        }
+    }
     private var bound = false
     var scanJob: Job? = null
     private var externalQueue = emptyList<MediaItem>()
@@ -617,6 +640,13 @@ class MainActivity : ComponentActivity() {
         reload()
         contentResolver.registerContentObserver(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, mediaObserver)
         contentResolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, mediaObserver)
+        val pipFilter = IntentFilter(pipControlAction)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(pipControlReceiver, pipFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(pipControlReceiver, pipFilter)
+        }
         setContent {
             val palette = rememberAppPalette()
             val scheme = if (palette.isLight) {
@@ -945,6 +975,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         contentResolver.unregisterContentObserver(mediaObserver)
+        runCatching { unregisterReceiver(pipControlReceiver) }
         mainHandler.removeCallbacks(rescanRunnable)
         if (bound) { unbindService(connection); bound = false }
         super.onDestroy()
@@ -974,16 +1005,39 @@ class MainActivity : ComponentActivity() {
         service?.updateSubtitlePlacement(playerControlsVisible && !isInPictureInPictureMode, isInPictureInPictureMode)
     }
 
+    private fun pipRemoteAction(requestCode: Int, actionKey: String, iconRes: Int, title: String): RemoteAction {
+        val intent = Intent(pipControlAction).setPackage(packageName).putExtra("pip_action", actionKey)
+        val pending = PendingIntent.getBroadcast(
+            this,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return RemoteAction(Icon.createWithResource(this, iconRes), title, title, pending)
+    }
+
     private fun buildPipParams(autoEnter: Boolean): PictureInPictureParams {
         val video = service?.state?.value
+        val isPlayingNow = if (showPlayer) video?.playing == true else browserVideoPlaying
         val ratio = when {
             showPlayer && video != null && video.videoWidth > 0 && video.videoHeight > 0 ->
                 video.videoWidth.toFloat() / video.videoHeight
             activeBrowserUrl != null && !showPlayer && (browserVideoPortrait || activeBrowserUrl?.first?.contains("/shorts", ignoreCase = true) == true) -> 9f / 16f
             else -> 16f / 9f
         }
+        val actions = listOf(
+            pipRemoteAction(101, "rewind", android.R.drawable.ic_media_rew, "Rewind 10s"),
+            pipRemoteAction(
+                102,
+                "play_pause",
+                if (isPlayingNow) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+                if (isPlayingNow) "Pause" else "Play",
+            ),
+            pipRemoteAction(103, "forward", android.R.drawable.ic_media_ff, "Forward 10s"),
+        )
         val builder = PictureInPictureParams.Builder()
             .setAspectRatio(Rational((ratio.coerceIn(0.42f, 2.39f) * 1000).toInt(), 1000))
+            .setActions(actions)
         pipSourceRect?.takeIf { !it.isEmpty }?.let { rect ->
             builder.setSourceRectHint(rect)
         }
@@ -1480,8 +1534,16 @@ fun App(activity: MainActivity) {
                         activity.browserVideoPortrait = isPortrait
                         activity.updatePipParams()
                     },
+                    onVideoSourceRectChanged = { rect ->
+                        activity.pipSourceRect = rect
+                        activity.updatePipParams()
+                    },
+                    onRegisterPipControl = { handler ->
+                        activity.browserPipControl = handler
+                    },
                     onBack = {
                         activity.browserVideoPlaying = false
+                        activity.browserPipControl = null
                         activity.activeBrowserUrl = null
                     },
                     onPlayInMica = { item ->

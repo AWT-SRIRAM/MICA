@@ -43,6 +43,8 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -157,10 +159,24 @@ object MicaAdShield {
             opacity: 0 !important;
             pointer-events: none !important;
         }
+        html.mica-pip-mode,
+        html.mica-pip-mode body {
+            background: #000 !important;
+            overflow: hidden !important;
+        }
         html.mica-pip-mode ytm-reel-player-header-renderer,
         html.mica-pip-mode reel-player-header-renderer,
+        html.mica-pip-mode ytm-reel-channel-bar-renderer,
+        html.mica-pip-mode yt-reel-channel-bar-view-model,
+        html.mica-pip-mode yt-reel-metapanel-view-model,
         html.mica-pip-mode reel-action-bar-view-model,
         html.mica-pip-mode ytm-reel-metapanel-view-model,
+        html.mica-pip-mode ytm-reel-player-overlay-renderer,
+        html.mica-pip-mode reel-player-overlay-renderer,
+        html.mica-pip-mode ytm-shorts-player-controls,
+        html.mica-pip-mode ytm-subscribe-button-renderer,
+        html.mica-pip-mode ytm-reel-multi-format-link-view-model,
+        html.mica-pip-mode ytm-reel-sound-metadata-renderer,
         html.mica-pip-mode .reel-player-overlay-actions,
         html.mica-pip-mode .ytm-reel-player-overlay-renderer > :not(video),
         html.mica-pip-mode #actions,
@@ -168,6 +184,23 @@ object MicaAdShield {
         html.mica-pip-mode dislike-button-view-model,
         html.mica-pip-mode ytm-pivot-bar-renderer,
         html.mica-pip-mode ytm-mobile-topbar-renderer,
+        html.mica-pip-mode ytm-header-bar-renderer,
+        html.mica-pip-mode #masthead-container,
+        html.mica-pip-mode #player-control-overlay,
+        html.mica-pip-mode .player-controls-content,
+        html.mica-pip-mode .player-controls-top,
+        html.mica-pip-mode .player-controls-bottom,
+        html.mica-pip-mode .ytp-chrome-top,
+        html.mica-pip-mode .ytp-chrome-bottom,
+        html.mica-pip-mode .ytp-caption-window-container,
+        html.mica-pip-mode .caption-window,
+        html.mica-pip-mode .ytm-closed-captioning-button,
+        html.mica-pip-mode ytm-watch-metadata,
+        html.mica-pip-mode ytm-item-section-renderer,
+        html.mica-pip-mode #below,
+        html.mica-pip-mode #secondary,
+        html.mica-pip-mode [aria-label*="Back" i],
+        html.mica-pip-mode [aria-label*="Captions" i],
         html.mica-pip-mode ytm-shorts-player [aria-label*="Like" i],
         html.mica-pip-mode ytm-shorts-player [aria-label*="Dislike" i],
         html.mica-pip-mode ytm-shorts-player [aria-label*="Comment" i],
@@ -175,6 +208,26 @@ object MicaAdShield {
         html.mica-pip-mode ytm-shorts-player [aria-label*="Remix" i] {
             display: none !important;
             visibility: hidden !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+        }
+        html.mica-pip-mode video[data-mica-pip-active="1"],
+        html.mica-pip-mode #movie_player video.html5-main-video,
+        html.mica-pip-mode ytm-player video.html5-main-video {
+            position: fixed !important;
+            inset: 0 !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 100vw !important;
+            height: 100vh !important;
+            max-width: 100vw !important;
+            max-height: 100vh !important;
+            object-fit: contain !important;
+            transform: none !important;
+            background-color: #000 !important;
+            z-index: 2147483647 !important;
+        }
+        html.mica-pip-mode video:not([data-mica-pip-active="1"]) {
             opacity: 0 !important;
             pointer-events: none !important;
         }
@@ -315,13 +368,56 @@ object MicaAdShield {
             document.addEventListener('pointerdown', function() {
                 window._micaLastUserTap = Date.now();
             }, true);
+            window._micaMarkActivePipVideo = function() {
+                var all = document.querySelectorAll('video');
+                var active = document.querySelector('ytm-reel-video-renderer[is-active] video, reel-video-in-sequence-new[is-active] video, #movie_player video.html5-main-video, ytm-player video.html5-main-video');
+                if (!active) {
+                    var bestArea = -1;
+                    for (var i = 0; i < all.length; i++) {
+                        var v = all[i];
+                        if (!v.paused && !v.ended) { active = v; break; }
+                        var r = v.getBoundingClientRect();
+                        var area = r.width * r.height;
+                        if (area > bestArea) { bestArea = area; active = v; }
+                    }
+                }
+                for (var j = 0; j < all.length; j++) {
+                    if (all[j] === active) all[j].setAttribute('data-mica-pip-active', '1');
+                    else all[j].removeAttribute('data-mica-pip-active');
+                }
+                return active;
+            };
+            window._micaPipSeek = function(deltaSec) {
+                var v = window._micaMarkActivePipVideo();
+                if (!v || !isFinite(v.duration)) return;
+                try { v.currentTime = Math.max(0, Math.min(v.duration || 1e9, (v.currentTime || 0) + deltaSec)); } catch (_) {}
+            };
+            window._micaPipTogglePlay = function() {
+                var v = window._micaMarkActivePipVideo();
+                if (!v) return;
+                try {
+                    if (v.paused) {
+                        window._micaUserPaused = false;
+                        v.play();
+                    } else {
+                        window._micaUserPaused = true;
+                        v.pause();
+                    }
+                } catch (_) {}
+            };
+            document.addEventListener('play', function(e) {
+                var t = e.target;
+                if (!t || t.tagName !== 'VIDEO') return;
+                window._micaUserPaused = false;
+                window._micaMarkActivePipVideo();
+            }, true);
             document.addEventListener('pause', function(e) {
                 var t = e.target;
                 if (!t || t.tagName !== 'VIDEO') return;
                 var userTappedRecently = (Date.now() - (window._micaLastUserTap || 0)) < 1200;
-                if (!userTappedRecently && document.documentElement.classList.contains('mica-pip-mode')) {
+                if (!window._micaUserPaused && !userTappedRecently && document.documentElement.classList.contains('mica-pip-mode')) {
                     setTimeout(function() {
-                        try { if (t.paused && !t.ended) t.play(); } catch (_) {}
+                        try { if (t.paused && !t.ended && !window._micaUserPaused) t.play(); } catch (_) {}
                     }, 60);
                 }
             }, true);
@@ -516,6 +612,8 @@ fun MicaShieldBrowserScreen(
     title: String,
     isInPip: Boolean = false,
     onVideoPlaybackStateChanged: (playing: Boolean, isPortrait: Boolean) -> Unit = { _, _ -> },
+    onVideoSourceRectChanged: (android.graphics.Rect) -> Unit = {},
+    onRegisterPipControl: ((String) -> Unit) -> Unit = {},
     onBack: () -> Unit,
     onPlayInMica: (MediaItem) -> Unit,
 ) {
@@ -563,10 +661,12 @@ fun MicaShieldBrowserScreen(
         fullscreenCallback?.onCustomViewHidden()
         fullscreenCallback = null
         fullscreenView = null
-        browserActivity?.let { act ->
-            act.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView)
-                .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        if (!isInPip) {
+            browserActivity?.let { act ->
+                act.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView)
+                    .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            }
         }
     }
 
@@ -730,15 +830,29 @@ fun MicaShieldBrowserScreen(
 
     androidx.compose.runtime.LaunchedEffect(isInPip, currentUrl) {
         webViewRef?.evaluateJavascript(
-            "document.documentElement.classList.toggle('mica-pip-mode', $isInPip);",
+            "(function(){document.documentElement.classList.toggle('mica-pip-mode', $isInPip);if($isInPip&&window._micaMarkActivePipVideo){window._micaMarkActivePipVideo();}})();",
             null,
         )
     }
 
-    androidx.compose.runtime.LaunchedEffect(isShorts, fullscreenView) {
+    androidx.compose.runtime.LaunchedEffect(webViewRef) {
+        onRegisterPipControl { action ->
+            val js = when (action) {
+                "rewind" -> "window._micaPipSeek && window._micaPipSeek(-10);"
+                "forward" -> "window._micaPipSeek && window._micaPipSeek(10);"
+                "play_pause" -> "window._micaPipTogglePlay && window._micaPipTogglePlay();"
+                else -> null
+            }
+            if (js != null) webViewRef?.evaluateJavascript(js, null)
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(isShorts, fullscreenView, isInPip) {
+        if (isInPip) return@LaunchedEffect
         browserActivity?.let { act ->
             val controller = androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView)
             if (fullscreenView == null) {
+                act.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 controller.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
                 if (isShorts) {
                     controller.isAppearanceLightStatusBars = false
@@ -1017,6 +1131,12 @@ fun MicaShieldBrowserScreen(
                                     "(document.head || document.documentElement).appendChild(s); } })();"
                                 view?.evaluateJavascript(cssCode, null)
                                 view?.evaluateJavascript(MicaAdShield.YOUTUBE_SKIP_SCRIPT, null)
+                                if (isInPip) {
+                                    view?.evaluateJavascript(
+                                        "(function(){document.documentElement.classList.add('mica-pip-mode');if(window._micaMarkActivePipVideo){window._micaMarkActivePipVideo();}})();",
+                                        null,
+                                    )
+                                }
                             }
 
                             override fun shouldInterceptRequest(
@@ -1293,6 +1413,19 @@ fun MicaShieldBrowserScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
+                    .onGloballyPositioned { coords ->
+                        val b = coords.boundsInWindow()
+                        if (b.width > 0f && b.height > 0f) {
+                            onVideoSourceRectChanged(
+                                android.graphics.Rect(
+                                    b.left.toInt(),
+                                    b.top.toInt(),
+                                    b.right.toInt(),
+                                    b.bottom.toInt(),
+                                )
+                            )
+                        }
+                    }
             )
         }
 

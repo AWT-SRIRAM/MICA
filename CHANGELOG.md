@@ -1,3 +1,9 @@
+## v1.1.0.11
+- Cleaned up YouTube and Shorts Picture-in-Picture so only the video plays with zero overlays and native -10s, Play/Pause, and +10s controls
+- Made Fullscreen-to-PiP transitions smooth with pre-armed window bounds and deferred orientation resets
+- Simplified the MICA Intro Tour with shorter, easier-to-read slides
+- Rebuilt Music tab icons as crisp 24dp filled multi-tone icons aligned cleanly with every label
+
 ## v1.1.0.10
 - Redesigned the MICA Intro Tour with a live aurora backdrop and morphing 3D showcase
 - Upgraded Music tab icons to larger, cleaner multi-tone icons without circles
