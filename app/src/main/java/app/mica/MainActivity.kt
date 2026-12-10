@@ -127,10 +127,12 @@ class MainActivity : ComponentActivity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val action = intent?.getStringExtra("pip_action") ?: return
             if (showPlayer) {
+                val curPos = service?.state?.value?.position ?: 0L
+                val dur = service?.state?.value?.duration ?: Long.MAX_VALUE
                 when (action) {
-                    "rewind" -> service?.seekBy(-10_000L)
+                    "rewind" -> service?.seek((curPos - 10_000L).coerceAtLeast(0L))
                     "play_pause" -> service?.toggle()
-                    "forward" -> service?.seekBy(10_000L)
+                    "forward" -> service?.seek((curPos + 10_000L).coerceAtMost(dur))
                 }
             } else if (activeBrowserUrl != null) {
                 if (action == "play_pause") {
@@ -1013,7 +1015,7 @@ class MainActivity : ComponentActivity() {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        return RemoteAction(Icon.createWithResource(this, iconRes), title, title, pending)
+        return RemoteAction(android.graphics.drawable.Icon.createWithResource(this, iconRes), title, title, pending)
     }
 
     private fun buildPipParams(autoEnter: Boolean): PictureInPictureParams {

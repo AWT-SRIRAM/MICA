@@ -618,6 +618,7 @@ fun MicaShieldBrowserScreen(
     onPlayInMica: (MediaItem) -> Unit,
 ) {
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    val latestIsInPip by androidx.compose.runtime.rememberUpdatedState(isInPip)
     var currentUrl by remember { mutableStateOf(initialUrl) }
     var pageTitle by remember { mutableStateOf(title) }
     var blockedCount by remember { mutableIntStateOf(0) }
@@ -1131,7 +1132,7 @@ fun MicaShieldBrowserScreen(
                                     "(document.head || document.documentElement).appendChild(s); } })();"
                                 view?.evaluateJavascript(cssCode, null)
                                 view?.evaluateJavascript(MicaAdShield.YOUTUBE_SKIP_SCRIPT, null)
-                                if (isInPip) {
+                                if (latestIsInPip) {
                                     view?.evaluateJavascript(
                                         "(function(){document.documentElement.classList.add('mica-pip-mode');if(window._micaMarkActivePipVideo){window._micaMarkActivePipVideo();}})();",
                                         null,
