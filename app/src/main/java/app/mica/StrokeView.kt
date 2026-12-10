@@ -76,6 +76,21 @@ class StrokeView(context: Context) : View(context) {
     private var lineSpacingFactor = 1.15f
     private var effectiveSizePx = 0f
 
+    private var compactInPip = false
+
+    companion object {
+        internal fun computeCompactPipSubtitleSizeSp(
+            baseSizeSp: Float,
+            scalePercent: Int,
+            compactInPip: Boolean,
+        ): Float {
+            val normal = baseSizeSp * (scalePercent / 100f).coerceIn(0.5f, 3.0f)
+            return if (compactInPip) (normal * 0.52f).coerceIn(8.5f, 11.0f) else normal
+        }
+
+        internal fun pipMaxLines(compactInPip: Boolean): Int = if (compactInPip) 2 else 12
+    }
+
     init {
         setWillNotDraw(false)
     }
@@ -85,19 +100,20 @@ class StrokeView(context: Context) : View(context) {
         isControlsVisible: Boolean,
         dockTop: Boolean = style.secondaryTop,
         liftAbovePrimarySpu: Boolean = false,
-        controlsBottomReservedPx: Float = 0f
+        controlsBottomReservedPx: Float = 0f,
+        compactInPip: Boolean = false,
     ) {
-        val layoutChanged = this.currentStyle != style || this.dockTop != dockTop
+        val layoutChanged = this.currentStyle != style || this.dockTop != dockTop || this.compactInPip != compactInPip
         this.currentStyle = style
         this.controlsVisible = isControlsVisible
         this.dockTop = dockTop
         this.liftAbovePrimarySpu = liftAbovePrimarySpu
         this.controlsBottomReservedPx = controlsBottomReservedPx
+        this.compactInPip = compactInPip
 
         val metrics = resources.displayMetrics
         val density = metrics.density
-        val scaleFactor = (style.scale / 100f).coerceIn(0.5f, 3.0f)
-        val effectiveSizeSp = style.size.toFloat() * scaleFactor
+        val effectiveSizeSp = computeCompactPipSubtitleSizeSp(style.size.toFloat(), style.scale, compactInPip)
         val px = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, effectiveSizeSp, metrics)
         effectiveSizePx = px
         textPaint.textSize = px
@@ -239,26 +255,29 @@ class StrokeView(context: Context) : View(context) {
             fillLayout = null
             strokeLayout = null
         } else {
-            val mainLayout = StaticLayout.Builder.obtain(formattedText, 0, formattedText.length, textPaint, availWidth)
+            val maxLinesLimit = pipMaxLines(compactInPip)
+            val mainBuilder = StaticLayout.Builder.obtain(formattedText, 0, formattedText.length, textPaint, availWidth)
                 .setAlignment(Layout.Alignment.ALIGN_CENTER)
                 .setLineSpacing(0f, lineSpacingFactor)
                 .setIncludePad(false)
-                .setMaxLines(12)
-                .build()
+                .setMaxLines(maxLinesLimit)
+            if (compactInPip) mainBuilder.setEllipsize(android.text.TextUtils.TruncateAt.END)
+            val mainLayout = mainBuilder.build()
             fillLayout = mainLayout
             strokeLayout = if (strokeText === formattedText) {
                 mainLayout
             } else {
-                StaticLayout.Builder.obtain(strokeText, 0, strokeText.length, textPaint, availWidth)
+                val strokeBuilder = StaticLayout.Builder.obtain(strokeText, 0, strokeText.length, textPaint, availWidth)
                     .setAlignment(Layout.Alignment.ALIGN_CENTER)
                     .setLineSpacing(0f, lineSpacingFactor)
                     .setIncludePad(false)
-                    .setMaxLines(12)
-                    .build()
+                    .setMaxLines(maxLinesLimit)
+                if (compactInPip) strokeBuilder.setEllipsize(android.text.TextUtils.TruncateAt.END)
+                strokeBuilder.build()
             }
         }
 
-        if (formattedSecondaryText.isEmpty()) {
+        if (formattedSecondaryText.isEmpty() || compactInPip) {
             secondaryFillLayout = null
             secondaryStrokeLayout = null
         } else {

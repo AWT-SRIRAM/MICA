@@ -1001,8 +1001,8 @@ fun OnlineMusicScreen(
                         }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        MusicTabBadge(Icons.Rounded.Home, palette.accent, isHome)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        MusicTabGlyph(Icons.Rounded.Home, palette.accent, palette.accentSecondary, isHome)
                         Text(
                             "Home",
                             color = if (isHome) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary,
@@ -1042,8 +1042,8 @@ fun OnlineMusicScreen(
                         }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        MusicTabBadge(Icons.Rounded.Whatshot, Color(0xFFF97316), isTop)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        MusicTabGlyph(Icons.Rounded.Whatshot, Color(0xFFFF5722), Color(0xFFFFB300), isTop)
                         Text(
                             "Top Hits",
                             color = if (isTop) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary,
@@ -1089,8 +1089,8 @@ fun OnlineMusicScreen(
                         }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        MusicTabBadge(Icons.Rounded.QueueMusic, palette.accentSecondary, isPlaylists)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        MusicTabGlyph(Icons.Rounded.QueueMusic, palette.accentSecondary, palette.accent, isPlaylists)
                         Text(
                             "Playlists",
                             color = if (isPlaylists) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary,
@@ -1135,9 +1135,9 @@ fun OnlineMusicScreen(
                         }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         val (catIcon, catTint) = musicTabIconAndTint(cat, palette.accent)
-                        MusicTabBadge(catIcon, catTint, isSelected)
+                        MusicTabGlyph(catIcon, catTint, palette.accentSecondary, isSelected)
                         Text(
                             musicTabDisplayLabel(cat),
                             color = if (isSelected) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary,
@@ -1164,8 +1164,8 @@ fun OnlineMusicScreen(
                         .clickable { showLanguageModal = true }
                         .padding(horizontal = 12.dp, vertical = 7.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        MusicTabBadge(Icons.Rounded.Translate, palette.accent, false)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        MusicTabGlyph(Icons.Rounded.Translate, palette.accent, palette.accentSecondary, false)
                         Text(
                             "Languages ▾",
                             color = palette.accent,
@@ -2167,32 +2167,29 @@ private fun musicTabIconAndTint(category: String, defaultAccent: Color): Pair<an
     }
 
 @Composable
-private fun MusicTabBadge(
+private fun MusicTabGlyph(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    tint: Color,
+    primaryTint: Color,
+    secondaryTint: Color,
     active: Boolean,
 ) {
     Box(
-        modifier = Modifier
-            .size(20.dp)
-            .clip(CircleShape)
-            .background(
-                Brush.linearGradient(
-                    colors = if (active) {
-                        listOf(tint.copy(alpha = 0.45f), tint.copy(alpha = 0.22f))
-                    } else {
-                        listOf(tint.copy(alpha = 0.22f), tint.copy(alpha = 0.10f))
-                    }
-                )
-            )
-            .border(0.8.dp, tint.copy(alpha = if (active) 0.85f else 0.4f), CircleShape),
+        modifier = Modifier.size(21.dp),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(12.5.dp),
+            tint = secondaryTint.copy(alpha = if (active) 0.55f else 0.35f),
+            modifier = Modifier
+                .size(20.dp)
+                .padding(start = 1.5.dp, top = 1.5.dp),
+        )
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = primaryTint,
+            modifier = Modifier.size(if (active) 20.dp else 19.dp),
         )
     }
 }

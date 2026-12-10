@@ -910,7 +910,7 @@ class MainActivity : ComponentActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         service?.endTemporarySpeed()
         super.onConfigurationChanged(newConfig)
-        service?.updateSubtitlePlacement(playerControlsVisible && !inPip)
+        service?.updateSubtitlePlacement(playerControlsVisible && !inPip, inPip)
         service?.refreshVideoLayoutAfterPip()
     }
 
@@ -971,7 +971,7 @@ class MainActivity : ComponentActivity() {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPip = isInPictureInPictureMode
         service?.refreshVideoLayoutAfterPip()
-        service?.updateSubtitlePlacement(playerControlsVisible && !isInPictureInPictureMode)
+        service?.updateSubtitlePlacement(playerControlsVisible && !isInPictureInPictureMode, isInPictureInPictureMode)
     }
 
     private fun buildPipParams(autoEnter: Boolean): PictureInPictureParams {
@@ -979,7 +979,7 @@ class MainActivity : ComponentActivity() {
         val ratio = when {
             showPlayer && video != null && video.videoWidth > 0 && video.videoHeight > 0 ->
                 video.videoWidth.toFloat() / video.videoHeight
-            activeBrowserUrl != null && !showPlayer && browserVideoPortrait -> 9f / 16f
+            activeBrowserUrl != null && !showPlayer && (browserVideoPortrait || activeBrowserUrl?.first?.contains("/shorts", ignoreCase = true) == true) -> 9f / 16f
             else -> 16f / 9f
         }
         val builder = PictureInPictureParams.Builder()
@@ -5555,7 +5555,9 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
     LaunchedEffect(state.item?.uri, state.videoWidth, state.videoHeight, state.playing, activity.showPlayer, activity.pipSourceRect) {
         activity.updatePipParams()
     }
-    LaunchedEffect(controls, state.subtitleTrack, state.plainSubtitle, subtitleStyle) { service.updateSubtitlePlacement(controls && !activity.inPip) }
+    LaunchedEffect(controls, state.subtitleTrack, state.plainSubtitle, subtitleStyle, activity.inPip) {
+        service.updateSubtitlePlacement(controls && !activity.inPip, activity.inPip)
+    }
     // Reveal top system status bar (clock, battery %, notifications) on screen tap & pause; hide when controls fade out
     val showStatusBar = (controls || !state.playing) && !activity.inPip
     LaunchedEffect(showStatusBar) {
@@ -5708,12 +5710,13 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                         )
                     }
                 },
-            update = { service.updateSubtitlePlacement(controls && !activity.inPip) },
+            update = { service.updateSubtitlePlacement(controls && !activity.inPip, activity.inPip) },
             onRelease = { layout -> service.detachVideo(layout) },
         )
         NativeSubtitleOverlay(
             service = service,
             controlsVisible = controls && !activity.inPip,
+            isInPip = activity.inPip,
             modifier = Modifier.fillMaxSize(),
         )
         if (state.item?.audio == true)
@@ -6884,6 +6887,7 @@ fun PlayerTimeline(
 fun NativeSubtitleOverlay(
     service: PlaybackService,
     controlsVisible: Boolean,
+    isInPip: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val subtitleText by service.activeSubtitleText.collectAsState()
@@ -6912,6 +6916,7 @@ fun NativeSubtitleOverlay(
                         dockTop = style.secondaryTop,
                         liftAbovePrimarySpu = playerState.hasPrimaryHwSubtitle,
                         controlsBottomReservedPx = controlsTopPx,
+                        compactInPip = isInPip,
                     )
                     val effectivePrimary = dualLines.primary ?: subtitleText
                     setDualSubtitleText(effectivePrimary, dualLines.secondary)
@@ -6924,6 +6929,7 @@ fun NativeSubtitleOverlay(
                     dockTop = style.secondaryTop,
                     liftAbovePrimarySpu = playerState.hasPrimaryHwSubtitle,
                     controlsBottomReservedPx = controlsTopPx,
+                    compactInPip = isInPip,
                 )
                 val effectivePrimary = dualLines.primary ?: subtitleText
                 view.setDualSubtitleText(effectivePrimary, dualLines.secondary)

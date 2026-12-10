@@ -189,14 +189,15 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
     fun exportDiagnostics(): java.io.File = diagnostics.export(this, state.value, effectSettings.value)
 
-    fun updateSubtitlePlacement(visible: Boolean) {
+    fun updateSubtitlePlacement(visible: Boolean, inPip: Boolean = false) {
         controlsVisible = visible
         val layout = videoLayout ?: return
         layout.post {
             val surface = layout.findViewById<android.view.SurfaceView>(org.videolan.R.id.surface_subtitles) ?: return@post
             surface.translationY = 0f
             val currentScale = SubtitleStyle.load(this@PlaybackService).scale
-            val scaleFactor = (currentScale / 100f).coerceIn(0.5f, 3.0f)
+            val baseScale = (currentScale / 100f).coerceIn(0.5f, 3.0f)
+            val scaleFactor = if (inPip) (baseScale * 0.55f).coerceIn(0.45f, 0.72f) else baseScale
             surface.pivotX = surface.width / 2f
             surface.pivotY = surface.height * 0.92f
             surface.scaleX = scaleFactor

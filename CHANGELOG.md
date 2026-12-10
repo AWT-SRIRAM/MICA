@@ -1,3 +1,9 @@
+## v1.1.0.10
+- Redesigned the MICA Intro Tour with a live aurora backdrop and morphing 3D showcase
+- Upgraded Music tab icons to larger, cleaner multi-tone icons without circles
+- Local movie subtitles now shrink neatly to 1-2 compact lines in Picture-in-Picture
+- YouTube Shorts now enters clean vertical 9:16 Picture-in-Picture with buttons hidden
+
 ## v1.1.0.9
 - New interactive MICA Feature Tour with live previews
 - Replaced plain emoji icons on Music tabs with crisp vector badges

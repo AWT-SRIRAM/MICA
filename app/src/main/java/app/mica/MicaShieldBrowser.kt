@@ -157,6 +157,27 @@ object MicaAdShield {
             opacity: 0 !important;
             pointer-events: none !important;
         }
+        html.mica-pip-mode ytm-reel-player-header-renderer,
+        html.mica-pip-mode reel-player-header-renderer,
+        html.mica-pip-mode reel-action-bar-view-model,
+        html.mica-pip-mode ytm-reel-metapanel-view-model,
+        html.mica-pip-mode .reel-player-overlay-actions,
+        html.mica-pip-mode .ytm-reel-player-overlay-renderer > :not(video),
+        html.mica-pip-mode #actions,
+        html.mica-pip-mode like-button-view-model,
+        html.mica-pip-mode dislike-button-view-model,
+        html.mica-pip-mode ytm-pivot-bar-renderer,
+        html.mica-pip-mode ytm-mobile-topbar-renderer,
+        html.mica-pip-mode ytm-shorts-player [aria-label*="Like" i],
+        html.mica-pip-mode ytm-shorts-player [aria-label*="Dislike" i],
+        html.mica-pip-mode ytm-shorts-player [aria-label*="Comment" i],
+        html.mica-pip-mode ytm-shorts-player [aria-label*="Share" i],
+        html.mica-pip-mode ytm-shorts-player [aria-label*="Remix" i] {
+            display: none !important;
+            visibility: hidden !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+        }
         ytm-shorts-player video, #shorts-player video, ytm-reel-video-renderer video,
         reel-video-in-sequence-new video, #player-shorts-container video,
         ytm-shorts-lockup-view-model video, .reel-video-in-sequence-item video {
@@ -291,6 +312,19 @@ object MicaAdShield {
                 window.addEventListener(evt, function(e) { e.stopImmediatePropagation(); }, true);
                 document.addEventListener(evt, function(e) { e.stopImmediatePropagation(); }, true);
             });
+            document.addEventListener('pointerdown', function() {
+                window._micaLastUserTap = Date.now();
+            }, true);
+            document.addEventListener('pause', function(e) {
+                var t = e.target;
+                if (!t || t.tagName !== 'VIDEO') return;
+                var userTappedRecently = (Date.now() - (window._micaLastUserTap || 0)) < 1200;
+                if (!userTappedRecently && document.documentElement.classList.contains('mica-pip-mode')) {
+                    setTimeout(function() {
+                        try { if (t.paused && !t.ended) t.play(); } catch (_) {}
+                    }, 60);
+                }
+            }, true);
         })();
     """.trimIndent()
 
@@ -418,7 +452,8 @@ object MicaAdShield {
                 try {
                     if (window.MicaSniffer && window.MicaSniffer.onVideoPlaybackState) {
                         var isPlayingNow = !!(video && !video.paused && !video.ended && video.readyState >= 2);
-                        var isPortraitNow = !!(video && (video.videoHeight || 0) > (video.videoWidth || 0));
+                        var isShortsPath = window.location.pathname.indexOf('/shorts') !== -1;
+                        var isPortraitNow = isShortsPath || !!(video && (video.videoHeight || 0) > (video.videoWidth || 0));
                         window.MicaSniffer.onVideoPlaybackState(isPlayingNow, isPortraitNow);
                     }
                 } catch (_) {}
@@ -691,6 +726,13 @@ fun MicaShieldBrowserScreen(
                 lastNonShortsUrl = currentUrl
             }
         }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(isInPip, currentUrl) {
+        webViewRef?.evaluateJavascript(
+            "document.documentElement.classList.toggle('mica-pip-mode', $isInPip);",
+            null,
+        )
     }
 
     androidx.compose.runtime.LaunchedEffect(isShorts, fullscreenView) {
