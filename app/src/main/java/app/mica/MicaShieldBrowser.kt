@@ -398,9 +398,14 @@ object MicaAdShield {
                 window.addEventListener(evt, function(e) { e.stopImmediatePropagation(); }, true);
                 document.addEventListener(evt, function(e) { e.stopImmediatePropagation(); }, true);
             });
-            document.addEventListener('pointerdown', function() {
-                window._micaLastUserTap = Date.now();
+            window.addEventListener('blur', function(e) {
+                if (document.documentElement.classList.contains('mica-pip-mode')) {
+                    e.stopImmediatePropagation();
+                }
             }, true);
+            try {
+                Document.prototype.hasFocus = function() { return true; };
+            } catch (_) {}
             window._micaMarkActivePipVideo = function() {
                 var all = document.querySelectorAll('video');
                 var active = document.querySelector('ytm-reel-video-renderer[is-active] video, reel-video-in-sequence-new[is-active] video, #movie_player video.html5-main-video, ytm-player video.html5-main-video');
@@ -447,11 +452,10 @@ object MicaAdShield {
             document.addEventListener('pause', function(e) {
                 var t = e.target;
                 if (!t || t.tagName !== 'VIDEO') return;
-                var userTappedRecently = (Date.now() - (window._micaLastUserTap || 0)) < 1200;
-                if (!window._micaUserPaused && !userTappedRecently && document.documentElement.classList.contains('mica-pip-mode')) {
+                if (!window._micaUserPaused && document.documentElement.classList.contains('mica-pip-mode')) {
                     setTimeout(function() {
                         try { if (t.paused && !t.ended && !window._micaUserPaused) t.play(); } catch (_) {}
-                    }, 60);
+                    }, 40);
                 }
             }, true);
         })();
@@ -591,6 +595,9 @@ object MicaAdShield {
                             window._micaLastPortraitState = isPortraitNow;
                             window.MicaSniffer.onVideoPlaybackState(isPlayingNow, isPortraitNow);
                         }
+                        if (video && isFinite(video.currentTime) && window.MicaSniffer.onVideoTimeUpdate) {
+                            window.MicaSniffer.onVideoTimeUpdate(Math.floor(video.currentTime * 1000));
+                        }
                     }
                 } catch (_) {}
                 var adContainer = document.querySelector('.html5-video-player.ad-showing, .html5-video-player.ad-interrupting, .ad-showing, .ytp-ad-player-overlay, ytm-ad-player-overlay-renderer');
@@ -643,6 +650,14 @@ private class BackgroundPlayWebView(
             super.onWindowVisibilityChanged(visibility)
         }
     }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        if (allowBackground() && !hasWindowFocus) {
+            super.onWindowFocusChanged(true)
+        } else {
+            super.onWindowFocusChanged(hasWindowFocus)
+        }
+    }
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -654,6 +669,7 @@ fun MicaShieldBrowserScreen(
     onVideoPlaybackStateChanged: (playing: Boolean, isPortrait: Boolean) -> Unit = { _, _ -> },
     onVideoSourceRectChanged: (android.graphics.Rect) -> Unit = {},
     onRegisterPipControl: ((String) -> Unit) -> Unit = {},
+    onRegisterPipHandoff: (() -> Pair<MediaItem, Long>?) -> Unit = {},
     onBack: () -> Unit,
     onPlayInMica: (MediaItem) -> Unit,
 ) {
@@ -674,6 +690,8 @@ fun MicaShieldBrowserScreen(
     var autoLaunchedStreamUrl by remember { mutableStateOf("") }
     var hasForceRefreshedFirstYtVideo by remember { mutableStateOf(false) }
     var isFirstVideoRefreshing by remember { mutableStateOf(false) }
+    var preResolvedYtStream by remember { mutableStateOf<Pair<String, YtResolvedStream>?>(null) }
+    var ytCurrentTimeMs by remember { mutableStateOf(0L) }
 
     fun maybeForceRefreshFirstYtWatch(url: String?, view: WebView?) {
         val u = url ?: return
@@ -890,8 +908,20 @@ fun MicaShieldBrowserScreen(
     }
 
     androidx.compose.runtime.LaunchedEffect(isInPip, currentUrl) {
+        if (isInPip && fullscreenView != null) {
+            fullscreenHost.removeAllViews()
+            fullscreenHost.visibility = android.view.View.GONE
+            fullscreenCallback?.onCustomViewHidden()
+            fullscreenCallback = null
+            fullscreenView = null
+        }
+        if (isInPip) {
+            webViewRef?.scrollTo(0, 0)
+            webViewRef?.onResume()
+            webViewRef?.resumeTimers()
+        }
         webViewRef?.evaluateJavascript(
-            "(function(){document.documentElement.classList.toggle('mica-pip-mode', $isInPip);if($isInPip&&window._micaMarkActivePipVideo){window._micaMarkActivePipVideo();}})();",
+            "(function(){document.documentElement.classList.toggle('mica-pip-mode', $isInPip);if($isInPip){if(window._micaMarkActivePipVideo){var v=window._micaMarkActivePipVideo();if(v&&v.paused&&!v.ended&&!window._micaUserPaused){try{v.play();}catch(_){}}};}})();",
             null,
         )
     }
@@ -905,6 +935,30 @@ fun MicaShieldBrowserScreen(
                 else -> null
             }
             if (js != null) webViewRef?.evaluateJavascript(js, null)
+        }
+        onRegisterPipHandoff {
+            val isWatch = !isShorts && (currentUrl.contains("youtube.com/watch", ignoreCase = true) || currentUrl.contains("youtu.be/", ignoreCase = true))
+            val resolved = preResolvedYtStream?.second
+            if (isWatch && resolved != null && resolved.isVideo && resolved.url.isNotBlank()) {
+                webViewRef?.evaluateJavascript(
+                    "document.querySelectorAll('video, audio').forEach(function(el) { el.pause(); el.muted = true; });",
+                    null,
+                )
+                val item = MediaItem(
+                    uri = resolved.url,
+                    title = resolved.title.ifBlank { pageTitle.ifBlank { "YouTube Video" } },
+                    audio = false,
+                    folder = "YouTube",
+                    artist = resolved.author.ifBlank { null },
+                    thumbUri = resolved.thumbUrl.ifBlank { null },
+                    subtitleUri = resolved.subtitleUrl ?: detectedSubtitleUrl,
+                    sourceVideoId = preResolvedYtStream?.first.orEmpty(),
+                    httpUserAgent = resolved.userAgent.ifBlank { null },
+                )
+                item to ytCurrentTimeMs
+            } else {
+                null
+            }
         }
     }
 
@@ -1144,6 +1198,11 @@ fun MicaShieldBrowserScreen(
                             }
 
                             @JavascriptInterface
+                            fun onVideoTimeUpdate(timeMs: Long) {
+                                post { if (timeMs >= 0L) ytCurrentTimeMs = timeMs }
+                            }
+
+                            @JavascriptInterface
                             fun onYouTubeWatch(watchUrl: String, watchTitle: String) {
                                 post {
                                     if (isSafeHttpUrl(watchUrl) && isYouTubeWatchUrl(watchUrl)) {
@@ -1153,7 +1212,12 @@ fun MicaShieldBrowserScreen(
                                             ?: watchUrl.substringAfter("/shorts/", "").substringBefore("?").substringBefore("/")
                                         if (!vid.isNullOrBlank()) {
                                             scope.launch(Dispatchers.IO) {
-                                                runCatching { YtMusicClient.resolveVideoStreamUrlWithUa(vid) }
+                                                val resolved = runCatching { YtMusicClient.resolveVideoStreamUrlWithUa(vid) }.getOrNull()
+                                                if (resolved != null && resolved.isVideo && resolved.url.isNotBlank()) {
+                                                    withContext(Dispatchers.Main) {
+                                                        preResolvedYtStream = vid to resolved
+                                                    }
+                                                }
                                             }
                                         }
                                     }

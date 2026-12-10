@@ -668,7 +668,7 @@ fun MusicPlayerScreen(
 
                     // Layer 2: Active Artwork Card with breathing scale (1.0x playing / 0.93x paused)
                     val artBreathScale by animateFloatAsState(
-                        targetValue = if (state.playing) 1f else 0.93f,
+                        targetValue = if (state.playing) 1f else 0.92f,
                         animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
                         label = "artBreath",
                     )
@@ -740,7 +740,7 @@ fun MusicPlayerScreen(
 
                 Spacer(Modifier.width(12.dp))
 
-                // Solar Heart Favorite Button
+                // Spotify Heart Favorite Button (Favorite / FavoriteBorder)
                 IconButton(
                     onClick = {
                         service.toggleCurrentTrackLike()
@@ -748,10 +748,10 @@ fun MusicPlayerScreen(
                     modifier = Modifier.size(38.dp)
                 ) {
                     Icon(
-                        painter = painterResource(if (favourite) R.drawable.ic_mp_heart_filled else R.drawable.ic_mp_heart_outline),
+                        if (favourite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         contentDescription = if (favourite) "Favorited" else "Favorite",
-                        tint = if (favourite) Color(0xFF1DB954) else Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(24.dp)
+                        tint = if (favourite) Color(0xFF1DB954) else Color.White.copy(alpha = 0.80f),
+                        modifier = Modifier.size(26.dp)
                     )
                 }
             }
@@ -878,32 +878,32 @@ fun MusicPlayerScreen(
                     val tint = if (shuffle || isLoopActive) Color(0xFF1DB954) else Color.White.copy(alpha = 0.85f)
                     if (isLoopActive) {
                         Icon(
-                            painter = painterResource(if (repeat == "one") R.drawable.ic_mp_repeat_one else R.drawable.ic_mp_repeat),
+                            painter = painterResource(R.drawable.ic_loop_exchange),
                             contentDescription = "Loop",
                             tint = tint,
-                            modifier = Modifier.size(23.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     } else {
                         Icon(
-                            painter = painterResource(R.drawable.ic_mp_shuffle),
+                            Icons.Rounded.Shuffle,
                             contentDescription = "Shuffle",
                             tint = tint,
-                            modifier = Modifier.size(23.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
 
-                // Skip Previous (Solar Bold)
+                // Skip Previous (Standard crisp default icon)
                 IconButton(onClick = { service.previous() }) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_mp_prev),
+                        Icons.Default.SkipPrevious,
                         contentDescription = "Previous",
                         tint = Color.White,
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(34.dp)
                     )
                 }
 
-                // BIG CIRCULAR WHITE PLAY/PAUSE BUTTON (64dp, Solar Bold)
+                // BIG CIRCULAR WHITE PLAY/PAUSE BUTTON (64dp, Black icon)
                 var optimisticPlaying by remember(state.playing) { mutableStateOf(state.playing) }
                 val playPauseSrc = remember { MutableInteractionSource() }
                 Box(
@@ -922,27 +922,27 @@ fun MusicPlayerScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        painter = painterResource(if (optimisticPlaying) R.drawable.ic_mp_pause else R.drawable.ic_mp_play),
+                        if (optimisticPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = if (optimisticPlaying) "Pause" else "Play",
                         tint = Color.Black,
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(36.dp)
                     )
                 }
 
-                // Skip Next (Solar Bold)
+                // Skip Next (Standard crisp default icon)
                 IconButton(onClick = { service.next() }) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_mp_next),
+                        Icons.Default.SkipNext,
                         contentDescription = "Next",
                         tint = Color.White,
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(34.dp)
                     )
                 }
 
-                // Right Button: Sleep Timer (Solar Bold Duotone)
+                // Right Button: Sleep Timer Crescent Moon
                 IconButton(onClick = { panel = "Sleep" }) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_mp_sleep),
+                        Icons.Rounded.Bedtime,
                         contentDescription = "Sleep Timer",
                         tint = if (sleepMode != "Off") Color(0xFF1DB954) else Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.size(24.dp)
@@ -952,56 +952,52 @@ fun MusicPlayerScreen(
 
             Spacer(Modifier.height(14.dp))
 
-            // 6. Translucent Liquid Glass Bottom Utilities Dock: Cast, Lyrics, EQ, Download, Share
+            // 6. Bottom Utilities Row: Cast & Lyrics on LEFT, Download & Share on RIGHT
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                    .padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Cast
-                IconButton(
-                    onClick = { panel = "Cast" },
-                    modifier = Modifier.size(40.dp)
+                // Left Group: Cast & Lyrics
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_cast_flaticon),
-                        contentDescription = "Cast & Output Devices",
-                        tint = Color.White.copy(alpha = 0.88f),
-                        modifier = Modifier.size(22.dp)
-                    )
+                    // Cast
+                    IconButton(
+                        onClick = { panel = "Cast" },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_cast_flaticon),
+                            contentDescription = "Cast & Output Devices",
+                            tint = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+
+                    // Karaoke Lyrics
+                    val hasLyrics = lyrics.isNotEmpty()
+                    IconButton(
+                        onClick = { panel = "Lyrics" },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lyrics_flaticon),
+                            contentDescription = "Lyrics",
+                            tint = if (panel == "Lyrics" || hasLyrics) Accent else Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
 
-                // Karaoke Lyrics (Solar Bold Duotone)
-                val hasLyrics = lyrics.isNotEmpty()
-                IconButton(
-                    onClick = { panel = "Lyrics" },
-                    modifier = Modifier.size(40.dp)
+                // Right Group: Download & Share
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_mp_lyrics),
-                        contentDescription = "Lyrics",
-                        tint = if (panel == "Lyrics" || hasLyrics) Accent else Color.White.copy(alpha = 0.88f),
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                // EQ & Sound Tuning (Solar Bold Duotone)
-                IconButton(
-                    onClick = { panel = "EQ" },
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_mp_eq),
-                        contentDescription = "Equalizer",
-                        tint = if (panel == "EQ") Accent else Color.White.copy(alpha = 0.88f),
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
                     // Download
                     val activeDownloads by AudioDownloadManager.activeDownloads.collectAsState()
                     val isDlDone = AudioDownloadManager.isDownloaded(title, artist)
@@ -1084,12 +1080,13 @@ fun MusicPlayerScreen(
                         modifier = Modifier.size(38.dp)
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_mp_share),
+                            painter = painterResource(R.drawable.ic_share_flaticon),
                             contentDescription = "Share",
-                            tint = Color.White.copy(alpha = 0.88f),
-                            modifier = Modifier.size(22.dp)
+                            tint = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.size(24.dp)
                         )
                     }
+                }
             }
 
             Spacer(Modifier.height(8.dp))

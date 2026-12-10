@@ -121,6 +121,7 @@ class MainActivity : ComponentActivity() {
     var browserVideoPlaying by mutableStateOf(false)
     var browserVideoPortrait by mutableStateOf(false)
     var browserPipControl: ((String) -> Unit)? = null
+    var browserPipHandoff: (() -> Pair<MediaItem, Long>?)? = null
     private val pipControlAction = "app.mica.ACTION_PIP_CONTROL"
     private val pipControlReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -1003,6 +1004,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun tryHandoffBrowserToNativePip(): Boolean {
+        if (activeBrowserUrl == null || showPlayer || !browserVideoPlaying) return false
+        val handoff = browserPipHandoff?.invoke() ?: return false
+        val (item, seekMs) = handoff
+        startMedia(listOf(item), item)
+        if (seekMs > 500L) {
+            lifecycleScope.launch {
+                kotlinx.coroutines.delay(250)
+                service?.seek(seekMs)
+            }
+        }
+        updatePipParams()
+        return true
+    }
+
     override fun onPictureInPictureModeChanged(
         isInPictureInPictureMode: Boolean,
         newConfig: Configuration,
@@ -1010,6 +1026,9 @@ class MainActivity : ComponentActivity() {
         service?.endTemporarySpeed()
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPip = isInPictureInPictureMode
+        if (isInPictureInPictureMode) {
+            tryHandoffBrowserToNativePip()
+        }
         service?.refreshVideoLayoutAfterPip()
         service?.updateSubtitlePlacement(playerControlsVisible && !isInPictureInPictureMode, isInPictureInPictureMode)
     }
@@ -1089,6 +1108,9 @@ class MainActivity : ComponentActivity() {
     }
 
     fun enterPip() {
+        if (activeBrowserUrl != null && !showPlayer && browserVideoPlaying) {
+            tryHandoffBrowserToNativePip()
+        }
         val currentItem = service?.state?.value?.item
         val playerEligible = showPlayer && currentItem != null && currentItem.audio.not()
         val browserEligible = activeBrowserUrl != null && !showPlayer && browserVideoPlaying
@@ -1564,9 +1586,13 @@ fun App(activity: MainActivity) {
                     onRegisterPipControl = { handler ->
                         activity.browserPipControl = handler
                     },
+                    onRegisterPipHandoff = { provider ->
+                        activity.browserPipHandoff = provider
+                    },
                     onBack = {
                         activity.browserVideoPlaying = false
                         activity.browserPipControl = null
+                        activity.browserPipHandoff = null
                         activity.activeBrowserUrl = null
                     },
                     onPlayInMica = { item ->

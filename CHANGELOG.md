@@ -1,3 +1,10 @@
+## v1.1.0.13
+- Added seamless background-to-native hardware PiP handoff for long YouTube videos so PiP plays continuously at 60fps with zero left gray gap
+- Fixed the swipe-home pause-guard bug and fullscreen WebView dismissal so YouTube Shorts and fallback PiP never stall
+- Reverted the Music Player controls back to v1.1.0.11 while keeping the smooth Play/Pause thumbnail scale effect
+- Applied Solar Bold-Duotone website icons strictly to the Music discovery tab bar
+- Restored the v1.1.0.10 Rose Glow Intro Onboarding with clean, minimal copy
+
 ## v1.1.0.12
 - Fixed the 0.25s PiP stutter and 35% dark-gray left gap on regular YouTube videos, hiding Autoplay, CC, Settings, Play, Next, and header bars in PiP
 - Added an automatic one-time refresh on the first YouTube video so it starts without a 5-second delay

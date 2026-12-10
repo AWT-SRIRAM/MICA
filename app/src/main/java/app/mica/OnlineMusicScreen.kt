@@ -2203,6 +2203,20 @@ private fun musicTabIconSpec(category: String, defaultPrimary: Color, defaultSec
         else -> Triple(type, defaultPrimary, defaultSecondary)
     }
 
+internal fun musicTabDrawableRes(type: MusicTabIconType): Int = when (type) {
+    MusicTabIconType.HOME -> R.drawable.ic_tab_home
+    MusicTabIconType.TOP_HITS -> R.drawable.ic_tab_trending
+    MusicTabIconType.PLAYLISTS -> R.drawable.ic_tab_playlists
+    MusicTabIconType.FOR_YOU -> R.drawable.ic_tab_for_you
+    MusicTabIconType.VIDEOS -> R.drawable.ic_tab_videos
+    MusicTabIconType.FLAC -> R.drawable.ic_tab_flac
+    MusicTabIconType.FEEL_GOOD -> R.drawable.ic_tab_feel_good
+    MusicTabIconType.BGM_OST -> R.drawable.ic_tab_bgm
+    MusicTabIconType.ACOUSTIC -> R.drawable.ic_tab_acoustic
+    MusicTabIconType.LANGUAGES -> R.drawable.ic_tab_languages
+    MusicTabIconType.DEFAULT -> R.drawable.ic_tab_music
+}
+
 @Composable
 private fun MusicTabGlyph(
     type: MusicTabIconType,
@@ -2210,172 +2224,10 @@ private fun MusicTabGlyph(
     secondaryTint: Color,
     active: Boolean,
 ) {
-    val secondary = if (active) secondaryTint else secondaryTint.copy(alpha = 0.85f)
-    Canvas(modifier = Modifier.size(20.dp)) {
-        val s = size.width / 24f
-        when (type) {
-            MusicTabIconType.HOME -> {
-                val roof = Path().apply {
-                    moveTo(12f * s, 3f * s)
-                    lineTo(21.5f * s, 10.5f * s)
-                    lineTo(19f * s, 10.5f * s)
-                    lineTo(19f * s, 20.5f * s)
-                    lineTo(5f * s, 20.5f * s)
-                    lineTo(5f * s, 10.5f * s)
-                    lineTo(2.5f * s, 10.5f * s)
-                    close()
-                }
-                drawPath(roof, color = primaryTint)
-                drawRoundRect(
-                    color = secondary,
-                    topLeft = Offset(9.5f * s, 13f * s),
-                    size = Size(5f * s, 7.5f * s),
-                    cornerRadius = CornerRadius(1.5f * s, 1.5f * s),
-                )
-            }
-            MusicTabIconType.TOP_HITS -> {
-                val outer = Path().apply {
-                    moveTo(12.5f * s, 2.2f * s)
-                    cubicTo(12.5f * s, 2.2f * s, 19.5f * s, 7.5f * s, 19.5f * s, 13.8f * s)
-                    cubicTo(19.5f * s, 18.4f * s, 16.2f * s, 21.8f * s, 12f * s, 21.8f * s)
-                    cubicTo(7.8f * s, 21.8f * s, 4.5f * s, 18.4f * s, 4.5f * s, 13.8f * s)
-                    cubicTo(4.5f * s, 10.3f * s, 6.6f * s, 7.2f * s, 8.2f * s, 5.8f * s)
-                    cubicTo(8.0f * s, 8.0f * s, 9.5f * s, 9.2f * s, 9.5f * s, 9.2f * s)
-                    cubicTo(9.5f * s, 6.5f * s, 12.5f * s, 2.2f * s, 12.5f * s, 2.2f * s)
-                    close()
-                }
-                drawPath(outer, color = primaryTint)
-                val inner = Path().apply {
-                    moveTo(12.2f * s, 11.2f * s)
-                    cubicTo(14.5f * s, 12.8f * s, 15.8f * s, 14.8f * s, 15.8f * s, 16.6f * s)
-                    cubicTo(15.8f * s, 19.0f * s, 14.1f * s, 20.6f * s, 12f * s, 20.6f * s)
-                    cubicTo(9.9f * s, 20.6f * s, 8.2f * s, 19.0f * s, 8.2f * s, 16.6f * s)
-                    cubicTo(8.2f * s, 14.5f * s, 9.8f * s, 12.6f * s, 12.2f * s, 11.2f * s)
-                    close()
-                }
-                drawPath(inner, color = secondary)
-            }
-            MusicTabIconType.PLAYLISTS -> {
-                drawRoundRect(
-                    color = secondary,
-                    topLeft = Offset(3f * s, 4f * s),
-                    size = Size(14f * s, 14f * s),
-                    cornerRadius = CornerRadius(3f * s, 3f * s),
-                )
-                drawRoundRect(
-                    color = primaryTint,
-                    topLeft = Offset(6f * s, 7f * s),
-                    size = Size(15f * s, 14f * s),
-                    cornerRadius = CornerRadius(3f * s, 3f * s),
-                )
-                val play = Path().apply {
-                    moveTo(11.5f * s, 10.8f * s)
-                    lineTo(16.8f * s, 14f * s)
-                    lineTo(11.5f * s, 17.2f * s)
-                    close()
-                }
-                drawPath(play, color = Color.White.copy(alpha = 0.92f))
-            }
-            MusicTabIconType.FOR_YOU -> {
-                val star = Path().apply {
-                    moveTo(11f * s, 2.5f * s)
-                    lineTo(13.4f * s, 8.6f * s)
-                    lineTo(19.5f * s, 11f * s)
-                    lineTo(13.4f * s, 13.4f * s)
-                    lineTo(11f * s, 19.5f * s)
-                    lineTo(8.6f * s, 13.4f * s)
-                    lineTo(2.5f * s, 11f * s)
-                    lineTo(8.6f * s, 8.6f * s)
-                    close()
-                }
-                drawPath(star, color = primaryTint)
-                val mini = Path().apply {
-                    moveTo(18.5f * s, 14.5f * s)
-                    lineTo(19.6f * s, 17.4f * s)
-                    lineTo(22f * s, 18.5f * s)
-                    lineTo(19.6f * s, 19.6f * s)
-                    lineTo(18.5f * s, 22f * s)
-                    lineTo(17.4f * s, 19.6f * s)
-                    lineTo(15f * s, 18.5f * s)
-                    lineTo(17.4f * s, 17.4f * s)
-                    close()
-                }
-                drawPath(mini, color = secondary)
-            }
-            MusicTabIconType.VIDEOS -> {
-                drawRoundRect(
-                    color = primaryTint,
-                    topLeft = Offset(2.5f * s, 4.5f * s),
-                    size = Size(19f * s, 15f * s),
-                    cornerRadius = CornerRadius(4f * s, 4f * s),
-                )
-                val tri = Path().apply {
-                    moveTo(10f * s, 8.5f * s)
-                    lineTo(16.2f * s, 12f * s)
-                    lineTo(10f * s, 15.5f * s)
-                    close()
-                }
-                drawPath(tri, color = secondary)
-            }
-            MusicTabIconType.FLAC -> {
-                drawRoundRect(
-                    color = primaryTint,
-                    topLeft = Offset(2.5f * s, 4.5f * s),
-                    size = Size(19f * s, 15f * s),
-                    cornerRadius = CornerRadius(4f * s, 4f * s),
-                )
-                drawRoundRect(color = secondary, topLeft = Offset(6.5f * s, 10f * s), size = Size(2.2f * s, 4f * s), cornerRadius = CornerRadius(1f * s, 1f * s))
-                drawRoundRect(color = secondary, topLeft = Offset(10.9f * s, 7.5f * s), size = Size(2.2f * s, 9f * s), cornerRadius = CornerRadius(1f * s, 1f * s))
-                drawRoundRect(color = secondary, topLeft = Offset(15.3f * s, 9.5f * s), size = Size(2.2f * s, 5f * s), cornerRadius = CornerRadius(1f * s, 1f * s))
-            }
-            MusicTabIconType.FEEL_GOOD -> {
-                drawCircle(color = primaryTint, radius = 3.4f * s, center = Offset(7.2f * s, 17.6f * s))
-                drawCircle(color = secondary, radius = 3.4f * s, center = Offset(16.8f * s, 16f * s))
-                drawRoundRect(color = primaryTint, topLeft = Offset(8.6f * s, 5f * s), size = Size(2.2f * s, 12.6f * s), cornerRadius = CornerRadius(1f * s, 1f * s))
-                drawRoundRect(color = secondary, topLeft = Offset(18.2f * s, 3.6f * s), size = Size(2.2f * s, 12.4f * s), cornerRadius = CornerRadius(1f * s, 1f * s))
-                val beam = Path().apply {
-                    moveTo(8.6f * s, 5f * s)
-                    lineTo(20.4f * s, 3.2f * s)
-                    lineTo(20.4f * s, 6.4f * s)
-                    lineTo(8.6f * s, 8.2f * s)
-                    close()
-                }
-                drawPath(beam, color = primaryTint)
-            }
-            MusicTabIconType.BGM_OST, MusicTabIconType.ACOUSTIC -> {
-                drawRoundRect(color = secondary, topLeft = Offset(3.5f * s, 10f * s), size = Size(3.2f * s, 9.5f * s), cornerRadius = CornerRadius(1.6f * s, 1.6f * s))
-                drawRoundRect(color = primaryTint, topLeft = Offset(8.2f * s, 4.5f * s), size = Size(3.2f * s, 15f * s), cornerRadius = CornerRadius(1.6f * s, 1.6f * s))
-                drawRoundRect(color = secondary, topLeft = Offset(12.9f * s, 7.5f * s), size = Size(3.2f * s, 12f * s), cornerRadius = CornerRadius(1.6f * s, 1.6f * s))
-                drawRoundRect(color = primaryTint, topLeft = Offset(17.6f * s, 11.5f * s), size = Size(3.2f * s, 8f * s), cornerRadius = CornerRadius(1.6f * s, 1.6f * s))
-            }
-            MusicTabIconType.LANGUAGES -> {
-                drawRoundRect(
-                    color = primaryTint,
-                    topLeft = Offset(3f * s, 4f * s),
-                    size = Size(12.5f * s, 10.5f * s),
-                    cornerRadius = CornerRadius(2.8f * s, 2.8f * s),
-                )
-                drawRoundRect(
-                    color = secondary,
-                    topLeft = Offset(8.5f * s, 9.5f * s),
-                    size = Size(12.5f * s, 10.5f * s),
-                    cornerRadius = CornerRadius(2.8f * s, 2.8f * s),
-                )
-                drawCircle(color = Color.White.copy(alpha = 0.9f), radius = 1.6f * s, center = Offset(9.2f * s, 9.2f * s))
-                drawCircle(color = Color.White.copy(alpha = 0.9f), radius = 1.6f * s, center = Offset(14.8f * s, 14.8f * s))
-            }
-            MusicTabIconType.DEFAULT -> {
-                drawCircle(color = primaryTint, radius = 4f * s, center = Offset(9.2f * s, 17f * s))
-                drawRoundRect(color = primaryTint, topLeft = Offset(11f * s, 4f * s), size = Size(2.4f * s, 13f * s), cornerRadius = CornerRadius(1.2f * s, 1.2f * s))
-                val flag = Path().apply {
-                    moveTo(11f * s, 4f * s)
-                    lineTo(19f * s, 6.5f * s)
-                    lineTo(19f * s, 10f * s)
-                    lineTo(11f * s, 7.5f * s)
-                    close()
-                }
-                drawPath(flag, color = secondary)
-            }
-        }
-    }
+    Icon(
+        painter = painterResource(musicTabDrawableRes(type)),
+        contentDescription = null,
+        tint = if (active) primaryTint else primaryTint.copy(alpha = 0.90f),
+        modifier = Modifier.size(20.dp),
+    )
 }
