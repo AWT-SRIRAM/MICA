@@ -171,7 +171,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         audioEffects.apply(player, settings)
         applyVolume()
         bindPlayerEvents()
-        val useTexture = Store.prefs(this).getBoolean("use_texture_view", false)
+        val useTexture = Store.prefs(this).getBoolean("use_texture_view", true)
         videoLayout?.takeIf { !surfaceSuspended }?.let {
             player.attachViews(it, null, true, useTexture)
             it.findViewById<android.view.SurfaceView>(org.videolan.R.id.surface_subtitles)?.apply {
@@ -692,7 +692,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
         fun performAttachAndRedraw() {
             if (released || surfaceSuspended) return
-            val useTexture = Store.prefs(this@PlaybackService).getBoolean("use_texture_view", false)
+            val useTexture = Store.prefs(this@PlaybackService).getBoolean("use_texture_view", true)
             player.attachViews(layout, null, true, useTexture)
             layout.findViewById<android.view.SurfaceView>(org.videolan.R.id.surface_subtitles)?.apply {
                 setZOrderMediaOverlay(true)
@@ -817,7 +817,11 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
     fun refreshVideoLayoutAfterPip() {
         val layout = videoLayout ?: return
-        if (released || surfaceSuspended) return
+        if (released) return
+        if (surfaceSuspended) {
+            resumeVideoSurface()
+            return
+        }
         val doRefresh = Runnable {
             if (!released && !surfaceSuspended) {
                 player.setUseOrientationFromBounds(true)
@@ -843,7 +847,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         videoLayout = layout
         surfaceSuspended = false
         player.setUseOrientationFromBounds(true)
-        val useTexture = Store.prefs(this).getBoolean("use_texture_view", false)
+        val useTexture = Store.prefs(this).getBoolean("use_texture_view", true)
         player.attachViews(layout, null, true, useTexture)
         enforceCenterGravity(layout)
         applyHighRefreshPresentation(layout)
@@ -985,7 +989,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
             Intent(Intent.ACTION_MEDIA_BUTTON).setComponent(mbrComponent),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSessionCompat(this, "Mica One", mbrComponent, mediaButtonPendingIntent)
+        session = MediaSessionCompat(this, "MICA", mbrComponent, mediaButtonPendingIntent)
         session.setFlags(
             MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or
                 MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS
@@ -3330,7 +3334,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         audioEffects.apply(player, effectSettings.value)
         applyVolume()
         bindPlayerEvents()
-        val useTexture = Store.prefs(this).getBoolean("use_texture_view", false)
+        val useTexture = Store.prefs(this).getBoolean("use_texture_view", true)
         videoLayout?.takeIf { !surfaceSuspended }?.let {
             player.attachViews(it, null, true, useTexture)
             it.findViewById<android.view.SurfaceView>(org.videolan.R.id.surface_subtitles)?.apply {
@@ -3647,14 +3651,14 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
         val curItem = state.value.item
-        val title = curItem?.title?.takeIf { it.isNotBlank() } ?: "Mica One"
+        val title = curItem?.title?.takeIf { it.isNotBlank() } ?: "MICA"
         val artist = curItem?.artist?.takeIf { it.isNotBlank() && !it.equals("Unknown", true) && !it.equals("Unknown Artist", true) }
-            ?: "Mica One"
+            ?: "MICA"
         val builder = NotificationCompat.Builder(this, "playback")
             .setSmallIcon(R.drawable.ic_launcher)
             .setContentTitle(title)
             .setContentText(artist)
-            .setSubText("Mica One")
+            .setSubText("MICA")
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setColor(sessionArtworkColor)
@@ -3824,9 +3828,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
             return
         }
         refreshLikedStatus(curItem)
-        val title = curItem.title.takeIf { it.isNotBlank() } ?: "Mica One"
+        val title = curItem.title.takeIf { it.isNotBlank() } ?: "MICA"
         val artist = curItem.artist.takeIf { it.isNotBlank() && !it.equals("Unknown", true) && !it.equals("Unknown Artist", true) }
-            ?: "Mica One"
+            ?: "MICA"
         dynamicIsland.update(
             DynamicIslandController.Snapshot(
                 title = title,
@@ -3884,10 +3888,10 @@ class PlaybackService : MediaBrowserServiceCompat() {
     private fun updateSession(forceMetadata: Boolean = false, forceState: Boolean = false) {
         val value = state.value
         val curItem = value.item
-        val title = curItem?.title?.takeIf { it.isNotBlank() } ?: "Mica One"
+        val title = curItem?.title?.takeIf { it.isNotBlank() } ?: "MICA"
         val artist = curItem?.artist?.takeIf { it.isNotBlank() && !it.equals("Unknown", true) && !it.equals("Unknown Artist", true) }
-            ?: "Mica One"
-        val album = curItem?.folder?.takeIf { it.isNotBlank() && it != "Opened files" } ?: "Mica One"
+            ?: "MICA"
+        val album = curItem?.folder?.takeIf { it.isNotBlank() && it != "Opened files" } ?: "MICA"
         val dur = value.duration.coerceAtLeast(0L)
         val art = sessionArtworkBitmap
         val artIdentity = if (art != null) "${sessionArtKey}#${art.hashCode()}" else "none"

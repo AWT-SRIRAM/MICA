@@ -588,6 +588,17 @@ class MainActivity : ComponentActivity() {
         showPlayer =
             savedInstanceState?.getBoolean("player") ?: intent.getBooleanExtra("show_player", false)
         showIntroScreen = !IntroManager.isIntroCompleted(this)
+        val appPrefs = Store.prefs(this)
+        if (!appPrefs.getBoolean("prefs_defaults_v1109_applied", false)) {
+            appPrefs.edit()
+                .putBoolean("resume", true)
+                .putBoolean("auto_pip", true)
+                .putBoolean("background", true)
+                .putBoolean("folder_memory_enabled", true)
+                .putBoolean("use_texture_view", true)
+                .putBoolean("prefs_defaults_v1109_applied", true)
+                .apply()
+        }
         intent.getStringExtra("target_tab")?.let {
             pendingTargetTab = it
             targetTabTrigger++
@@ -920,7 +931,7 @@ class MainActivity : ComponentActivity() {
             !isChangingConfigurations &&
                 !inPipNow &&
                 service?.state?.value?.item?.audio != true &&
-                !Store.prefs(this).getBoolean("background", false)
+                !Store.prefs(this).getBoolean("background", true)
         )
             service?.pause()
     }
@@ -978,7 +989,7 @@ class MainActivity : ComponentActivity() {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.setAutoEnterEnabled(autoEnter)
-            builder.setSeamlessResizeEnabled(false)
+            builder.setSeamlessResizeEnabled(true)
         }
         return builder.build()
     }
@@ -1132,7 +1143,7 @@ class MainActivity : ComponentActivity() {
         service?.endTemporarySpeed()
         if (
             service?.state?.value?.item?.audio != true &&
-                !Store.prefs(this).getBoolean("background", false)
+                !Store.prefs(this).getBoolean("background", true)
         )
             service?.pause()
         Library.videoPlaybackActive.value = false
@@ -2240,6 +2251,7 @@ private fun LibraryHome(
                                         activity.startMedia(queue.ifEmpty { listOf(item) }, item)
                                     },
                                     onNavigateToOnline = {
+                                        activity.savedOnlineCategory = "#trending"
                                         onTabChange("Online")
                                     },
                                 )
@@ -2262,6 +2274,7 @@ private fun LibraryHome(
                                         activity.startMedia(queue.ifEmpty { listOf(item) }, item)
                                     },
                                     onNavigateToOnline = {
+                                        activity.savedOnlineCategory = "#trending"
                                         onTabChange("Online")
                                     },
                                 )
@@ -2932,7 +2945,7 @@ private fun LibraryHome(
                         }
                     }
                     Text(
-                        state.item?.artist?.ifBlank { "Mica One" } ?: "Mica One",
+                        state.item?.artist?.ifBlank { "MICA" } ?: "MICA",
                         color = palette.textSecondary,
                         fontSize = 12.sp,
                         maxLines = 1,
@@ -4798,166 +4811,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                         }
                     }
 
-                }
-            }
-            item(key = "additional") {
-                var expandedAdditional by remember { mutableStateOf(false) }
-                val resumeOn = prefs.getBoolean("resume", true)
-                val autoPipOn = prefs.getBoolean("auto_pip", true)
-                val seekStep = prefs.getInt("double_tap", 10)
-                SettingsGlassCard(palette) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { expandedAdditional = !expandedAdditional },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Additional settings", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
-                            Text(
-                                "${if (resumeOn) "Resume" else "No resume"} • ${if (autoPipOn) "Auto PiP" else "No PiP"} • ${seekStep}s seek",
-                                fontSize = 12.sp,
-                                color = palette.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                        }
-                        IconButton(onClick = { expandedAdditional = !expandedAdditional }) {
-                            Icon(
-                                if (expandedAdditional) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                contentDescription = if (expandedAdditional) "Collapse" else "Expand",
-                                tint = palette.accent,
-                            )
-                        }
-                    }
-                    AnimatedVisibility(visible = expandedAdditional) {
-                        Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f).padding(end = 10.dp)) {
-                                    Text("Resume playback", color = palette.textPrimary, fontSize = 14.5.sp)
-                                    Text("Continue from last position", color = palette.textSecondary, fontSize = 12.sp)
-                                }
-                                Switch(
-                                    checked = resumeOn,
-                                    onCheckedChange = {
-                                        prefs.edit().putBoolean("resume", it).apply()
-                                        epoch++
-                                        onSettingsChanged()
-                                    },
-                                )
-                            }
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f).padding(end = 10.dp)) {
-                                    Text("Auto PiP", color = palette.textPrimary, fontSize = 14.5.sp)
-                                    Text("Floating window on leave", color = palette.textSecondary, fontSize = 12.sp)
-                                }
-                                Switch(
-                                    checked = autoPipOn,
-                                    onCheckedChange = {
-                                        prefs.edit().putBoolean("auto_pip", it).apply()
-                                        epoch++
-                                        onSettingsChanged()
-                                    },
-                                )
-                            }
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f).padding(end = 10.dp)) {
-                                    Text("Background audio", color = palette.textPrimary, fontSize = 14.5.sp)
-                                    Text("Play sound in background", color = palette.textSecondary, fontSize = 12.sp)
-                                }
-                                Switch(
-                                    checked = prefs.getBoolean("background", false),
-                                    onCheckedChange = {
-                                        prefs.edit().putBoolean("background", it).apply()
-                                        epoch++
-                                        onSettingsChanged()
-                                    },
-                                )
-                            }
-                            if (Build.VERSION.SDK_INT >= 30) {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f).padding(end = 10.dp)) {
-                                        Text("All files access", color = palette.textPrimary, fontSize = 14.5.sp)
-                                        Text(
-                                            if (activity.hasAllFilesAccess()) "Granted for .pending downloads"
-                                            else "Show .pending browser downloads",
-                                            color = palette.textSecondary,
-                                            fontSize = 12.sp,
-                                        )
-                                    }
-                                    Switch(
-                                        checked = activity.hasAllFilesAccess(),
-                                        onCheckedChange = { activity.openAllFilesAccessSettings() },
-                                    )
-                                }
-                            }
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f).padding(end = 10.dp)) {
-                                    Text("Per-folder memory", color = palette.textPrimary, fontSize = 14.5.sp)
-                                    Text("Save tracks & speed per folder", color = palette.textSecondary, fontSize = 12.sp)
-                                }
-                                Switch(
-                                    checked = Store.folderMemoryEnabled(activity),
-                                    onCheckedChange = {
-                                        Store.saveFolderMemoryEnabled(activity, it)
-                                        epoch++
-                                        onSettingsChanged()
-                                    },
-                                )
-                            }
-                            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = palette.divider)
-                            Text("Double-tap seek", fontSize = 12.5.sp, color = palette.textSecondary)
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                                listOf(5, 10, 15, 30).forEach { seconds ->
-                                    val selectedStep = seekStep == seconds
-                                    FilterChip(
-                                        selected = selectedStep,
-                                        onClick = {
-                                            prefs.edit().putInt("double_tap", seconds).apply()
-                                            epoch++
-                                            onSettingsChanged()
-                                        },
-                                        label = { Text("${seconds}s", color = if (selectedStep) palette.accent else palette.textPrimary) },
-                                        modifier = Modifier.padding(end = 6.dp),
-                                    )
-                                }
-                            }
-                            Text("Repeat", fontSize = 12.5.sp, color = palette.textSecondary)
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                                listOf("off", "one", "all").forEach { mode ->
-                                    val selectedRepeat = prefs.getString("repeat", "off") == mode
-                                    FilterChip(
-                                        selected = selectedRepeat,
-                                        onClick = {
-                                            prefs.edit().putString("repeat", mode).apply()
-                                            epoch++
-                                            onSettingsChanged()
-                                        },
-                                        label = { Text(mode.replaceFirstChar { it.uppercase() }, color = if (selectedRepeat) palette.accent else palette.textPrimary) },
-                                        modifier = Modifier.padding(end = 6.dp),
-                                    )
-                                }
-                            }
-                            Text("Decoder", fontSize = 12.5.sp, color = palette.textSecondary)
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                                listOf("Auto", "Hardware", "Software").forEach { mode ->
-                                    val selectedDecoder = prefs.getString("decoder", "Auto") == mode
-                                    FilterChip(
-                                        selected = selectedDecoder,
-                                        onClick = {
-                                            prefs.edit().putString("decoder", mode).apply()
-                                            epoch++
-                                            onSettingsChanged()
-                                        },
-                                        label = { Text(mode, color = if (selectedDecoder) palette.accent else palette.textPrimary) },
-                                        modifier = Modifier.padding(end = 6.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
             }
             item(key = "cloud_ai_access") {

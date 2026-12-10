@@ -637,6 +637,36 @@ fun OnlineMusicScreen(
                 }
 
                 var results = FeedCacheManager.run { combined.deduplicated() }
+                if (!userInitiated && results.size < 25) {
+                    val topUpQueries = listOf(
+                        "$primaryLang Top Hits 2026",
+                        "Latest $primaryLang Hit Songs 2026",
+                        "$primaryLang Melody Hits 2026",
+                    ).distinct()
+                    val extra = mutableListOf<YtTrack>()
+                    extra += results
+                    for (tq in topUpQueries) {
+                        if (FeedCacheManager.run { extra.deduplicated() }.size >= 25) break
+                        val jioMore = runCatching {
+                            JioSaavnClient.searchSongs(tq).map { s ->
+                                YtTrack(
+                                    videoId = "saavn_${s.id}",
+                                    title = s.title,
+                                    artist = s.artist,
+                                    thumbUrl = s.thumbUrl,
+                                    directStreamUrl = s.streamUrl,
+                                    language = s.language,
+                                )
+                            }
+                        }.getOrDefault(emptyList())
+                        val ytMore = runCatching {
+                            YtMusicClient.searchSongs(tq)
+                                .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
+                        }.getOrDefault(emptyList())
+                        extra += (jioMore + ytMore).filter { YtMusicClient.isPreferredLanguageTrack(it, primaryLang) }
+                    }
+                    results = FeedCacheManager.run { extra.deduplicated() }
+                }
                 if (results.isEmpty()) {
                     val altHits = runCatching { AltMusicEngineClient.searchTracks(q) }.getOrDefault(emptyList())
                     if (altHits.isNotEmpty()) {
@@ -761,11 +791,29 @@ fun OnlineMusicScreen(
                 }
                 isSearching = true
                 val freshYt = withContext(Dispatchers.IO) {
-                    runCatching {
+                    val collected = mutableListOf<YtTrack>()
+                    collected += runCatching {
                         YtMusicClient.searchSongs(chosenQuery)
                             .filter { YtMusicClient.isPreferredLanguageTrack(it, userLang) }
                             .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
                     }.getOrDefault(emptyList())
+                    if (collected.size < 25) {
+                        val fallbackQueries = listOf("$userLang Top Hits 2026", "$userLang Melody Hits 2026")
+                        for (fq in fallbackQueries) {
+                            if (FeedCacheManager.run { collected.deduplicated() }.size >= 25) break
+                            collected += runCatching {
+                                JioSaavnClient.searchSongs(fq).map { s ->
+                                    YtTrack(videoId = "saavn_${s.id}", title = s.title, artist = s.artist, thumbUrl = s.thumbUrl, directStreamUrl = s.streamUrl, language = s.language)
+                                }
+                            }.getOrDefault(emptyList())
+                            collected += runCatching {
+                                YtMusicClient.searchSongs(fq)
+                                    .filter { YtMusicClient.isPreferredLanguageTrack(it, userLang) }
+                                    .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
+                            }.getOrDefault(emptyList())
+                        }
+                    }
+                    FeedCacheManager.run { collected.deduplicated() }
                 }
                 if (freshYt.isNotEmpty()) {
                     val shuffled = freshYt.shuffled()
@@ -953,8 +1001,8 @@ fun OnlineMusicScreen(
                         }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("🏠 ", fontSize = 12.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MusicTabBadge(Icons.Rounded.Home, palette.accent, isHome)
                         Text(
                             "Home",
                             color = if (isHome) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary,
@@ -994,8 +1042,8 @@ fun OnlineMusicScreen(
                         }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("🔥 ", fontSize = 12.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MusicTabBadge(Icons.Rounded.Whatshot, Color(0xFFF97316), isTop)
                         Text(
                             "Top Hits",
                             color = if (isTop) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary,
@@ -1041,8 +1089,8 @@ fun OnlineMusicScreen(
                         }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("📁 ", fontSize = 12.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MusicTabBadge(Icons.Rounded.QueueMusic, palette.accentSecondary, isPlaylists)
                         Text(
                             "Playlists",
                             color = if (isPlaylists) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary,
@@ -1087,12 +1135,16 @@ fun OnlineMusicScreen(
                         }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
-                    Text(
-                        cat,
-                        color = if (isSelected) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary,
-                        fontSize = 12.5.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val (catIcon, catTint) = musicTabIconAndTint(cat, palette.accent)
+                        MusicTabBadge(catIcon, catTint, isSelected)
+                        Text(
+                            musicTabDisplayLabel(cat),
+                            color = if (isSelected) (if (!glassEnabled) palette.onAccent else if (palette.isLight) palette.accent else Color.White) else palette.textPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                    }
                 }
             }
 
@@ -1112,8 +1164,8 @@ fun OnlineMusicScreen(
                         .clickable { showLanguageModal = true }
                         .padding(horizontal = 12.dp, vertical = 7.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("🌐 ", fontSize = 12.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MusicTabBadge(Icons.Rounded.Translate, palette.accent, false)
                         Text(
                             "Languages ▾",
                             color = palette.accent,
@@ -2097,5 +2149,50 @@ fun PlayingAudioWaveBars(
                     .background(color)
             )
         }
+    }
+}
+
+internal fun musicTabDisplayLabel(rawCategory: String): String =
+    rawCategory.replace(Regex("""^[^\p{L}\p{N}#]+"""), "").trim().ifBlank { rawCategory }
+
+private fun musicTabIconAndTint(category: String, defaultAccent: Color): Pair<androidx.compose.ui.graphics.vector.ImageVector, Color> =
+    when {
+        category.contains("For You", ignoreCase = true) -> Icons.Rounded.AutoAwesome to Color(0xFFEC4899)
+        category.contains("Videos", ignoreCase = true) -> Icons.Rounded.PlayCircle to Color(0xFFEF4444)
+        category.contains("FLAC", ignoreCase = true) -> Icons.Rounded.HighQuality to Color(0xFF38BDF8)
+        category.contains("Feel Good", ignoreCase = true) -> Icons.Rounded.MusicNote to Color(0xFF10B981)
+        category.contains("BGM", ignoreCase = true) || category.contains("OST", ignoreCase = true) -> Icons.Rounded.Whatshot to Color(0xFFF97316)
+        category.contains("Acoustic", ignoreCase = true) -> Icons.Rounded.GraphicEq to Color(0xFFA855F7)
+        else -> Icons.Rounded.MusicNote to defaultAccent
+    }
+
+@Composable
+private fun MusicTabBadge(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    active: Boolean,
+) {
+    Box(
+        modifier = Modifier
+            .size(20.dp)
+            .clip(CircleShape)
+            .background(
+                Brush.linearGradient(
+                    colors = if (active) {
+                        listOf(tint.copy(alpha = 0.45f), tint.copy(alpha = 0.22f))
+                    } else {
+                        listOf(tint.copy(alpha = 0.22f), tint.copy(alpha = 0.10f))
+                    }
+                )
+            )
+            .border(0.8.dp, tint.copy(alpha = if (active) 0.85f else 0.4f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(12.5.dp),
+        )
     }
 }

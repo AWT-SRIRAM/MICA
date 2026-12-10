@@ -1,3 +1,11 @@
+## v1.1.0.9
+- New interactive MICA Feature Tour with live previews
+- Replaced plain emoji icons on Music tabs with crisp vector badges
+- Fixed Picture-in-Picture video for movies so both video and audio play smoothly
+- Every Music tab now loads 25+ songs, and Library Trending Hits opens Trending directly
+- Tapping the 3 dots in Music Player opens Track Info right away with full-caps MICA branding
+- Simplified Settings by enabling playback defaults automatically
+
 ## v1.1.0.8
 - YouTube full videos now start ad-free right away from the very first video
 - YouTube browser videos now support Picture-in-Picture and background playback

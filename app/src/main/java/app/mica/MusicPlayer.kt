@@ -482,11 +482,11 @@ fun MusicPlayerScreen(
                     )
                 }
 
-                // 3-Dots More Menu (Opens Track Options)
-                IconButton(onClick = { panel = "Options" }) {
+                // 3-Dots More Menu (Opens Track Info directly)
+                IconButton(onClick = { panel = "Information" }) {
                     Icon(
                         Icons.Rounded.MoreVert,
-                        "Options",
+                        "Track Info",
                         tint = Color.White,
                         modifier = Modifier.size(24.dp)
                     )
@@ -1292,7 +1292,7 @@ fun MusicPlayerScreen(
                 }
             }
         }
-        "Information" -> PlayerSidePanel("Information", { panel = null }) {
+        "Information" -> PlayerSidePanel("Track Info", { panel = null }) {
             val info = remember(item.uri, state.duration, state.audioTracks.size) { service.currentMediaDetailedInfo() }
             val bitrateVal = when {
                 (info?.overallBitrateKbps ?: 0) > 0 -> "${info?.overallBitrateKbps} kbps"

@@ -817,7 +817,7 @@ fun MicaShieldBrowserScreen(
                 factory = { ctx ->
                     BackgroundPlayWebView(ctx) {
                         val prefs = Store.prefs(ctx)
-                        prefs.getBoolean("background", false) || prefs.getBoolean("auto_pip", true)
+                        prefs.getBoolean("background", true) || prefs.getBoolean("auto_pip", true)
                     }.apply {
                         if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
                             runCatching {
@@ -827,7 +827,7 @@ fun MicaShieldBrowserScreen(
                                     setOf("*"),
                                 )
                                 val prefs = Store.prefs(ctx)
-                                if (prefs.getBoolean("background", false) || prefs.getBoolean("auto_pip", true)) {
+                                if (prefs.getBoolean("background", true) || prefs.getBoolean("auto_pip", true)) {
                                     androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
                                         this,
                                         MicaAdShield.BACKGROUND_PLAY_SCRIPT,
