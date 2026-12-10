@@ -1,5 +1,6 @@
 package app.mica
 
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,10 +29,15 @@ class MicaV11012FixesTest {
     @Test
     fun pinkMinimalIntroSlides_usePinkAccentsAndNoTechnicalTags() {
         assertEquals(5, introSlides.size)
-        val pinkAccents = setOf(0xFFEC4899L, 0xFFF43F5EL, 0xFFD946EFL, 0xFFFB7185L, 0xFFF472B6L)
+        val pinkAccents = setOf(
+            Color(0xFFEC4899),
+            Color(0xFFF43F5E),
+            Color(0xFFD946EF),
+            Color(0xFFFB7185),
+            Color(0xFFF472B6),
+        )
         introSlides.forEach { slide ->
-            val rgb = (slide.accentColor.value shr 32) and 0xFFFFFFFFL
-            assertTrue("Expected pink/rose accent for ${slide.title}", pinkAccents.contains(rgb))
+            assertTrue("Expected pink/rose accent for ${slide.title}", pinkAccents.contains(slide.accentColor))
             assertFalse(slide.title.contains("9:16"))
             assertFalse(slide.description.contains("9:16"))
             assertFalse(slide.description.contains("0.0s"))
