@@ -113,42 +113,42 @@ val introSlides = listOf(
     IntroSlide(
         title = "Welcome to MICA",
         subtitle = "",
-        description = "Music, movies, and YouTube in one clean player.",
+        description = "Music, videos, and movies in one clean app.",
         icon = Icons.Rounded.GraphicEq,
-        accentColor = Color(0xFF6366F1),
-        secondaryColor = Color(0xFF22D3EE),
+        accentColor = Color(0xFFEC4899),
+        secondaryColor = Color(0xFFF43F5E),
     ),
     IntroSlide(
         title = "Ad-Free YouTube",
         subtitle = "",
-        description = "Watch videos and Shorts without ads or popups.",
+        description = "Watch videos and Shorts without annoying ads.",
         icon = Icons.Rounded.Shield,
-        accentColor = Color(0xFFFF5722),
-        secondaryColor = Color(0xFFFFB300),
-    ),
-    IntroSlide(
-        title = "Float Anywhere",
-        subtitle = "",
-        description = "Keep videos playing cleanly in a mini window.",
-        icon = Icons.Rounded.Subtitles,
         accentColor = Color(0xFFF43F5E),
-        secondaryColor = Color(0xFFA855F7),
+        secondaryColor = Color(0xFFFB7185),
     ),
     IntroSlide(
-        title = "Pure Music",
+        title = "Smooth Mini Player",
         subtitle = "",
-        description = "Stream crisp audio, playlists, and your local songs.",
+        description = "Float any video cleanly while using other apps.",
+        icon = Icons.Rounded.Subtitles,
+        accentColor = Color(0xFFD946EF),
+        secondaryColor = Color(0xFFEC4899),
+    ),
+    IntroSlide(
+        title = "Modern Music",
+        subtitle = "",
+        description = "Enjoy crisp audio, trending tracks, and local songs.",
         icon = Icons.Rounded.MusicNote,
-        accentColor = Color(0xFF10B981),
-        secondaryColor = Color(0xFF06B6D4),
+        accentColor = Color(0xFFEC4899),
+        secondaryColor = Color(0xFFF472B6),
     ),
     IntroSlide(
-        title = "Private by Design",
+        title = "Safe & Private",
         subtitle = "",
-        description = "Your media stays on your phone, never uploaded.",
+        description = "Your media stays private right on your phone.",
         icon = Icons.Rounded.FolderOpen,
-        accentColor = Color(0xFF10B981),
-        secondaryColor = Color(0xFF38BDF8),
+        accentColor = Color(0xFFF43F5E),
+        secondaryColor = Color(0xFFEC4899),
         isPermissionSlide = true,
     ),
 )
@@ -210,7 +210,7 @@ fun IntroOnboardingScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF05070E))
+            .background(Color(0xFF08070D))
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -485,51 +485,22 @@ private fun HeroStopScene(
             }
         }
         1 -> {
-            // Vertical 9:16 Shorts PiP Preview
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(Icons.Rounded.Shield, null, tint = accentColor, modifier = Modifier.size(44.dp))
-                Text("9:16 PiP", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("0.0s Ad Wait", color = secondaryColor, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-            }
+            Icon(Icons.Rounded.Shield, null, tint = accentColor, modifier = Modifier.size(58.dp))
         }
         2 -> {
-            // Tilted 3D Vinyl & EQ Stage
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .graphicsLayer { rotationZ = (wavePhase * 57.3f) }
-                        .clip(CircleShape)
-                        .background(Brush.radialGradient(listOf(Color(0xFF0A0D16), accentColor.copy(alpha = 0.65f))))
-                        .border(2.dp, Color.White.copy(alpha = 0.3f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(Modifier.size(18.dp).clip(CircleShape).background(Color.White))
-                }
-                Column {
-                    Text("320 kbps", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text("MICA/s", color = secondaryColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
+            Icon(Icons.Rounded.Subtitles, null, tint = accentColor, modifier = Modifier.size(56.dp))
         }
         3 -> {
-            // Widescreen 16:9 Cinema Frame with 2-line PiP subtitle preview
-            Column(
-                modifier = Modifier.fillMaxSize().padding(14.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-                horizontalAlignment = Alignment.CenterHorizontally,
+            Box(
+                modifier = Modifier
+                    .size(88.dp)
+                    .graphicsLayer { rotationZ = (wavePhase * 57.3f) }
+                    .clip(CircleShape)
+                    .background(Brush.radialGradient(listOf(Color(0xFF0A0D16), accentColor.copy(alpha = 0.65f))))
+                    .border(2.dp, Color.White.copy(alpha = 0.3f), CircleShape),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.Subtitles, null, tint = accentColor, modifier = Modifier.size(32.dp))
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Compact 2-Line PiP", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Seamless TextureView", color = secondaryColor, fontSize = 10.5.sp)
-                }
+                Box(Modifier.size(20.dp).clip(CircleShape).background(Color.White))
             }
         }
         else -> {
@@ -579,16 +550,12 @@ private fun IntroSlideDemoCard(
                 }
             }
             1 -> {
-                var pulseCount by remember { mutableIntStateOf(1) }
                 Row(
-                    modifier = Modifier.fillMaxWidth().clickable { pulseCount++ },
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column {
-                        Text("Ad Blocked · 0.0s Delay", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Tap to test shockwave ($pulseCount)", color = Color.White.copy(alpha = 0.65f), fontSize = 11.5.sp)
-                    }
+                    Text("Clean Ad-Free Playback", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Icon(Icons.Rounded.Shield, null, tint = accentColor, modifier = Modifier.size(22.dp))
                 }
             }
@@ -615,19 +582,13 @@ private fun IntroSlideDemoCard(
                 }
             }
             3 -> {
-                var compactPip by remember { mutableStateOf(true) }
                 Row(
-                    modifier = Modifier.fillMaxWidth().clickable { compactPip = !compactPip },
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(Icons.Rounded.TouchApp, null, tint = accentColor, modifier = Modifier.size(22.dp))
-                        Column {
-                            Text(if (compactPip) "PiP Subtitles: 2-Line Compact" else "Full Cinema: Dual EN + TA", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Tap to switch subtitle preview", color = Color.White.copy(alpha = 0.6f), fontSize = 11.5.sp)
-                        }
-                    }
+                    Icon(Icons.Rounded.TouchApp, null, tint = accentColor, modifier = Modifier.size(22.dp))
+                    Text("Smooth Mini Window", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             else -> {

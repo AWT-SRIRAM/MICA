@@ -249,6 +249,14 @@ class MainActivity : ComponentActivity() {
         }
 
     var pipSourceRect by mutableStateOf<android.graphics.Rect?>(null)
+    private data class PipParamsSnapshot(
+        val autoEnter: Boolean,
+        val aspectNum: Int,
+        val aspectDen: Int,
+        val sourceRect: android.graphics.Rect?,
+        val isPlaying: Boolean,
+    )
+    private var lastPipSnapshot: PipParamsSnapshot? = null
     var pendingTargetTab by mutableStateOf<String?>(null)
     var targetTabTrigger by mutableIntStateOf(0)
     var pendingOpenPlaylist by mutableStateOf<String?>(null)
@@ -1061,6 +1069,20 @@ class MainActivity : ComponentActivity() {
         val canAutoEnter = !closing &&
             (playerCanPip || browserCanPip) &&
             Store.prefs(this).getBoolean("auto_pip", true)
+        val isPlayingNow = if (showPlayer) stateVal?.playing == true else browserVideoPlaying
+        val ratio = when {
+            showPlayer && stateVal != null && stateVal.videoWidth > 0 && stateVal.videoHeight > 0 ->
+                stateVal.videoWidth.toFloat() / stateVal.videoHeight
+            activeBrowserUrl != null && !showPlayer && (browserVideoPortrait || activeBrowserUrl?.first?.contains("/shorts", ignoreCase = true) == true) -> 9f / 16f
+            else -> 16f / 9f
+        }
+        val aspectNum = (ratio.coerceIn(0.42f, 2.39f) * 1000).toInt()
+        val rectCopy = pipSourceRect?.takeIf { !it.isEmpty }?.let { android.graphics.Rect(it) }
+        val snap = PipParamsSnapshot(canAutoEnter, aspectNum, 1000, rectCopy, isPlayingNow)
+        val prev = lastPipSnapshot
+        if (snap == prev) return
+        if (inPip && prev != null && snap.copy(sourceRect = prev.sourceRect) == prev) return
+        lastPipSnapshot = snap
         runCatching {
             setPictureInPictureParams(buildPipParams(autoEnter = canAutoEnter))
         }

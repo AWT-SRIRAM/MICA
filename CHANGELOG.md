@@ -1,3 +1,9 @@
+## v1.1.0.12
+- Fixed the 0.25s PiP stutter and 35% dark-gray left gap on regular YouTube videos, hiding Autoplay, CC, Settings, Play, Next, and header bars in PiP
+- Added an automatic one-time refresh on the first YouTube video so it starts without a 5-second delay
+- Restored the Pink-based minimal Intro Tour and removed technical tags
+- Redesigned the Music Player with breathing artwork, a frosted bottom dock, and Solar vector icons
+
 ## v1.1.0.11
 - Cleaned up YouTube and Shorts Picture-in-Picture so only the video plays with zero overlays and native -10s, Play/Pause, and +10s controls
 - Made Fullscreen-to-PiP transitions smooth with pre-armed window bounds and deferred orientation resets

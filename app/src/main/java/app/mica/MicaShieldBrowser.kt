@@ -161,8 +161,32 @@ object MicaAdShield {
         }
         html.mica-pip-mode,
         html.mica-pip-mode body {
+            width: 100vw !important;
+            height: 100vh !important;
+            min-width: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
             background: #000 !important;
             overflow: hidden !important;
+        }
+        html.mica-pip-mode ytm-app,
+        html.mica-pip-mode ytm-watch,
+        html.mica-pip-mode #player,
+        html.mica-pip-mode #player-container-id,
+        html.mica-pip-mode ytm-player,
+        html.mica-pip-mode #movie_player,
+        html.mica-pip-mode .html5-video-player,
+        html.mica-pip-mode .html5-video-container {
+            transform: none !important;
+            perspective: none !important;
+            contain: none !important;
+            filter: none !important;
+            left: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            width: 100vw !important;
+            max-width: 100vw !important;
+            background: #000 !important;
         }
         html.mica-pip-mode ytm-reel-player-header-renderer,
         html.mica-pip-mode reel-player-header-renderer,
@@ -195,12 +219,21 @@ object MicaAdShield {
         html.mica-pip-mode .ytp-caption-window-container,
         html.mica-pip-mode .caption-window,
         html.mica-pip-mode .ytm-closed-captioning-button,
+        html.mica-pip-mode .ytp-autonav-toggle-button,
+        html.mica-pip-mode .ytp-settings-button,
+        html.mica-pip-mode .ytp-subtitles-button,
+        html.mica-pip-mode .ytp-play-button,
+        html.mica-pip-mode .ytp-next-button,
+        html.mica-pip-mode .ytm-autonav-bar,
         html.mica-pip-mode ytm-watch-metadata,
         html.mica-pip-mode ytm-item-section-renderer,
         html.mica-pip-mode #below,
         html.mica-pip-mode #secondary,
         html.mica-pip-mode [aria-label*="Back" i],
         html.mica-pip-mode [aria-label*="Captions" i],
+        html.mica-pip-mode [aria-label*="Autoplay" i],
+        html.mica-pip-mode [aria-label*="Settings" i],
+        html.mica-pip-mode [aria-label*="Next" i],
         html.mica-pip-mode ytm-shorts-player [aria-label*="Like" i],
         html.mica-pip-mode ytm-shorts-player [aria-label*="Dislike" i],
         html.mica-pip-mode ytm-shorts-player [aria-label*="Comment" i],
@@ -507,6 +540,9 @@ object MicaAdShield {
                 } catch (_) {}
             }
             function skipAd() {
+                if (document.documentElement.classList.contains('mica-pip-mode')) {
+                    return;
+                }
                 if (window.ytInitialPlayerResponse) {
                     try {
                         delete window.ytInitialPlayerResponse.adPlacements;
@@ -550,7 +586,11 @@ object MicaAdShield {
                         var isPlayingNow = !!(video && !video.paused && !video.ended && video.readyState >= 2);
                         var isShortsPath = window.location.pathname.indexOf('/shorts') !== -1;
                         var isPortraitNow = isShortsPath || !!(video && (video.videoHeight || 0) > (video.videoWidth || 0));
-                        window.MicaSniffer.onVideoPlaybackState(isPlayingNow, isPortraitNow);
+                        if (isPlayingNow !== window._micaLastPlayingState || isPortraitNow !== window._micaLastPortraitState) {
+                            window._micaLastPlayingState = isPlayingNow;
+                            window._micaLastPortraitState = isPortraitNow;
+                            window.MicaSniffer.onVideoPlaybackState(isPlayingNow, isPortraitNow);
+                        }
                     }
                 } catch (_) {}
                 var adContainer = document.querySelector('.html5-video-player.ad-showing, .html5-video-player.ad-interrupting, .ad-showing, .ytp-ad-player-overlay, ytm-ad-player-overlay-renderer');
@@ -632,6 +672,19 @@ fun MicaShieldBrowserScreen(
     var isResolvingStream by remember { mutableStateOf(false) }
     var lastResolvedUrl by remember { mutableStateOf("") }
     var autoLaunchedStreamUrl by remember { mutableStateOf("") }
+    var hasForceRefreshedFirstYtVideo by remember { mutableStateOf(false) }
+    var isFirstVideoRefreshing by remember { mutableStateOf(false) }
+
+    fun maybeForceRefreshFirstYtWatch(url: String?, view: WebView?) {
+        val u = url ?: return
+        if (hasForceRefreshedFirstYtVideo) return
+        val isYtWatch = (u.contains("youtube.com/watch", ignoreCase = true) || u.contains("m.youtube.com/watch", ignoreCase = true)) &&
+            u.contains("v=", ignoreCase = true)
+        if (!isYtWatch) return
+        hasForceRefreshedFirstYtVideo = true
+        isFirstVideoRefreshing = true
+        view?.post { view.reload() }
+    }
     var fullscreenView by remember { mutableStateOf<android.view.View?>(null) }
     var fullscreenCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     val browserContext = androidx.compose.ui.platform.LocalContext.current
@@ -826,6 +879,13 @@ fun MicaShieldBrowserScreen(
             if (!MicaAdShield.isAdHost(host)) {
                 lastNonShortsUrl = currentUrl
             }
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(isFirstVideoRefreshing) {
+        if (isFirstVideoRefreshing) {
+            kotlinx.coroutines.delay(1800)
+            isFirstVideoRefreshing = false
         }
     }
 
@@ -1066,6 +1126,7 @@ fun MicaShieldBrowserScreen(
                                 if (isSafeHttpUrl(newUrl)) {
                                     post {
                                         currentUrl = newUrl
+                                        maybeForceRefreshFirstYtWatch(newUrl, webViewRef)
                                     }
                                 }
                             }
@@ -1126,6 +1187,7 @@ fun MicaShieldBrowserScreen(
                                 super.doUpdateVisitedHistory(view, url, isReload)
                                 val u = url ?: return
                                 currentUrl = u
+                                maybeForceRefreshFirstYtWatch(u, view)
                                 val cssCode = "(function() { if (!document.getElementById('mica-shield-css')) { " +
                                     "var s = document.createElement('style'); s.id = 'mica-shield-css'; s.type = 'text/css'; " +
                                     "s.textContent = " + org.json.JSONObject.quote(MicaAdShield.COSMETIC_CSS.replace("\n", " ")) + "; " +
@@ -1279,6 +1341,7 @@ fun MicaShieldBrowserScreen(
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 super.onPageFinished(view, url)
                                 isLoading = false
+                                isFirstVideoRefreshing = false
                                 currentUrl = url.orEmpty()
                                 pageTitle = view?.title.orEmpty().ifBlank { title }
                                 canGoBack = view?.canGoBack() == true
