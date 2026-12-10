@@ -949,11 +949,11 @@ fun MicaShieldBrowserScreen(
                     title = resolved.title.ifBlank { pageTitle.ifBlank { "YouTube Video" } },
                     audio = false,
                     folder = "YouTube",
-                    artist = resolved.author.ifBlank { null },
+                    artist = resolved.author,
                     thumbUri = resolved.thumbUrl.ifBlank { null },
                     subtitleUri = resolved.subtitleUrl ?: detectedSubtitleUrl,
                     sourceVideoId = preResolvedYtStream?.first.orEmpty(),
-                    httpUserAgent = resolved.userAgent.ifBlank { null },
+                    streamUserAgent = resolved.userAgent,
                 )
                 item to ytCurrentTimeMs
             } else {
