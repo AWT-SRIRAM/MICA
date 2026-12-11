@@ -45,4 +45,16 @@ class MicaV11015FixesTest {
         assertEquals(Icons.Rounded.Whatshot, musicTabVectorFor(MusicTabIconType.TOP_HITS))
         assertEquals(Icons.Rounded.SelfImprovement, musicTabVectorFor(MusicTabIconType.RELAX))
     }
+
+    @Test
+    fun pipContinuousPlaybackAndFullBleedIsolation_coverShortsAndFullVideo() {
+        assertTrue(MicaAdShield.COSMETIC_CSS.contains("data-mica-pip-anc=\"1\""))
+        assertTrue(MicaAdShield.COSMETIC_CSS.contains("mica-pip-locked"))
+        assertTrue(MicaAdShield.COSMETIC_CSS.contains(".player-controls-background-container"))
+        assertTrue(MicaAdShield.BACKGROUND_PLAY_SCRIPT.contains("HTMLMediaElement.prototype.pause"))
+        assertTrue(MicaAdShield.BACKGROUND_PLAY_SCRIPT.contains("_micaSetPipMode"))
+        assertTrue(MicaAdShield.BACKGROUND_PLAY_SCRIPT.contains("_micaApplyPipLayout"))
+        assertTrue(MicaAdShield.BACKGROUND_PLAY_SCRIPT.contains("advanceNextFullVideoInPip"))
+        assertTrue(MicaAdShield.BACKGROUND_PLAY_SCRIPT.contains("v.loop = true"))
+    }
 }

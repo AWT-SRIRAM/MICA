@@ -162,32 +162,72 @@ object MicaAdShield {
         }
         html.mica-pip-mode,
         html.mica-pip-mode body {
-            width: 100vw !important;
-            height: 100vh !important;
+            position: fixed !important;
+            inset: 0 !important;
+            top: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            bottom: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
             min-width: 0 !important;
+            min-height: 0 !important;
+            max-width: 100% !important;
+            max-height: 100% !important;
             margin: 0 !important;
             padding: 0 !important;
             background: #000 !important;
+            background-color: #000 !important;
             overflow: hidden !important;
         }
         html.mica-pip-mode ytm-app,
+        html.mica-pip-mode .page-container,
         html.mica-pip-mode ytm-watch,
+        html.mica-pip-mode ytm-watch-flexy,
+        html.mica-pip-mode .player-size,
+        html.mica-pip-mode .player-container,
         html.mica-pip-mode #player,
         html.mica-pip-mode #player-container-id,
         html.mica-pip-mode ytm-player,
         html.mica-pip-mode #movie_player,
         html.mica-pip-mode .html5-video-player,
-        html.mica-pip-mode .html5-video-container {
+        html.mica-pip-mode .html5-video-container,
+        html.mica-pip-mode :fullscreen,
+        html.mica-pip-mode :-webkit-full-screen,
+        html.mica-pip-mode.mica-pip-locked [data-mica-pip-anc="1"] {
+            position: fixed !important;
+            inset: 0 !important;
+            top: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            bottom: 0 !important;
             transform: none !important;
             perspective: none !important;
             contain: none !important;
             filter: none !important;
-            left: 0 !important;
+            backdrop-filter: none !important;
+            will-change: auto !important;
             margin: 0 !important;
             padding: 0 !important;
-            width: 100vw !important;
-            max-width: 100vw !important;
+            border: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
+            min-width: 0 !important;
+            min-height: 0 !important;
+            max-width: 100% !important;
+            max-height: 100% !important;
+            overflow: hidden !important;
             background: #000 !important;
+            background-color: #000 !important;
+            box-shadow: none !important;
+        }
+        html.mica-pip-mode.mica-pip-locked body :not([data-mica-pip-anc="1"]):not([data-mica-pip-active="1"]) {
+            display: none !important;
+            visibility: hidden !important;
+            opacity: 0 !important;
+            width: 0 !important;
+            height: 0 !important;
+            pointer-events: none !important;
         }
         html.mica-pip-mode ytm-reel-player-header-renderer,
         html.mica-pip-mode reel-player-header-renderer,
@@ -212,11 +252,27 @@ object MicaAdShield {
         html.mica-pip-mode ytm-header-bar-renderer,
         html.mica-pip-mode #masthead-container,
         html.mica-pip-mode #player-control-overlay,
+        html.mica-pip-mode #player-control-container,
+        html.mica-pip-mode ytm-custom-control,
+        html.mica-pip-mode .player-controls-background-container,
+        html.mica-pip-mode .player-controls-background,
+        html.mica-pip-mode .ytm-player-controls-background,
         html.mica-pip-mode .player-controls-content,
         html.mica-pip-mode .player-controls-top,
+        html.mica-pip-mode .player-controls-middle,
         html.mica-pip-mode .player-controls-bottom,
+        html.mica-pip-mode .ytp-gradient-top,
+        html.mica-pip-mode .ytp-gradient-bottom,
         html.mica-pip-mode .ytp-chrome-top,
         html.mica-pip-mode .ytp-chrome-bottom,
+        html.mica-pip-mode .ytp-pause-overlay,
+        html.mica-pip-mode .ytp-cued-thumbnail-overlay,
+        html.mica-pip-mode .ytp-spinner,
+        html.mica-pip-mode .ytp-bezel,
+        html.mica-pip-mode .ytp-bezel-text-wrapper,
+        html.mica-pip-mode .ytp-ce-element,
+        html.mica-pip-mode .ytp-cards-teaser,
+        html.mica-pip-mode .ytp-watermark,
         html.mica-pip-mode .ytp-caption-window-container,
         html.mica-pip-mode .caption-window,
         html.mica-pip-mode .ytm-closed-captioning-button,
@@ -227,6 +283,8 @@ object MicaAdShield {
         html.mica-pip-mode .ytp-next-button,
         html.mica-pip-mode .ytm-autonav-bar,
         html.mica-pip-mode ytm-watch-metadata,
+        html.mica-pip-mode ytm-single-column-watch-next-results-renderer,
+        html.mica-pip-mode ytm-engagement-panel-section-list-renderer,
         html.mica-pip-mode ytm-item-section-renderer,
         html.mica-pip-mode #below,
         html.mica-pip-mode #secondary,
@@ -252,14 +310,29 @@ object MicaAdShield {
             inset: 0 !important;
             left: 0 !important;
             top: 0 !important;
-            width: 100vw !important;
-            height: 100vh !important;
-            max-width: 100vw !important;
-            max-height: 100vh !important;
+            right: 0 !important;
+            bottom: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
+            min-width: 100% !important;
+            min-height: 100% !important;
+            max-width: 100% !important;
+            max-height: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
             object-fit: contain !important;
             transform: none !important;
+            background: #000 !important;
             background-color: #000 !important;
+            opacity: 1 !important;
+            visibility: visible !important;
+            display: block !important;
+            zoom: 1 !important;
             z-index: 2147483647 !important;
+        }
+        html.mica-pip-mode video[data-mica-pip-active="1"]::-webkit-media-controls,
+        html.mica-pip-mode video[data-mica-pip-active="1"]::-webkit-media-controls-enclosure {
+            display: none !important;
         }
         html.mica-pip-mode video:not([data-mica-pip-active="1"]) {
             opacity: 0 !important;
@@ -394,6 +467,7 @@ object MicaAdShield {
                 });
             } catch (_) {}
             function stripAll() {
+                if (window._micaInPip) return;
                 var vs = document.querySelectorAll('video[disablepictureinpicture], video[disablePictureInPicture]');
                 for (var i = 0; i < vs.length; i++) {
                     vs[i].removeAttribute('disablepictureinpicture');
@@ -403,7 +477,14 @@ object MicaAdShield {
             }
             stripAll();
             try {
-                new MutationObserver(stripAll).observe(document.documentElement || document, {
+                var stripTimer = null;
+                new MutationObserver(function() {
+                    if (window._micaInPip || stripTimer) return;
+                    stripTimer = setTimeout(function() {
+                        stripTimer = null;
+                        stripAll();
+                    }, 500);
+                }).observe(document.documentElement || document, {
                     childList: true,
                     subtree: true,
                     attributes: true,
@@ -426,37 +507,337 @@ object MicaAdShield {
                     Object.defineProperty(document, 'visibilityState', { configurable: true, get: function() { return 'visible'; } });
                 } catch (_) {}
             }
+            function isPipOrTransition() {
+                return !!(
+                    window._micaInPip ||
+                    document.documentElement.classList.contains('mica-pip-mode') ||
+                    (window._micaPipTransitionUntil && Date.now() < window._micaPipTransitionUntil)
+                );
+            }
+            function hasPlayingVideo() {
+                var vs = document.querySelectorAll('video');
+                for (var i = 0; i < vs.length; i++) {
+                    if (!vs[i].paused && !vs[i].ended && vs[i].readyState >= 2) return true;
+                }
+                return false;
+            }
             ['visibilitychange', 'webkitvisibilitychange', 'pagehide', 'freeze'].forEach(function(evt) {
                 window.addEventListener(evt, function(e) { e.stopImmediatePropagation(); }, true);
                 document.addEventListener(evt, function(e) { e.stopImmediatePropagation(); }, true);
             });
-            window.addEventListener('blur', function(e) {
-                if (document.documentElement.classList.contains('mica-pip-mode')) {
-                    e.stopImmediatePropagation();
-                }
-            }, true);
+            ['blur', 'focusout'].forEach(function(evt) {
+                window.addEventListener(evt, function(e) {
+                    var ae = document.activeElement;
+                    var isInput = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable);
+                    if (!isInput && (isPipOrTransition() || hasPlayingVideo())) {
+                        e.stopImmediatePropagation();
+                    }
+                }, true);
+            });
             try {
                 Document.prototype.hasFocus = function() { return true; };
             } catch (_) {}
+
+            // Block unwanted programmatic pauses from YouTube/Chromium during PiP & PiP transitions
+            try {
+                var _origPause = HTMLMediaElement.prototype.pause;
+                window._micaOrigPause = _origPause;
+                HTMLMediaElement.prototype.pause = function() {
+                    if (
+                        this.tagName === 'VIDEO' &&
+                        isPipOrTransition() &&
+                        !window._micaAllowPause &&
+                        !window._micaUserPaused &&
+                        !this.ended &&
+                        this.readyState >= 2 &&
+                        (!window._micaActivePipVideo || this === window._micaActivePipVideo)
+                    ) {
+                        return;
+                    }
+                    return _origPause.apply(this, arguments);
+                };
+            } catch (_) {}
+
+            try {
+                if (navigator.mediaSession && typeof navigator.mediaSession.setActionHandler === 'function') {
+                    var _origSetAction = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession);
+                    navigator.mediaSession.setActionHandler = function(action, handler) {
+                        if (action === 'pause' && typeof handler === 'function') {
+                            return _origSetAction(action, function() {
+                                if (isPipOrTransition() && !window._micaUserPaused) return;
+                                return handler.apply(this, arguments);
+                            });
+                        }
+                        return _origSetAction(action, handler);
+                    };
+                }
+            } catch (_) {}
+
+            function forcePlaySafe(v) {
+                if (!v || window._micaUserPaused) return;
+                try {
+                    var p = v.play();
+                    if (p && typeof p.catch === 'function') {
+                        p.catch(function() {});
+                    }
+                } catch (_) {}
+            }
+
+            function pinVideoInlineStyle(v) {
+                if (!v) return;
+                try {
+                    if (v._micaSavedStyle === undefined) {
+                        v._micaSavedStyle = v.getAttribute('style') || '';
+                    }
+                    v.style.setProperty('position', 'fixed', 'important');
+                    v.style.setProperty('inset', '0', 'important');
+                    v.style.setProperty('top', '0', 'important');
+                    v.style.setProperty('left', '0', 'important');
+                    v.style.setProperty('right', '0', 'important');
+                    v.style.setProperty('bottom', '0', 'important');
+                    v.style.setProperty('width', '100%', 'important');
+                    v.style.setProperty('height', '100%', 'important');
+                    v.style.setProperty('min-width', '100%', 'important');
+                    v.style.setProperty('min-height', '100%', 'important');
+                    v.style.setProperty('max-width', '100%', 'important');
+                    v.style.setProperty('max-height', '100%', 'important');
+                    v.style.setProperty('margin', '0', 'important');
+                    v.style.setProperty('padding', '0', 'important');
+                    v.style.setProperty('transform', 'none', 'important');
+                    v.style.setProperty('object-fit', 'contain', 'important');
+                    v.style.setProperty('background', '#000', 'important');
+                    v.style.setProperty('opacity', '1', 'important');
+                    v.style.setProperty('visibility', 'visible', 'important');
+                    v.style.setProperty('display', 'block', 'important');
+                    v.style.setProperty('z-index', '2147483647', 'important');
+                } catch (_) {}
+            }
+
+            function restoreVideoInlineStyles() {
+                try {
+                    var vs = document.querySelectorAll('video');
+                    for (var i = 0; i < vs.length; i++) {
+                        var v = vs[i];
+                        if (v._micaSavedStyle !== undefined) {
+                            if (v._micaSavedStyle) v.setAttribute('style', v._micaSavedStyle);
+                            else v.removeAttribute('style');
+                            delete v._micaSavedStyle;
+                        }
+                        v.removeAttribute('data-mica-pip-active');
+                    }
+                    var ancs = document.querySelectorAll('[data-mica-pip-anc="1"]');
+                    for (var j = 0; j < ancs.length; j++) {
+                        ancs[j].removeAttribute('data-mica-pip-anc');
+                    }
+                } catch (_) {}
+            }
+
             window._micaMarkActivePipVideo = function() {
                 var all = document.querySelectorAll('video');
-                var active = document.querySelector('ytm-reel-video-renderer[is-active] video, reel-video-in-sequence-new[is-active] video, #movie_player video.html5-main-video, ytm-player video.html5-main-video');
-                if (!active) {
-                    var bestArea = -1;
-                    for (var i = 0; i < all.length; i++) {
-                        var v = all[i];
-                        if (!v.paused && !v.ended) { active = v; break; }
-                        var r = v.getBoundingClientRect();
-                        var area = r.width * r.height;
-                        if (area > bestArea) { bestArea = area; active = v; }
+                var active = null;
+                var isShorts = window.location.pathname.indexOf('/shorts') !== -1;
+                for (var i = 0; i < all.length; i++) {
+                    if (!all[i].paused && !all[i].ended && all[i].readyState >= 2) {
+                        active = all[i];
+                        break;
                     }
                 }
+                if (!active && isShorts) {
+                    active = document.querySelector('ytm-reel-video-renderer[is-active] video, reel-video-in-sequence-new[is-active] video');
+                }
+                if (!active) {
+                    active = document.querySelector('#movie_player video.html5-main-video, ytm-player video.html5-main-video, #shorts-player video, ytm-shorts-player video');
+                }
+                if (!active) {
+                    var bestArea = -1;
+                    for (var k = 0; k < all.length; k++) {
+                        var v = all[k];
+                        var r = v.getBoundingClientRect();
+                        var area = Math.max(0, r.width) * Math.max(0, r.height);
+                        if (area > bestArea || (!active && v.readyState >= 1)) {
+                            bestArea = area;
+                            active = v;
+                        }
+                    }
+                }
+                window._micaActivePipVideo = active;
                 for (var j = 0; j < all.length; j++) {
                     if (all[j] === active) all[j].setAttribute('data-mica-pip-active', '1');
                     else all[j].removeAttribute('data-mica-pip-active');
                 }
+                var prevAnc = document.querySelectorAll('[data-mica-pip-anc="1"]');
+                for (var a = 0; a < prevAnc.length; a++) {
+                    prevAnc[a].removeAttribute('data-mica-pip-anc');
+                }
+                if (active) {
+                    var el = active.parentElement;
+                    while (el && el !== document.documentElement) {
+                        el.setAttribute('data-mica-pip-anc', '1');
+                        el = el.parentElement;
+                    }
+                }
                 return active;
             };
+
+            window._micaApplyPipLayout = function() {
+                try {
+                    var v = window._micaMarkActivePipVideo();
+                    document.documentElement.classList.add('mica-pip-mode');
+                    if (v) {
+                        document.documentElement.classList.add('mica-pip-locked');
+                        pinVideoInlineStyle(v);
+                        if (window.location.pathname.indexOf('/shorts') !== -1) {
+                            v.loop = true;
+                        }
+                        if (v.videoWidth > 0 && v.videoHeight > 0 && window.MicaSniffer && window.MicaSniffer.onVideoPlaybackState) {
+                            var isShortsNow = window.location.pathname.indexOf('/shorts') !== -1;
+                            var playingNow = (!v.paused && !v.ended) || (window._micaInPip && !window._micaUserPaused);
+                            window.MicaSniffer.onVideoPlaybackState(playingNow, isShortsNow || v.videoHeight > v.videoWidth, v.videoWidth, v.videoHeight);
+                        }
+                    }
+                    var vp = document.querySelector('meta[name="viewport"]');
+                    if (vp) {
+                        if (window._micaSavedViewport === undefined) {
+                            window._micaSavedViewport = vp.getAttribute('content') || '';
+                        }
+                        vp.setAttribute('content', 'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no');
+                    }
+                    try {
+                        window.scrollTo(0, 0);
+                        document.documentElement.scrollTop = 0;
+                        document.documentElement.scrollLeft = 0;
+                        if (document.body) {
+                            document.body.scrollTop = 0;
+                            document.body.scrollLeft = 0;
+                        }
+                    } catch (_) {}
+                    return v;
+                } catch (_) {
+                    return null;
+                }
+            };
+
+            function advanceNextFullVideoInPip() {
+                var now = Date.now();
+                if (window._micaLastEndedAdvanceAt && now - window._micaLastEndedAdvanceAt < 4000) return;
+                window._micaLastEndedAdvanceAt = now;
+                try {
+                    var mp = document.getElementById('movie_player') || document.querySelector('ytm-player');
+                    if (mp && typeof mp.nextVideo === 'function') {
+                        mp.nextVideo();
+                        return;
+                    }
+                    var nextBtn = document.querySelector('.ytp-next-button, button[aria-label*="Next video" i], a.ytp-next-button');
+                    if (nextBtn) {
+                        nextBtn.click();
+                        return;
+                    }
+                    var nextLink = document.querySelector('ytm-compact-video-renderer a[href*="/watch"], ytm-video-with-context-renderer a[href*="/watch"], a[href*="/watch?v="]');
+                    if (nextLink) {
+                        nextLink.click();
+                    }
+                } catch (_) {}
+            }
+
+            function pipWatchdogTick() {
+                if (!window._micaInPip) return;
+                try {
+                    var v = window._micaActivePipVideo;
+                    if (!v || !v.isConnected) {
+                        v = window._micaApplyPipLayout();
+                    } else if (
+                        v.style.width !== '100%' ||
+                        v.style.height !== '100%' ||
+                        (v.style.left !== '0px' && v.style.left !== '0') ||
+                        (v.style.top !== '0px' && v.style.top !== '0')
+                    ) {
+                        pinVideoInlineStyle(v);
+                    }
+                    if (!v) return;
+                    var isShorts = window.location.pathname.indexOf('/shorts') !== -1;
+                    if (!isShorts) {
+                        // O(1) ID lookup for mid-roll ads during full-video PiP (zero DOM tree scans)
+                        var mp = document.getElementById('movie_player');
+                        if (mp && (mp.classList.contains('ad-showing') || mp.classList.contains('ad-interrupting'))) {
+                            v.muted = true;
+                            if (isFinite(v.duration) && v.duration > 0.15 && v.currentTime < v.duration - 0.25) {
+                                v.currentTime = v.duration;
+                            }
+                            var skipBtn = mp.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button');
+                            if (skipBtn) { try { skipBtn.click(); } catch (_) {} }
+                            return;
+                        } else if (v.muted && !window._micaUserMuted && v.playbackRate > 4.0) {
+                            v.playbackRate = 1.0;
+                            v.muted = false;
+                        }
+                    }
+                    if (isShorts) {
+                        if (!v.loop) v.loop = true;
+                        if (v.ended || (isFinite(v.duration) && v.duration > 0.5 && v.currentTime >= v.duration - 0.15 && v.paused)) {
+                            v.currentTime = 0;
+                            forcePlaySafe(v);
+                            return;
+                        }
+                    } else if (v.ended) {
+                        if (!window._micaVideoEndedAt) {
+                            window._micaVideoEndedAt = Date.now();
+                        } else if (Date.now() - window._micaVideoEndedAt >= 1200) {
+                            window._micaVideoEndedAt = 0;
+                            advanceNextFullVideoInPip();
+                        }
+                        return;
+                    } else {
+                        window._micaVideoEndedAt = 0;
+                    }
+                    if (v.paused && !v.ended && !window._micaUserPaused) {
+                        if (!isShorts) {
+                            // Only scan for "Continue watching?" dialog if video actually paused
+                            var confirmBtns = document.querySelectorAll('ytm-confirm-dialog-renderer button, .yt-confirm-dialog-renderer button');
+                            for (var c = 0; c < confirmBtns.length; c++) {
+                                var txt = (confirmBtns[c].textContent || '').trim().toLowerCase();
+                                if (txt === 'yes' || txt.indexOf('continue') !== -1) {
+                                    try { confirmBtns[c].click(); } catch (_) {}
+                                }
+                            }
+                        }
+                        forcePlaySafe(v);
+                    }
+                } catch (_) {}
+            }
+
+            window._micaSetPipMode = function(enabled) {
+                window._micaInPip = !!enabled;
+                if (enabled) {
+                    window._micaUserPaused = false;
+                    window._micaPipTransitionUntil = Date.now() + 2500;
+                    var v = window._micaApplyPipLayout();
+                    if (v && v.paused && !v.ended) {
+                        forcePlaySafe(v);
+                    }
+                    if (!window._micaPipWatchdogId) {
+                        window._micaPipWatchdogId = setInterval(pipWatchdogTick, 1000);
+                    }
+                } else {
+                    window._micaPipTransitionUntil = 0;
+                    window._micaVideoEndedAt = 0;
+                    if (window._micaPipWatchdogId) {
+                        clearInterval(window._micaPipWatchdogId);
+                        window._micaPipWatchdogId = null;
+                    }
+                    document.documentElement.classList.remove('mica-pip-mode');
+                    document.documentElement.classList.remove('mica-pip-locked');
+                    restoreVideoInlineStyles();
+                    try {
+                        var vp = document.querySelector('meta[name="viewport"]');
+                        if (vp && window._micaSavedViewport !== undefined) {
+                            if (window._micaSavedViewport) vp.setAttribute('content', window._micaSavedViewport);
+                            delete window._micaSavedViewport;
+                        }
+                        window.dispatchEvent(new Event('resize'));
+                    } catch (_) {}
+                }
+            };
+
             window._micaPipSeek = function(deltaSec) {
                 var v = window._micaMarkActivePipVideo();
                 if (!v || !isFinite(v.duration)) return;
@@ -468,28 +849,76 @@ object MicaAdShield {
                 try {
                     if (v.paused) {
                         window._micaUserPaused = false;
-                        v.play();
+                        forcePlaySafe(v);
                     } else {
                         window._micaUserPaused = true;
-                        v.pause();
+                        window._micaAllowPause = true;
+                        try {
+                            if (window._micaOrigPause) window._micaOrigPause.call(v);
+                            else v.pause();
+                        } finally {
+                            window._micaAllowPause = false;
+                        }
                     }
                 } catch (_) {}
             };
+
             document.addEventListener('play', function(e) {
                 var t = e.target;
                 if (!t || t.tagName !== 'VIDEO') return;
                 window._micaUserPaused = false;
-                window._micaMarkActivePipVideo();
+                window._micaVideoEndedAt = 0;
+                if (window._micaInPip) window._micaApplyPipLayout();
+                else window._micaMarkActivePipVideo();
             }, true);
+
+            ['loadeddata', 'canplay'].forEach(function(evt) {
+                document.addEventListener(evt, function(e) {
+                    var t = e.target;
+                    if (!t || t.tagName !== 'VIDEO') return;
+                    if (window._micaInPip && !window._micaUserPaused) {
+                        window._micaApplyPipLayout();
+                        if (t.paused) forcePlaySafe(t);
+                    }
+                }, true);
+            });
+
+            document.addEventListener('ended', function(e) {
+                var t = e.target;
+                if (!t || t.tagName !== 'VIDEO') return;
+                if (!window._micaInPip || window._micaUserPaused) return;
+                if (window.location.pathname.indexOf('/shorts') !== -1) {
+                    try {
+                        t.loop = true;
+                        t.currentTime = 0;
+                        forcePlaySafe(t);
+                    } catch (_) {}
+                } else {
+                    window._micaVideoEndedAt = Date.now();
+                }
+            }, true);
+
             document.addEventListener('pause', function(e) {
                 var t = e.target;
                 if (!t || t.tagName !== 'VIDEO') return;
-                if (!window._micaUserPaused && document.documentElement.classList.contains('mica-pip-mode')) {
-                    setTimeout(function() {
-                        try { if (t.paused && !t.ended && !window._micaUserPaused) t.play(); } catch (_) {}
-                    }, 40);
+                if (!window._micaUserPaused && !window._micaAllowPause && isPipOrTransition()) {
+                    [40, 180, 500].forEach(function(delayMs) {
+                        setTimeout(function() {
+                            try {
+                                if (isPipOrTransition() && t.paused && !t.ended && !window._micaUserPaused) {
+                                    forcePlaySafe(t);
+                                }
+                            } catch (_) {}
+                        }, delayMs);
+                    });
                 }
             }, true);
+
+            window.addEventListener('resize', function() {
+                if (window._micaInPip) {
+                    window._micaApplyPipLayout();
+                }
+            });
         })();
     """.trimIndent()
 
@@ -621,11 +1050,15 @@ object MicaAdShield {
                     if (window.MicaSniffer && window.MicaSniffer.onVideoPlaybackState) {
                         var isPlayingNow = !!(video && !video.paused && !video.ended && video.readyState >= 2);
                         var isShortsPath = window.location.pathname.indexOf('/shorts') !== -1;
-                        var isPortraitNow = isShortsPath || !!(video && (video.videoHeight || 0) > (video.videoWidth || 0));
-                        if (isPlayingNow !== window._micaLastPlayingState || isPortraitNow !== window._micaLastPortraitState) {
+                        var vW = (video && video.videoWidth) ? video.videoWidth : 0;
+                        var vH = (video && video.videoHeight) ? video.videoHeight : 0;
+                        var isPortraitNow = isShortsPath || (vH > vW);
+                        if (isPlayingNow !== window._micaLastPlayingState || isPortraitNow !== window._micaLastPortraitState || vW !== window._micaLastVideoW || vH !== window._micaLastVideoH) {
                             window._micaLastPlayingState = isPlayingNow;
                             window._micaLastPortraitState = isPortraitNow;
-                            window.MicaSniffer.onVideoPlaybackState(isPlayingNow, isPortraitNow);
+                            window._micaLastVideoW = vW;
+                            window._micaLastVideoH = vH;
+                            window.MicaSniffer.onVideoPlaybackState(isPlayingNow, isPortraitNow, vW, vH);
                         }
                     }
                 } catch (_) {}
@@ -671,12 +1104,29 @@ data class DetectedStream(
 private class BackgroundPlayWebView(
     context: Context,
     private val allowBackground: () -> Boolean,
+    private val onPipSizeChanged: (WebView) -> Unit = {},
 ) : WebView(context) {
     override fun onWindowVisibilityChanged(visibility: Int) {
         if (allowBackground() && visibility != android.view.View.VISIBLE) {
             super.onWindowVisibilityChanged(android.view.View.VISIBLE)
         } else {
             super.onWindowVisibilityChanged(visibility)
+        }
+    }
+
+    override fun dispatchWindowVisibilityChanged(visibility: Int) {
+        if (allowBackground() && visibility != android.view.View.VISIBLE) {
+            super.dispatchWindowVisibilityChanged(android.view.View.VISIBLE)
+        } else {
+            super.dispatchWindowVisibilityChanged(visibility)
+        }
+    }
+
+    override fun onVisibilityChanged(changedView: android.view.View, visibility: Int) {
+        if (allowBackground() && visibility != android.view.View.VISIBLE) {
+            super.onVisibilityChanged(changedView, android.view.View.VISIBLE)
+        } else {
+            super.onVisibilityChanged(changedView, visibility)
         }
     }
 
@@ -687,6 +1137,19 @@ private class BackgroundPlayWebView(
             super.onWindowFocusChanged(hasWindowFocus)
         }
     }
+
+    override fun onPause() {
+        if (!allowBackground()) {
+            super.onPause()
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        super.onSizeChanged(w, h, ow, oh)
+        if (w > 0 && h > 0 && (w != ow || h != oh)) {
+            onPipSizeChanged(this)
+        }
+    }
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -695,16 +1158,19 @@ fun MicaShieldBrowserScreen(
     initialUrl: String,
     title: String,
     isInPip: Boolean = false,
-    onVideoPlaybackStateChanged: (playing: Boolean, isPortrait: Boolean) -> Unit = { _, _ -> },
+    onVideoPlaybackStateChanged: (playing: Boolean, isPortrait: Boolean, videoWidth: Int, videoHeight: Int) -> Unit = { _, _, _, _ -> },
     onVideoSourceRectChanged: (android.graphics.Rect) -> Unit = {},
     onRegisterPipControl: ((String) -> Unit) -> Unit = {},
     onRegisterPipPrepare: (() -> Unit) -> Unit = {},
+    onRegisterPipTransition: (() -> Unit) -> Unit = {},
+    onRegisterPipModeChanged: ((Boolean) -> Unit) -> Unit = {},
     onRequestEnterPip: () -> Unit = {},
     onBack: () -> Unit,
     onPlayInMica: (MediaItem) -> Unit,
 ) {
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     val latestIsInPip by androidx.compose.runtime.rememberUpdatedState(isInPip)
+    val inPipRef = remember { java.util.concurrent.atomic.AtomicBoolean(isInPip) }
     var currentUrl by remember { mutableStateOf(initialUrl) }
     var pageTitle by remember { mutableStateOf(title) }
     var blockedCount by remember { mutableIntStateOf(0) }
@@ -778,7 +1244,7 @@ fun MicaShieldBrowserScreen(
         autoLaunchedStreamUrl = stream.url
         // Immediately pause and mute all HTML5 audio/video inside WebView to prevent dual audio!
         webViewRef?.evaluateJavascript(
-            "document.querySelectorAll('video, audio').forEach(function(el) { el.pause(); el.muted = true; });",
+            "window._micaAllowPause=true;document.querySelectorAll('video, audio').forEach(function(el) { el.pause(); el.muted = true; });window._micaAllowPause=false;",
             null
         )
         val cleanTitle = (stream.title.ifBlank { pageTitle })
@@ -808,7 +1274,7 @@ fun MicaShieldBrowserScreen(
         lastResolvedUrl = rawUrl
         // Immediately pause and mute all HTML5 audio/video inside WebView to prevent dual audio!
         webViewRef?.evaluateJavascript(
-            "document.querySelectorAll('video, audio').forEach(function(el) { el.pause(); el.muted = true; });",
+            "window._micaAllowPause=true;document.querySelectorAll('video, audio').forEach(function(el) { el.pause(); el.muted = true; });window._micaAllowPause=false;",
             null
         )
         scope.launch {
@@ -938,59 +1404,59 @@ fun MicaShieldBrowserScreen(
         }
     }
 
-    fun triggerBraveStylePip() {
-        if (fullscreenView != null) {
-            browserActivity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            onRequestEnterPip()
-            return
-        }
-        pendingPipAfterFullscreen = true
-        autoEnteredFullscreenForPip = true
-        webViewRef?.evaluateJavascript(
-            """
-            (function(){
-                try {
-                    var v = (window._micaMarkActivePipVideo && window._micaMarkActivePipVideo()) || document.querySelector('video');
-                    if (v) { v.removeAttribute('disablepictureinpicture'); try { v.disablePictureInPicture = false; } catch(_){} }
-                    var fsBtn = document.querySelector('.ytp-fullscreen-button, button.fullscreen-icon, button[aria-label*="Full screen" i], button[aria-label*="Enter full screen" i]');
-                    if (fsBtn) { try { fsBtn.click(); } catch(_){} }
-                    if (!document.fullscreenElement && !document.webkitFullscreenElement && v) {
-                        if (v.requestFullscreen) v.requestFullscreen();
-                        else if (v.webkitRequestFullscreen) v.webkitRequestFullscreen();
-                        else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
-                    }
-                } catch(_){}
-            })();
-            """.trimIndent(),
-            null,
-        )
-        scope.launch {
-            kotlinx.coroutines.delay(250)
-            if (pendingPipAfterFullscreen) {
-                pendingPipAfterFullscreen = false
-                onRequestEnterPip()
-            }
-        }
-    }
-
-    androidx.compose.runtime.LaunchedEffect(isInPip, currentUrl) {
-        if (isInPip) {
+    fun applyNativePipState(inPipNow: Boolean) {
+        inPipRef.set(inPipNow)
+        val wv = webViewRef
+        if (inPipNow) {
             wasInPip = true
             browserActivity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            webViewRef?.scrollTo(0, 0)
-            webViewRef?.onResume()
-            webViewRef?.resumeTimers()
+            wv?.settings?.useWideViewPort = false
+            wv?.scrollTo(0, 0)
+            wv?.onResume()
+            wv?.resumeTimers()
         } else if (wasInPip) {
             wasInPip = false
+            wv?.settings?.useWideViewPort = true
             if (autoEnteredFullscreenForPip) {
                 autoEnteredFullscreenForPip = false
                 if (fullscreenView != null) exitFullscreen()
             }
         }
-        webViewRef?.evaluateJavascript(
-            "(function(){window._micaInPip=$isInPip;document.documentElement.classList.toggle('mica-pip-mode', $isInPip);if($isInPip){if(window._micaMarkActivePipVideo){var v=window._micaMarkActivePipVideo();if(v&&v.paused&&!v.ended&&!window._micaUserPaused){try{v.play();}catch(_){}}};}})();",
+        wv?.evaluateJavascript(
+            "(function(){if(window._micaSetPipMode){window._micaSetPipMode($inPipNow);}else{window._micaInPip=$inPipNow;document.documentElement.classList.toggle('mica-pip-mode', $inPipNow);}})();",
             null,
         )
+        if (inPipNow) {
+            wv?.postDelayed({
+                if (inPipRef.get() || latestIsInPip) {
+                    wv.scrollTo(0, 0)
+                    wv.evaluateJavascript(
+                        "(function(){if(window._micaApplyPipLayout){window._micaApplyPipLayout();}})();",
+                        null,
+                    )
+                }
+            }, 180L)
+        }
+    }
+
+    fun armPipTransitionGuard() {
+        val wv = webViewRef ?: return
+        wv.onResume()
+        wv.resumeTimers()
+        wv.evaluateJavascript(
+            "(function(){window._micaUserPaused=false;window._micaPipTransitionUntil=Date.now()+4000;if(window._micaMarkActivePipVideo){window._micaMarkActivePipVideo();}})();",
+            null,
+        )
+    }
+
+    fun triggerBraveStylePip() {
+        browserActivity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        armPipTransitionGuard()
+        onRequestEnterPip()
+    }
+
+    androidx.compose.runtime.LaunchedEffect(isInPip, currentUrl) {
+        applyNativePipState(isInPip)
     }
 
     androidx.compose.runtime.LaunchedEffect(webViewRef) {
@@ -1004,6 +1470,8 @@ fun MicaShieldBrowserScreen(
             if (js != null) webViewRef?.evaluateJavascript(js, null)
         }
         onRegisterPipPrepare { triggerBraveStylePip() }
+        onRegisterPipTransition { armPipTransitionGuard() }
+        onRegisterPipModeChanged { inPipNow -> applyNativePipState(inPipNow) }
     }
 
     androidx.compose.runtime.LaunchedEffect(isShorts, fullscreenView, isInPip) {
@@ -1034,7 +1502,7 @@ fun MicaShieldBrowserScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (isShorts) Color.Black else Color(0xFF0A0E1A))
+            .background(if (isShorts || isInPip || fullscreenView != null) Color.Black else Color(0xFF0A0E1A))
             .then(
                 if (fullscreenView != null || isInPip) Modifier
                 else Modifier.statusBarsPadding().navigationBarsPadding()
@@ -1042,7 +1510,7 @@ fun MicaShieldBrowserScreen(
     ) {
         Column(Modifier.fillMaxSize()) {
             // Linear Top Bar: Back | URL | Refresh | X (hidden on YouTube Shorts and PiP for full screen)
-            if (!isShorts && !isInPip) {
+            if (!isShorts && !isInPip && fullscreenView == null) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1131,7 +1599,7 @@ fun MicaShieldBrowserScreen(
             }
 
             // Web Loading Progress
-            if (isLoading && loadingProgress in 1..99) {
+            if (!isInPip && isLoading && loadingProgress in 1..99) {
                 LinearProgressIndicator(
                     progress = { loadingProgress / 100f },
                     modifier = Modifier.fillMaxWidth().height(2.5.dp),
@@ -1143,10 +1611,23 @@ fun MicaShieldBrowserScreen(
             // Embedded Android WebView
             AndroidView(
                 factory = { ctx ->
-                    BackgroundPlayWebView(ctx) {
-                        val prefs = Store.prefs(ctx)
-                        prefs.getBoolean("background", true) || prefs.getBoolean("auto_pip", true)
-                    }.apply {
+                    BackgroundPlayWebView(
+                        context = ctx,
+                        allowBackground = {
+                            val prefs = Store.prefs(ctx)
+                            prefs.getBoolean("background", true) || prefs.getBoolean("auto_pip", true)
+                        },
+                        onPipSizeChanged = { wv ->
+                            if (inPipRef.get() || latestIsInPip) {
+                                wv.scrollTo(0, 0)
+                                wv.evaluateJavascript(
+                                    "(function(){if(window._micaApplyPipLayout){window._micaApplyPipLayout();}})();",
+                                    null,
+                                )
+                            }
+                        },
+                    ).apply {
+                        setBackgroundColor(android.graphics.Color.BLACK)
                         if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
                             runCatching {
                                 androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
@@ -1255,8 +1736,8 @@ fun MicaShieldBrowserScreen(
                             }
 
                             @JavascriptInterface
-                            fun onVideoPlaybackState(playing: Boolean, isPortrait: Boolean) {
-                                post { onVideoPlaybackStateChanged(playing, isPortrait) }
+                            fun onVideoPlaybackState(playing: Boolean, isPortrait: Boolean, videoWidth: Int, videoHeight: Int) {
+                                post { onVideoPlaybackStateChanged(playing, isPortrait, videoWidth, videoHeight) }
                             }
 
                             @JavascriptInterface
@@ -1303,10 +1784,11 @@ fun MicaShieldBrowserScreen(
                                     "(document.head || document.documentElement).appendChild(s); } })();"
                                 view?.evaluateJavascript(cssCode, null)
                                 view?.evaluateJavascript(MicaAdShield.DISABLE_PIP_STRIPPER_SCRIPT, null)
+                                view?.evaluateJavascript(MicaAdShield.BACKGROUND_PLAY_SCRIPT, null)
                                 view?.evaluateJavascript(MicaAdShield.YOUTUBE_SKIP_SCRIPT, null)
                                 if (latestIsInPip) {
                                     view?.evaluateJavascript(
-                                        "(function(){document.documentElement.classList.add('mica-pip-mode');if(window._micaMarkActivePipVideo){window._micaMarkActivePipVideo();}})();",
+                                        "(function(){if(window._micaSetPipMode){window._micaSetPipMode(true);}else{document.documentElement.classList.add('mica-pip-mode');if(window._micaMarkActivePipVideo){window._micaMarkActivePipVideo();}}})();",
                                         null,
                                     )
                                 }
@@ -1444,6 +1926,7 @@ fun MicaShieldBrowserScreen(
                                     "} })();"
                                 view?.evaluateJavascript(earlyCss, null)
                                 view?.evaluateJavascript(MicaAdShield.DISABLE_PIP_STRIPPER_SCRIPT, null)
+                                view?.evaluateJavascript(MicaAdShield.BACKGROUND_PLAY_SCRIPT, null)
                                 view?.evaluateJavascript(MicaAdShield.YOUTUBE_SKIP_SCRIPT, null)
                                 view?.evaluateJavascript(spaUrlSyncJs, null)
                                 view?.evaluateJavascript(buildYtQualityJs(ytQuality), null)
@@ -1472,7 +1955,14 @@ fun MicaShieldBrowserScreen(
 
                                 // Inject YouTube skip script (keep preferred quality on onPageStarted only so SPA nav doesn't reset captions)
                                 view?.evaluateJavascript(MicaAdShield.DISABLE_PIP_STRIPPER_SCRIPT, null)
+                                view?.evaluateJavascript(MicaAdShield.BACKGROUND_PLAY_SCRIPT, null)
                                 view?.evaluateJavascript(MicaAdShield.YOUTUBE_SKIP_SCRIPT, null)
+                                if (latestIsInPip) {
+                                    view?.evaluateJavascript(
+                                        "(function(){if(window._micaSetPipMode){window._micaSetPipMode(true);}})();",
+                                        null,
+                                    )
+                                }
 
                                 // Inject HTML5 video, iframe & subtitle track listener for anime & cartoons (ReaperClubz)
                                 val videoSniffScript = """
@@ -1494,6 +1984,12 @@ fun MicaShieldBrowserScreen(
                                                 st.type = 'text/css';
                                                 st.textContent = ${org.json.JSONObject.quote(MicaAdShield.COSMETIC_CSS.replace("\n", " "))};
                                                 (document.head || document.documentElement).appendChild(st);
+                                            }
+                                            if (window._micaInPip && window._micaApplyPipLayout) {
+                                                var nv = window._micaApplyPipLayout();
+                                                if (nv && nv.paused && !window._micaUserPaused) {
+                                                    try { nv.play(); } catch (_) {}
+                                                }
                                             }
                                         });
                                         function getCleanPageTitle() {
@@ -1624,7 +2120,7 @@ fun MicaShieldBrowserScreen(
 
         // Animated Stream Sniffer Floating Banner: "▶ Play in Mica Video Player"
         AnimatedVisibility(
-            visible = detectedStream != null,
+            visible = !isInPip && detectedStream != null,
             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
             exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
             modifier = Modifier
@@ -1656,7 +2152,7 @@ fun MicaShieldBrowserScreen(
                             )
                             // Immediately pause and mute all HTML5 audio/video inside WebView to prevent dual audio!
                             webViewRef?.evaluateJavascript(
-                                "document.querySelectorAll('video, audio').forEach(function(el) { el.pause(); el.muted = true; });",
+                                "window._micaAllowPause=true;document.querySelectorAll('video, audio').forEach(function(el) { el.pause(); el.muted = true; });window._micaAllowPause=false;",
                                 null
                             )
                             onPlayInMica(mediaItem)
@@ -1706,7 +2202,7 @@ fun MicaShieldBrowserScreen(
 
         // Animated Resolving Stream Indicator: "Opening in MICA Video Player..."
         AnimatedVisibility(
-            visible = isResolvingStream,
+            visible = !isInPip && isResolvingStream,
             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
             exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
             modifier = Modifier

@@ -120,8 +120,12 @@ class MainActivity : ComponentActivity() {
     var activeBrowserUrl by mutableStateOf<Pair<String, String>?>(null)
     var browserVideoPlaying by mutableStateOf(false)
     var browserVideoPortrait by mutableStateOf(false)
+    var browserVideoWidth by mutableIntStateOf(0)
+    var browserVideoHeight by mutableIntStateOf(0)
     var browserPipControl: ((String) -> Unit)? = null
     var browserPipPrepare: (() -> Unit)? = null
+    var browserPipTransition: (() -> Unit)? = null
+    var browserPipModeChanged: ((Boolean) -> Unit)? = null
     private val pipControlAction = "app.mica.ACTION_PIP_CONTROL"
     private val pipControlReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -954,7 +958,13 @@ class MainActivity : ComponentActivity() {
         service?.refreshVideoLayoutAfterPip()
     }
 
-    override fun onPause() { service?.endTemporarySpeed(); super.onPause() }
+    override fun onPause() {
+        service?.endTemporarySpeed()
+        if (activeBrowserUrl != null && !showPlayer && browserVideoPlaying) {
+            browserPipTransition?.invoke()
+        }
+        super.onPause()
+    }
 
     override fun onStart() {
         super.onStart()
@@ -1012,6 +1022,9 @@ class MainActivity : ComponentActivity() {
         service?.endTemporarySpeed()
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPip = isInPictureInPictureMode
+        if (activeBrowserUrl != null && !showPlayer) {
+            browserPipModeChanged?.invoke(isInPictureInPictureMode)
+        }
         service?.refreshVideoLayoutAfterPip()
         service?.updateSubtitlePlacement(playerControlsVisible && !isInPictureInPictureMode, isInPictureInPictureMode)
     }
@@ -1027,15 +1040,19 @@ class MainActivity : ComponentActivity() {
         return RemoteAction(android.graphics.drawable.Icon.createWithResource(this, iconRes), title, title, pending)
     }
 
+    private fun resolvePipAspectRatio(video: PlayerState?): Float = when {
+        showPlayer && video != null && video.videoWidth > 0 && video.videoHeight > 0 ->
+            video.videoWidth.toFloat() / video.videoHeight
+        activeBrowserUrl != null && !showPlayer && browserVideoWidth > 0 && browserVideoHeight > 0 ->
+            browserVideoWidth.toFloat() / browserVideoHeight
+        activeBrowserUrl != null && !showPlayer && (browserVideoPortrait || activeBrowserUrl?.first?.contains("/shorts", ignoreCase = true) == true) ->
+            9f / 16f
+        else -> 16f / 9f
+    }
+
     private fun buildPipParams(autoEnter: Boolean): PictureInPictureParams {
         val video = service?.state?.value
-        val isPlayingNow = if (showPlayer) video?.playing == true else browserVideoPlaying
-        val ratio = when {
-            showPlayer && video != null && video.videoWidth > 0 && video.videoHeight > 0 ->
-                video.videoWidth.toFloat() / video.videoHeight
-            activeBrowserUrl != null && !showPlayer && (browserVideoPortrait || activeBrowserUrl?.first?.contains("/shorts", ignoreCase = true) == true) -> 9f / 16f
-            else -> 16f / 9f
-        }
+        val ratio = resolvePipAspectRatio(video)
         val builder = PictureInPictureParams.Builder()
             .setAspectRatio(Rational((ratio.coerceIn(0.42f, 2.39f) * 1000).toInt(), 1000))
             .setActions(emptyList())
@@ -1049,7 +1066,7 @@ class MainActivity : ComponentActivity() {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.setAutoEnterEnabled(autoEnter)
-            builder.setSeamlessResizeEnabled(true)
+            builder.setSeamlessResizeEnabled(showPlayer)
         }
         return builder.build()
     }
@@ -1067,12 +1084,7 @@ class MainActivity : ComponentActivity() {
             (playerCanPip || browserCanPip) &&
             Store.prefs(this).getBoolean("auto_pip", true)
         val isPlayingNow = if (showPlayer) stateVal?.playing == true else browserVideoPlaying
-        val ratio = when {
-            showPlayer && stateVal != null && stateVal.videoWidth > 0 && stateVal.videoHeight > 0 ->
-                stateVal.videoWidth.toFloat() / stateVal.videoHeight
-            activeBrowserUrl != null && !showPlayer && (browserVideoPortrait || activeBrowserUrl?.first?.contains("/shorts", ignoreCase = true) == true) -> 9f / 16f
-            else -> 16f / 9f
-        }
+        val ratio = resolvePipAspectRatio(stateVal)
         val aspectNum = (ratio.coerceIn(0.42f, 2.39f) * 1000).toInt()
         val rectCopy = pipSourceRect?.takeIf { !it.isEmpty }?.let { android.graphics.Rect(it) }
         val snap = PipParamsSnapshot(canAutoEnter, aspectNum, 1000, rectCopy, isPlayingNow)
@@ -1085,10 +1097,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    fun enterPip() {
+    fun enterPip(forceBrowser: Boolean = false) {
         val currentItem = service?.state?.value?.item
         val playerEligible = showPlayer && currentItem != null && currentItem.audio.not()
-        val browserEligible = activeBrowserUrl != null && !showPlayer && browserVideoPlaying
+        val browserEligible = activeBrowserUrl != null && !showPlayer && (browserVideoPlaying || forceBrowser)
         if (
             packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) &&
                 (playerEligible || browserEligible)
@@ -1555,9 +1567,16 @@ fun App(activity: MainActivity) {
                     initialUrl = bUrl,
                     title = bTitle,
                     isInPip = activity.inPip,
-                    onVideoPlaybackStateChanged = { playing, isPortrait ->
+                    onVideoPlaybackStateChanged = { playing, isPortrait, videoWidth, videoHeight ->
                         activity.browserVideoPlaying = playing
                         activity.browserVideoPortrait = isPortrait
+                        if (videoWidth > 0 && videoHeight > 0) {
+                            activity.browserVideoWidth = videoWidth
+                            activity.browserVideoHeight = videoHeight
+                        } else if (!playing || (activity.browserVideoHeight > activity.browserVideoWidth) != isPortrait) {
+                            activity.browserVideoWidth = 0
+                            activity.browserVideoHeight = 0
+                        }
                         activity.updatePipParams()
                     },
                     onVideoSourceRectChanged = { rect ->
@@ -1570,13 +1589,23 @@ fun App(activity: MainActivity) {
                     onRegisterPipPrepare = { prepare ->
                         activity.browserPipPrepare = prepare
                     },
+                    onRegisterPipTransition = { transition ->
+                        activity.browserPipTransition = transition
+                    },
+                    onRegisterPipModeChanged = { modeChanged ->
+                        activity.browserPipModeChanged = modeChanged
+                    },
                     onRequestEnterPip = {
-                        activity.enterPip()
+                        activity.enterPip(forceBrowser = true)
                     },
                     onBack = {
                         activity.browserVideoPlaying = false
+                        activity.browserVideoWidth = 0
+                        activity.browserVideoHeight = 0
                         activity.browserPipControl = null
                         activity.browserPipPrepare = null
+                        activity.browserPipTransition = null
+                        activity.browserPipModeChanged = null
                         activity.activeBrowserUrl = null
                     },
                     onPlayInMica = { item ->
