@@ -1,3 +1,8 @@
+## v1.1.0.16
+- Fixed YouTube full-video Picture-in-Picture 25% gray area by isolating only the active video to 100% edge-to-edge black with exact aspect ratio and 1:1 WebView viewport scaling
+- Fixed continuous Picture-in-Picture playback for both YouTube Shorts and full videos with synchronous PiP transition hooks, pause interception, mid-roll ad fast-skip, Shorts looping, and auto-next playback
+- Eliminated PiP micro-stutters by throttling DOM observers and skipping DOM scans while playing in PiP
+
 ## v1.1.0.15
 - Added Brave-architecture 3-step 60fps YouTube browser PiP with a 1-tap toolbar PiP icon, fullscreen-first hardware capture, and automatic fullscreen exit on return
 - Upgraded Top Hits, Relax, Sign In, and Downloads to clean monochrome Material 3 icons with zero emojis
