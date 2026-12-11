@@ -1,3 +1,8 @@
+## v1.1.0.15
+- Added Brave-architecture 3-step 60fps YouTube browser PiP with a 1-tap toolbar PiP icon, fullscreen-first hardware capture, and automatic fullscreen exit on return
+- Upgraded Top Hits, Relax, Sign In, and Downloads to clean monochrome Material 3 icons with zero emojis
+- Added ArtworkSanitizer and Artist Top Result filtering so Music song rows never show artist portraits
+
 ## v1.1.0.14
 - Removed Seek, Pause, and Forward buttons from Picture-in-Picture and fixed cross-orientation sourceRectHint so YouTube PiP plays edge-to-edge at 60fps with zero left gray gap
 - Switched Music category tabs to clean monochrome Material 3 Rounded icons while keeping the bottom dock bar untouched

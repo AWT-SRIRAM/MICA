@@ -175,12 +175,16 @@ object FeedCacheManager {
         }.getOrDefault(emptyList())
     }
 
+    private val knownArtistAvatars by lazy {
+        defaultCuratedArtists().map { it.avatarUrl }.toSet()
+    }
+
     private fun YtTrack.toJson() = JSONObject().apply {
         put("videoId", videoId)
         put("title", title)
         put("artist", artist)
         put("durationText", durationText)
-        put("thumbUrl", thumbUrl)
+        put("thumbUrl", ArtworkSanitizer.resolveUniqueTrackThumb(thumbUrl, videoId, knownArtistAvatars))
         put("directStreamUrl", directStreamUrl)
     }
 
@@ -188,12 +192,17 @@ object FeedCacheManager {
         val vid = obj.optString("videoId")
         val title = obj.optString("title")
         if (vid.isBlank() || title.isBlank()) return null
+        val sanitizedThumb = ArtworkSanitizer.resolveUniqueTrackThumb(
+            obj.optString("thumbUrl", ""),
+            vid,
+            knownArtistAvatars,
+        )
         return YtTrack(
             videoId = vid,
             title = title,
             artist = obj.optString("artist", "Unknown"),
             durationText = obj.optString("durationText", ""),
-            thumbUrl = obj.optString("thumbUrl", ""),
+            thumbUrl = sanitizedThumb,
             directStreamUrl = obj.optString("directStreamUrl", "")
         )
     }

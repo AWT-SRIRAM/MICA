@@ -381,6 +381,37 @@ object MicaAdShield {
         })();
     """.trimIndent()
 
+    val DISABLE_PIP_STRIPPER_SCRIPT = """
+        (function() {
+            if (window._micaPipStripInit) return;
+            window._micaPipStripInit = true;
+            try {
+                Object.defineProperty(HTMLVideoElement.prototype, 'disablePictureInPicture', {
+                    configurable: true,
+                    get: function() { return false; },
+                    set: function() {}
+                });
+            } catch (_) {}
+            function stripAll() {
+                var vs = document.querySelectorAll('video[disablepictureinpicture], video[disablePictureInPicture]');
+                for (var i = 0; i < vs.length; i++) {
+                    vs[i].removeAttribute('disablepictureinpicture');
+                    vs[i].removeAttribute('disablePictureInPicture');
+                    try { vs[i].disablePictureInPicture = false; } catch (_) {}
+                }
+            }
+            stripAll();
+            try {
+                new MutationObserver(stripAll).observe(document.documentElement || document, {
+                    childList: true,
+                    subtree: true,
+                    attributes: true,
+                    attributeFilter: ['disablepictureinpicture', 'disablePictureInPicture']
+                });
+            } catch (_) {}
+        })();
+    """.trimIndent()
+
     val BACKGROUND_PLAY_SCRIPT = """
         (function() {
             if (window._micaBgPlayInit) return;
@@ -544,7 +575,7 @@ object MicaAdShield {
                 } catch (_) {}
             }
             function skipAd() {
-                if (document.documentElement.classList.contains('mica-pip-mode')) {
+                if (window._micaInPip || document.documentElement.classList.contains('mica-pip-mode')) {
                     return;
                 }
                 if (window.ytInitialPlayerResponse) {
@@ -669,7 +700,8 @@ fun MicaShieldBrowserScreen(
     onVideoPlaybackStateChanged: (playing: Boolean, isPortrait: Boolean) -> Unit = { _, _ -> },
     onVideoSourceRectChanged: (android.graphics.Rect) -> Unit = {},
     onRegisterPipControl: ((String) -> Unit) -> Unit = {},
-    onRegisterPipHandoff: (() -> Pair<MediaItem, Long>?) -> Unit = {},
+    onRegisterPipPrepare: (() -> Unit) -> Unit = {},
+    onRequestEnterPip: () -> Unit = {},
     onBack: () -> Unit,
     onPlayInMica: (MediaItem) -> Unit,
 ) {
@@ -690,8 +722,9 @@ fun MicaShieldBrowserScreen(
     var autoLaunchedStreamUrl by remember { mutableStateOf("") }
     var hasForceRefreshedFirstYtVideo by remember { mutableStateOf(false) }
     var isFirstVideoRefreshing by remember { mutableStateOf(false) }
-    var preResolvedYtStream by remember { mutableStateOf<Pair<String, YtResolvedStream>?>(null) }
-    var ytCurrentTimeMs by remember { mutableStateOf(0L) }
+    var pendingPipAfterFullscreen by remember { mutableStateOf(false) }
+    var autoEnteredFullscreenForPip by remember { mutableStateOf(false) }
+    var wasInPip by remember { mutableStateOf(false) }
 
     fun maybeForceRefreshFirstYtWatch(url: String?, view: WebView?) {
         val u = url ?: return
@@ -898,19 +931,6 @@ fun MicaShieldBrowserScreen(
                 lastNonShortsUrl = currentUrl
             }
         }
-        val isYtWatch = !isShorts && (currentUrl.contains("youtube.com/watch", ignoreCase = true) || currentUrl.contains("youtu.be/", ignoreCase = true))
-        if (isYtWatch) {
-            val vid = runCatching { Uri.parse(currentUrl).getQueryParameter("v") }.getOrNull()
-                ?: currentUrl.substringAfter("youtu.be/", "").substringBefore("?").substringBefore("/")
-            if (!vid.isNullOrBlank() && preResolvedYtStream?.first != vid) {
-                val resolved = withContext(Dispatchers.IO) {
-                    runCatching { YtMusicClient.resolveVideoStreamUrlWithUa(vid) }.getOrNull()
-                }
-                if (resolved != null && resolved.isVideo && resolved.url.isNotBlank()) {
-                    preResolvedYtStream = vid to resolved
-                }
-            }
-        }
     }
 
     androidx.compose.runtime.LaunchedEffect(isFirstVideoRefreshing) {
@@ -920,21 +940,57 @@ fun MicaShieldBrowserScreen(
         }
     }
 
-    androidx.compose.runtime.LaunchedEffect(isInPip, currentUrl) {
-        if (isInPip && fullscreenView != null) {
-            fullscreenHost.removeAllViews()
-            fullscreenHost.visibility = android.view.View.GONE
-            fullscreenCallback?.onCustomViewHidden()
-            fullscreenCallback = null
-            fullscreenView = null
+    fun triggerBraveStylePip() {
+        if (fullscreenView != null) {
+            browserActivity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            onRequestEnterPip()
+            return
         }
+        pendingPipAfterFullscreen = true
+        autoEnteredFullscreenForPip = true
+        webViewRef?.evaluateJavascript(
+            """
+            (function(){
+                try {
+                    var v = (window._micaMarkActivePipVideo && window._micaMarkActivePipVideo()) || document.querySelector('video');
+                    if (v) { v.removeAttribute('disablepictureinpicture'); try { v.disablePictureInPicture = false; } catch(_){} }
+                    var fsBtn = document.querySelector('.ytp-fullscreen-button, button.fullscreen-icon, button[aria-label*="Full screen" i], button[aria-label*="Enter full screen" i]');
+                    if (fsBtn) { try { fsBtn.click(); } catch(_){} }
+                    if (!document.fullscreenElement && !document.webkitFullscreenElement && v) {
+                        if (v.requestFullscreen) v.requestFullscreen();
+                        else if (v.webkitRequestFullscreen) v.webkitRequestFullscreen();
+                        else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+                    }
+                } catch(_){}
+            })();
+            """.trimIndent(),
+            null,
+        )
+        scope.launch {
+            kotlinx.coroutines.delay(250)
+            if (pendingPipAfterFullscreen) {
+                pendingPipAfterFullscreen = false
+                onRequestEnterPip()
+            }
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(isInPip, currentUrl) {
         if (isInPip) {
+            wasInPip = true
+            browserActivity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             webViewRef?.scrollTo(0, 0)
             webViewRef?.onResume()
             webViewRef?.resumeTimers()
+        } else if (wasInPip) {
+            wasInPip = false
+            if (autoEnteredFullscreenForPip) {
+                autoEnteredFullscreenForPip = false
+                if (fullscreenView != null) exitFullscreen()
+            }
         }
         webViewRef?.evaluateJavascript(
-            "(function(){document.documentElement.classList.toggle('mica-pip-mode', $isInPip);if($isInPip){if(window._micaMarkActivePipVideo){var v=window._micaMarkActivePipVideo();if(v&&v.paused&&!v.ended&&!window._micaUserPaused){try{v.play();}catch(_){}}};}})();",
+            "(function(){window._micaInPip=$isInPip;document.documentElement.classList.toggle('mica-pip-mode', $isInPip);if($isInPip){if(window._micaMarkActivePipVideo){var v=window._micaMarkActivePipVideo();if(v&&v.paused&&!v.ended&&!window._micaUserPaused){try{v.play();}catch(_){}}};}})();",
             null,
         )
     }
@@ -949,30 +1005,7 @@ fun MicaShieldBrowserScreen(
             }
             if (js != null) webViewRef?.evaluateJavascript(js, null)
         }
-        onRegisterPipHandoff {
-            val isWatch = !isShorts && (currentUrl.contains("youtube.com/watch", ignoreCase = true) || currentUrl.contains("youtu.be/", ignoreCase = true))
-            val resolved = preResolvedYtStream?.second
-            if (isWatch && resolved != null && resolved.isVideo && resolved.url.isNotBlank()) {
-                webViewRef?.evaluateJavascript(
-                    "document.querySelectorAll('video, audio').forEach(function(el) { el.pause(); el.muted = true; });",
-                    null,
-                )
-                val item = MediaItem(
-                    uri = resolved.url,
-                    title = resolved.title.ifBlank { pageTitle.ifBlank { "YouTube Video" } },
-                    audio = false,
-                    folder = "YouTube",
-                    artist = resolved.author,
-                    thumbUri = resolved.thumbUrl.ifBlank { null },
-                    subtitleUri = resolved.subtitleUrl ?: detectedSubtitleUrl,
-                    sourceVideoId = preResolvedYtStream?.first.orEmpty(),
-                    streamUserAgent = resolved.userAgent,
-                )
-                item to ytCurrentTimeMs
-            } else {
-                null
-            }
-        }
+        onRegisterPipPrepare { triggerBraveStylePip() }
     }
 
     androidx.compose.runtime.LaunchedEffect(isShorts, fullscreenView, isInPip) {
@@ -1076,6 +1109,19 @@ fun MicaShieldBrowserScreen(
                     }
                 }
 
+                val isYtToolbarPage = currentUrl.contains("youtube.com", ignoreCase = true) ||
+                    currentUrl.contains("youtu.be", ignoreCase = true)
+                if (isYtToolbarPage) {
+                    IconButton(onClick = { triggerBraveStylePip() }) {
+                        Icon(
+                            androidx.compose.material.icons.Icons.Rounded.PictureInPictureAlt,
+                            contentDescription = "Picture-in-Picture",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+
                 IconButton(onClick = { webViewRef?.reload() }) {
                     Icon(Icons.Rounded.Refresh, "Refresh", tint = Color.White, modifier = Modifier.size(20.dp))
                 }
@@ -1112,6 +1158,11 @@ fun MicaShieldBrowserScreen(
                                 )
                                 val prefs = Store.prefs(ctx)
                                 if (prefs.getBoolean("background", true) || prefs.getBoolean("auto_pip", true)) {
+                                    androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
+                                        this,
+                                        MicaAdShield.DISABLE_PIP_STRIPPER_SCRIPT,
+                                        setOf("*"),
+                                    )
                                     androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
                                         this,
                                         MicaAdShield.BACKGROUND_PLAY_SCRIPT,
@@ -1221,18 +1272,6 @@ fun MicaShieldBrowserScreen(
                                     if (isSafeHttpUrl(watchUrl) && isYouTubeWatchUrl(watchUrl)) {
                                         currentUrl = watchUrl
                                         if (watchTitle.isNotBlank()) pageTitle = watchTitle
-                                        val vid = runCatching { Uri.parse(watchUrl).getQueryParameter("v") }.getOrNull()
-                                            ?: watchUrl.substringAfter("/shorts/", "").substringBefore("?").substringBefore("/")
-                                        if (!vid.isNullOrBlank()) {
-                                            scope.launch(Dispatchers.IO) {
-                                                val resolved = runCatching { YtMusicClient.resolveVideoStreamUrlWithUa(vid) }.getOrNull()
-                                                if (resolved != null && resolved.isVideo && resolved.url.isNotBlank()) {
-                                                    withContext(Dispatchers.Main) {
-                                                        preResolvedYtStream = vid to resolved
-                                                    }
-                                                }
-                                            }
-                                        }
                                     }
                                 }
                             }
@@ -1270,6 +1309,7 @@ fun MicaShieldBrowserScreen(
                                     "s.textContent = " + org.json.JSONObject.quote(MicaAdShield.COSMETIC_CSS.replace("\n", " ")) + "; " +
                                     "(document.head || document.documentElement).appendChild(s); } })();"
                                 view?.evaluateJavascript(cssCode, null)
+                                view?.evaluateJavascript(MicaAdShield.DISABLE_PIP_STRIPPER_SCRIPT, null)
                                 view?.evaluateJavascript(MicaAdShield.YOUTUBE_SKIP_SCRIPT, null)
                                 if (latestIsInPip) {
                                     view?.evaluateJavascript(
@@ -1410,6 +1450,7 @@ fun MicaShieldBrowserScreen(
                                     "(document.head || document.documentElement).appendChild(style); " +
                                     "} })();"
                                 view?.evaluateJavascript(earlyCss, null)
+                                view?.evaluateJavascript(MicaAdShield.DISABLE_PIP_STRIPPER_SCRIPT, null)
                                 view?.evaluateJavascript(MicaAdShield.YOUTUBE_SKIP_SCRIPT, null)
                                 view?.evaluateJavascript(spaUrlSyncJs, null)
                                 view?.evaluateJavascript(buildYtQualityJs(ytQuality), null)
@@ -1437,6 +1478,7 @@ fun MicaShieldBrowserScreen(
                                 view?.evaluateJavascript(spaUrlSyncJs, null)
 
                                 // Inject YouTube skip script (keep preferred quality on onPageStarted only so SPA nav doesn't reset captions)
+                                view?.evaluateJavascript(MicaAdShield.DISABLE_PIP_STRIPPER_SCRIPT, null)
                                 view?.evaluateJavascript(MicaAdShield.YOUTUBE_SKIP_SCRIPT, null)
 
                                 // Inject HTML5 video, iframe & subtitle track listener for anime & cartoons (ReaperClubz)
@@ -1467,6 +1509,7 @@ fun MicaShieldBrowserScreen(
                                             return raw.replace(/[-|]\s*reaper.*/i, '').replace(/^watch\s+/i, '').trim();
                                         }
                                         function checkVideoAndSubs() {
+                                            if (window._micaInPip) return;
                                             var cleanTitle = getCleanPageTitle();
                                             var vList = document.querySelectorAll('video');
                                             for (var i = 0; i < vList.length; i++) {
@@ -1523,23 +1566,37 @@ fun MicaShieldBrowserScreen(
                                 fullscreenView = view
                                 fullscreenCallback = callback
                                 fullscreenHost.removeAllViews()
+                                fullscreenHost.translationX = 0f
+                                fullscreenHost.scaleX = 1f
+                                view.translationX = 0f
+                                view.scaleX = 1f
                                 fullscreenHost.addView(
                                     view,
                                     android.widget.FrameLayout.LayoutParams(
                                         android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                                         android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                        android.view.Gravity.FILL,
                                     )
                                 )
                                 fullscreenHost.visibility = android.view.View.VISIBLE
-                                browserActivity?.let { act ->
-                                    act.requestedOrientation = if (lastActiveVideoIsPortrait || isShorts) {
-                                        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                                    } else {
-                                        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                val enteringPipNow = pendingPipAfterFullscreen || latestIsInPip
+                                if (!enteringPipNow) {
+                                    browserActivity?.let { act ->
+                                        act.requestedOrientation = if (lastActiveVideoIsPortrait || isShorts) {
+                                            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                                        } else {
+                                            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                        }
                                     }
+                                }
+                                browserActivity?.let { act ->
                                     val controller = androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView)
                                     controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                                     controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                                }
+                                if (pendingPipAfterFullscreen) {
+                                    pendingPipAfterFullscreen = false
+                                    onRequestEnterPip()
                                 }
                             }
 

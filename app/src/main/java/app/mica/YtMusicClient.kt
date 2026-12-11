@@ -368,9 +368,20 @@ object YtMusicClient {
                     for (s in 0 until sections.length()) {
                         val sec = sections.optJSONObject(s) ?: continue
 
-                        // 1. Top Result Card (musicCardShelfRenderer)
+                        // 1. Top Result Card (musicCardShelfRenderer) — skip Artist/Channel Top Result cards
                         val card = sec.optJSONObject("musicCardShelfRenderer")
-                        if (card != null) {
+                        val cardPageType = card?.optJSONObject("onTap")
+                            ?.optJSONObject("browseEndpoint")
+                            ?.optJSONObject("browseEndpointContextSupportedConfigs")
+                            ?.optJSONObject("browseEndpointContextMusicConfig")
+                            ?.optString("pageType", "")
+                            .orEmpty()
+                        val cardSubText = card?.optJSONObject("subtitle")?.optJSONArray("runs")
+                            ?.let { arr -> (0 until arr.length()).joinToString(" ") { arr.optJSONObject(it)?.optString("text", "").orEmpty() } }
+                            .orEmpty()
+                        val isArtistTopResult = cardPageType.contains("ARTIST", ignoreCase = true) ||
+                            cardSubText.contains("Artist", ignoreCase = true)
+                        if (card != null && !isArtistTopResult) {
                             val cardTitle = card.optJSONObject("title")?.optJSONArray("runs")
                                 ?.optJSONObject(0)?.optString("text", "").orEmpty()
 
@@ -427,6 +438,7 @@ object YtMusicClient {
                             if (cardThumb.isNotBlank() && cardVid.isNotBlank()) {
                                 cardThumb = boostThumbResolution(cardThumb, cardVid)
                             }
+                            cardThumb = ArtworkSanitizer.resolveUniqueTrackThumb(cardThumb, cardVid)
 
                             if (cardVid.isNotBlank() && cardTitle.isNotBlank() && seenVids.add(cardVid)) {
                                 results.add(
@@ -581,7 +593,7 @@ object YtMusicClient {
                                         title = trackTitle,
                                         artist = artistName,
                                         durationText = dur,
-                                        thumbUrl = thumbUrl,
+                                        thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(thumbUrl, vid),
                                     )
                                 )
                             }

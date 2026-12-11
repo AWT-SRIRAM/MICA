@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -1287,11 +1288,19 @@ fun OnlineMusicScreen(
                         }
                         .padding(horizontal = 12.dp, vertical = 7.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val signColor = if (googleSignedIn) palette.accent else palette.textPrimary
+                        Icon(
+                            imageVector = if (googleSignedIn) Icons.Rounded.AccountCircle else Icons.AutoMirrored.Rounded.Login,
+                            contentDescription = null,
+                            tint = signColor,
+                            modifier = Modifier.size(17.dp),
+                        )
                         Text(
-                            if (googleSignedIn) "👤 Google: Active" else "👤 Google Sign In",
-                            color = if (googleSignedIn) palette.accent else palette.textPrimary,
+                            if (googleSignedIn) "Google: Active" else "Google Sign In",
+                            color = signColor,
                             fontSize = 12.5.sp,
+                            maxLines = 1,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -1314,12 +1323,18 @@ fun OnlineMusicScreen(
                         .clickable { onNavigateToTab("Library") }
                         .padding(horizontal = 12.dp, vertical = 7.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("⬇️ ", fontSize = 12.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = null,
+                            tint = palette.textPrimary,
+                            modifier = Modifier.size(17.dp),
+                        )
                         Text(
                             "Downloads",
                             color = palette.textPrimary,
                             fontSize = 12.5.sp,
+                            maxLines = 1,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -1524,7 +1539,18 @@ fun OnlineMusicScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
-                                Text("🔥 Top 50 Chartbusters", color = palette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Whatshot,
+                                        contentDescription = null,
+                                        tint = palette.accent,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Text("Top 50 Chartbusters", color = palette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                }
                                 Text("Global trending hits & live ranks", color = palette.textSecondary, fontSize = 12.sp)
                             }
                             IconButton(onClick = { loadCategoryTracks("Top Hits") }) {
@@ -2250,13 +2276,13 @@ internal fun musicTabIconTypeFor(category: String): MusicTabIconType = when {
 
 internal fun musicTabVectorFor(type: MusicTabIconType): androidx.compose.ui.graphics.vector.ImageVector = when (type) {
     MusicTabIconType.HOME -> Icons.Rounded.Home
-    MusicTabIconType.TOP_HITS -> Icons.Rounded.LocalFireDepartment
+    MusicTabIconType.TOP_HITS -> Icons.Rounded.Whatshot
     MusicTabIconType.TRENDING -> Icons.Rounded.TrendingUp
     MusicTabIconType.PLAYLISTS -> Icons.Rounded.LibraryMusic
     MusicTabIconType.FOR_YOU -> Icons.Rounded.AutoAwesome
     MusicTabIconType.FEEL_GOOD -> Icons.Rounded.SentimentSatisfied
     MusicTabIconType.WORKOUT -> Icons.Rounded.FitnessCenter
-    MusicTabIconType.RELAX -> Icons.Rounded.Spa
+    MusicTabIconType.RELAX -> Icons.Rounded.SelfImprovement
     MusicTabIconType.SLEEP -> Icons.Rounded.Bedtime
     MusicTabIconType.FOCUS -> Icons.Rounded.CenterFocusStrong
     MusicTabIconType.VIDEOS -> Icons.Rounded.OndemandVideo

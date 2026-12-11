@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
     var browserVideoPlaying by mutableStateOf(false)
     var browserVideoPortrait by mutableStateOf(false)
     var browserPipControl: ((String) -> Unit)? = null
-    var browserPipHandoff: (() -> Pair<MediaItem, Long>?)? = null
+    var browserPipPrepare: (() -> Unit)? = null
     private val pipControlAction = "app.mica.ACTION_PIP_CONTROL"
     private val pipControlReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -999,24 +999,10 @@ class MainActivity : ComponentActivity() {
             if (showPlayer && stateVal?.item != null && stateVal.item.audio.not() && stateVal.playing) {
                 enterPip()
             } else if (activeBrowserUrl != null && !showPlayer && browserVideoPlaying) {
-                enterPip()
+                val prepare = browserPipPrepare
+                if (prepare != null) prepare() else enterPip()
             }
         }
-    }
-
-    private fun tryHandoffBrowserToNativePip(): Boolean {
-        if (activeBrowserUrl == null || showPlayer || !browserVideoPlaying) return false
-        val handoff = browserPipHandoff?.invoke() ?: return false
-        val (item, seekMs) = handoff
-        startMedia(listOf(item), item)
-        if (seekMs > 500L) {
-            lifecycleScope.launch {
-                kotlinx.coroutines.delay(250)
-                service?.seek(seekMs)
-            }
-        }
-        updatePipParams()
-        return true
     }
 
     override fun onPictureInPictureModeChanged(
@@ -1026,9 +1012,6 @@ class MainActivity : ComponentActivity() {
         service?.endTemporarySpeed()
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPip = isInPictureInPictureMode
-        if (isInPictureInPictureMode) {
-            tryHandoffBrowserToNativePip()
-        }
         service?.refreshVideoLayoutAfterPip()
         service?.updateSubtitlePlacement(playerControlsVisible && !isInPictureInPictureMode, isInPictureInPictureMode)
     }
@@ -1056,10 +1039,12 @@ class MainActivity : ComponentActivity() {
         val builder = PictureInPictureParams.Builder()
             .setAspectRatio(Rational((ratio.coerceIn(0.42f, 2.39f) * 1000).toInt(), 1000))
             .setActions(emptyList())
-        pipSourceRect?.takeIf { !it.isEmpty && it.height() > 0 }?.let { rect ->
-            val rectRatio = rect.width().toFloat() / rect.height().toFloat()
-            if (kotlin.math.abs(rectRatio - ratio) <= 0.35f) {
-                builder.setSourceRectHint(rect)
+        if (showPlayer) {
+            pipSourceRect?.takeIf { !it.isEmpty && it.height() > 0 }?.let { rect ->
+                val rectRatio = rect.width().toFloat() / rect.height().toFloat()
+                if (kotlin.math.abs(rectRatio - ratio) <= 0.35f) {
+                    builder.setSourceRectHint(rect)
+                }
             }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -1101,9 +1086,6 @@ class MainActivity : ComponentActivity() {
     }
 
     fun enterPip() {
-        if (activeBrowserUrl != null && !showPlayer && browserVideoPlaying) {
-            tryHandoffBrowserToNativePip()
-        }
         val currentItem = service?.state?.value?.item
         val playerEligible = showPlayer && currentItem != null && currentItem.audio.not()
         val browserEligible = activeBrowserUrl != null && !showPlayer && browserVideoPlaying
@@ -1585,13 +1567,16 @@ fun App(activity: MainActivity) {
                     onRegisterPipControl = { handler ->
                         activity.browserPipControl = handler
                     },
-                    onRegisterPipHandoff = { provider ->
-                        activity.browserPipHandoff = provider
+                    onRegisterPipPrepare = { prepare ->
+                        activity.browserPipPrepare = prepare
+                    },
+                    onRequestEnterPip = {
+                        activity.enterPip()
                     },
                     onBack = {
                         activity.browserVideoPlaying = false
                         activity.browserPipControl = null
-                        activity.browserPipHandoff = null
+                        activity.browserPipPrepare = null
                         activity.activeBrowserUrl = null
                     },
                     onPlayInMica = { item ->
