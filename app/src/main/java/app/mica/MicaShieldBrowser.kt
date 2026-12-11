@@ -627,9 +627,6 @@ object MicaAdShield {
                             window._micaLastPortraitState = isPortraitNow;
                             window.MicaSniffer.onVideoPlaybackState(isPlayingNow, isPortraitNow);
                         }
-                        if (video && isFinite(video.currentTime) && window.MicaSniffer.onVideoTimeUpdate) {
-                            window.MicaSniffer.onVideoTimeUpdate(Math.floor(video.currentTime * 1000));
-                        }
                     }
                 } catch (_) {}
                 var adContainer = document.querySelector('.html5-video-player.ad-showing, .html5-video-player.ad-interrupting, .ad-showing, .ytp-ad-player-overlay, ytm-ad-player-overlay-renderer');
@@ -1260,11 +1257,6 @@ fun MicaShieldBrowserScreen(
                             @JavascriptInterface
                             fun onVideoPlaybackState(playing: Boolean, isPortrait: Boolean) {
                                 post { onVideoPlaybackStateChanged(playing, isPortrait) }
-                            }
-
-                            @JavascriptInterface
-                            fun onVideoTimeUpdate(timeMs: Long) {
-                                post { if (timeMs >= 0L) ytCurrentTimeMs = timeMs }
                             }
 
                             @JavascriptInterface

@@ -67,6 +67,11 @@ android {
             val dbg = System.getenv("MICA_DEBUG_KEYSTORE")
             if (!dbg.isNullOrBlank() && file(dbg).exists()) {
                 storeFile = file(dbg)
+            } else if (rootProject.file("debug.keystore").exists()) {
+                storeFile = rootProject.file("debug.keystore")
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
             }
         }
         val ks = System.getenv("MICA_KEYSTORE") ?: System.getenv("MSPLAYER_KEYSTORE")
