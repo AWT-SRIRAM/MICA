@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
@@ -1114,7 +1115,7 @@ fun MicaShieldBrowserScreen(
                 if (isYtToolbarPage) {
                     IconButton(onClick = { triggerBraveStylePip() }) {
                         Icon(
-                            androidx.compose.material.icons.Icons.Rounded.PictureInPictureAlt,
+                            Icons.Rounded.PictureInPictureAlt,
                             contentDescription = "Picture-in-Picture",
                             tint = Color.White,
                             modifier = Modifier.size(20.dp),
