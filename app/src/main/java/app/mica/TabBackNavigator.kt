@@ -1,5 +1,8 @@
 package app.mica
 
+/**
+ * Deterministic tab back-stack and default-page double-back exit reducer.
+ */
 object TabBackNavigator {
     const val DEFAULT_TAB = "Folders"
     const val EXIT_WINDOW_MS = 2000L
