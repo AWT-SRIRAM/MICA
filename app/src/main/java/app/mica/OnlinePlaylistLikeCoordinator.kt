@@ -163,7 +163,7 @@ object OnlinePlaylistLikeCoordinator {
             db.runInTransaction(Runnable {
                 val existingUris = dao.entries(targetName).map { it.uri }.toHashSet()
                 val existingKeys = dao.entries(targetName)
-                    .mapNotNull { normalizeTrackDedupeKey(it.title).takeIf(String::isNotBlank) }
+                    .mapNotNull { normalizeTrackDedupeKey(it.title).takeIf { k -> k.isNotBlank() } }
                     .toHashSet()
                 val now = System.currentTimeMillis()
                 resolvedTracks.forEachIndexed { idx, tr ->
@@ -177,7 +177,7 @@ object OnlinePlaylistLikeCoordinator {
                         }
                         dao.add(
                             PlaylistEntry().apply {
-                                playlist = targetName
+                                this.playlist = targetName
                                 uri = durableUri
                                 title = displayTitle
                                 added = now + idx
