@@ -175,13 +175,13 @@ object OnlinePlaylistLikeCoordinator {
                         } else {
                             tr.title.trim()
                         }
-                        dao.insertPlaylist(
-                            PlaylistEntry(
-                                playlist = targetName,
-                                uri = durableUri,
-                                title = displayTitle,
-                                added = now + idx,
-                            )
+                        dao.add(
+                            PlaylistEntry().apply {
+                                playlist = targetName
+                                uri = durableUri
+                                title = displayTitle
+                                added = now + idx
+                            }
                         )
                         if (tr.thumbUrl.isNotBlank()) {
                             pendingMeta += Triple(durableUri, tr, tr.thumbUrl)
@@ -198,7 +198,7 @@ object OnlinePlaylistLikeCoordinator {
                     uri = "playlist://$targetName",
                     title = targetName,
                     artist = playlist.subtitle.ifBlank { "Playlist" },
-                    remoteUrl = playlist.coverUrl,
+                    thumbUrl = playlist.coverUrl,
                 )
             }
             pendingMeta.forEach { (durableUri, tr, thumb) ->
