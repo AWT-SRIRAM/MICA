@@ -896,6 +896,7 @@ fun YourLibraryScreen(
                             val dao = Store.db(context).dao()
                             dao.renamePlaylist(oldName, newName)
                             renameCustomMicaPlaylist(context, oldName, newName)
+                            OnlinePlaylistLikeCoordinator.syncOnLibraryRename(context, oldName, newName)
                             val prefs = Store.prefs(context)
                             val oldCover = prefs.getString("playlist_cover_$oldName", null)
                             if (!oldCover.isNullOrBlank()) {
@@ -906,6 +907,7 @@ fun YourLibraryScreen(
                             withContext(Dispatchers.Main) {
                                 playlists = updated
                                 renamingPlaylist = null
+                                activity.playlistOpenTrigger++
                             }
                         }
                     },
@@ -939,11 +941,13 @@ fun YourLibraryScreen(
                             val dao = Store.db(context).dao()
                             dao.deletePlaylist(plName)
                             removeCustomMicaPlaylist(context, plName)
+                            OnlinePlaylistLikeCoordinator.syncOnLibraryDelete(context, plName)
                             Store.prefs(context).edit().remove("playlist_cover_$plName").apply()
                             val updated = loadAllMicaPlaylists(context, dao)
                             withContext(Dispatchers.Main) {
                                 playlists = updated
                                 deletingPlaylist = null
+                                activity.playlistOpenTrigger++
                                 android.widget.Toast.makeText(context, "Deleted \"$plName\"", android.widget.Toast.LENGTH_SHORT).show()
                             }
                         }

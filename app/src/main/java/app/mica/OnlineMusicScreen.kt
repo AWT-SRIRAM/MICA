@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -222,6 +223,55 @@ fun OnlineMusicScreen(
     var playlistTracks by remember { mutableStateOf<List<YtTrack>>(emptyList()) }
     var isLoadingPlaylistTracks by remember { mutableStateOf(false) }
     var searchedPlaylists by remember { mutableStateOf<List<PlaylistCard>>(emptyList()) }
+    var likedPlaylistKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var savingPlaylistKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val musicHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+
+    LaunchedEffect(activity.playlistOpenTrigger) {
+        likedPlaylistKeys = OnlinePlaylistLikeCoordinator.loadValidLikedPlaylistMap(context).keys
+    }
+
+    fun toggleLikePlaylist(playlist: PlaylistCard, preloaded: List<YtTrack> = emptyList()) {
+        val key = OnlinePlaylistLikeCoordinator.canonicalPlaylistKey(playlist)
+        if (key in savingPlaylistKeys) return
+        runCatching {
+            musicHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+        }
+        savingPlaylistKeys = savingPlaylistKeys + key
+        scope.launch {
+            try {
+                if (key in likedPlaylistKeys) {
+                    val removedName = OnlinePlaylistLikeCoordinator.unlikeOnlinePlaylist(context, playlist)
+                    likedPlaylistKeys = likedPlaylistKeys - key
+                    activity.playlistOpenTrigger++
+                    Toast.makeText(
+                        context,
+                        "Removed \"${removedName ?: playlist.title}\" from Your Playlists",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                } else {
+                    val res = OnlinePlaylistLikeCoordinator.likeOnlinePlaylist(context, playlist, preloaded)
+                    if (res.isSuccess) {
+                        likedPlaylistKeys = likedPlaylistKeys + key
+                        activity.playlistOpenTrigger++
+                        Toast.makeText(
+                            context,
+                            "Saved \"${playlist.title}\" to Your Playlists",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    } else {
+                        Toast.makeText(
+                            context,
+                            "Couldn't save playlist — check connection",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            } finally {
+                savingPlaylistKeys = savingPlaylistKeys - key
+            }
+        }
+    }
 
     // Track user's favorite / recently played artists for personalized "For You" recommendations
     var topPersonalArtists by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -287,59 +337,7 @@ fun OnlineMusicScreen(
         selectedPlaylist = playlist
         isLoadingPlaylistTracks = true
         scope.launch {
-            val collected = mutableListOf<YtTrack>()
-            val baseQuery = playlist.searchQuery.ifBlank { playlist.title }
-            val isYtId = playlist.listId.startsWith("VL") ||
-                playlist.listId.startsWith("PL") ||
-                playlist.listId.startsWith("RD") ||
-                playlist.listId.startsWith("MPREb_")
-            if (isYtId) {
-                collected += runCatching { YtMusicClient.fetchPlaylistTracks(playlist.listId) }.getOrDefault(emptyList())
-            } else if (playlist.listId.isNotBlank()) {
-                collected += runCatching { JioSaavnClient.fetchPlaylistTracks(playlist.listId) }.getOrDefault(emptyList())
-            }
-
-            // If upstream playlist ID was sparse or expired, hydrate from live JioSaavn playlists + multi-source songs to 100+ tracks
-            var deduped = FeedCacheManager.run { collected.deduplicated() }
-            if (deduped.size < 100) {
-                val matchingPlaylists = runCatching { JioSaavnClient.searchPlaylists(baseQuery) }.getOrDefault(emptyList())
-                for (cand in matchingPlaylists.take(3)) {
-                    if (deduped.size >= 100) break
-                    if (cand.listId.isNotBlank() && cand.listId != playlist.listId) {
-                        collected += runCatching { JioSaavnClient.fetchPlaylistTracks(cand.listId) }.getOrDefault(emptyList())
-                        deduped = FeedCacheManager.run { collected.deduplicated() }
-                    }
-                }
-            }
-            if (deduped.size < 100) {
-                val queries = listOf(
-                    baseQuery,
-                    "$baseQuery Tamil",
-                    "${playlist.title} Hits",
-                    "Latest Tamil Hit Songs 2026",
-                ).distinct()
-                for (q in queries) {
-                    if (deduped.size >= 100) break
-                    val jio = runCatching {
-                        JioSaavnClient.searchSongs(q).map { s ->
-                            YtTrack(
-                                videoId = "saavn_${s.id}",
-                                title = s.title,
-                                artist = s.artist,
-                                thumbUrl = s.thumbUrl,
-                                directStreamUrl = s.streamUrl,
-                                language = s.language,
-                            )
-                        }
-                    }.getOrDefault(emptyList())
-                    val yt = runCatching {
-                        YtMusicClient.searchSongs(q)
-                            .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
-                    }.getOrDefault(emptyList())
-                    collected += jio + yt
-                    deduped = FeedCacheManager.run { collected.deduplicated() }
-                }
-            }
+            val deduped = OnlinePlaylistLikeCoordinator.fetchOnlinePlaylistTracks(playlist)
             playlistTracks = if (deduped.isNotEmpty()) deduped else FeedCacheManager.defaultCuratedHits()
             isLoadingPlaylistTracks = false
         }
@@ -1488,15 +1486,73 @@ fun OnlineMusicScreen(
 
                             Spacer(Modifier.height(12.dp))
 
-                            Button(
-                                onClick = { playAllPlaylist(playlistTracks) },
-                                colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent),
-                                shape = RoundedCornerShape(24.dp),
-                                modifier = Modifier.fillMaxWidth().height(46.dp)
+                            val detailKey = OnlinePlaylistLikeCoordinator.canonicalPlaylistKey(playlist)
+                            val detailLiked = detailKey in likedPlaylistKeys
+                            val detailSaving = detailKey in savingPlaylistKeys
+                            val detailRose = Color(0xFFFF4081)
+                            val detailPillBg = when {
+                                detailLiked -> detailRose.copy(alpha = 0.16f)
+                                glassEnabled && palette.isLight -> Color.White.copy(alpha = 0.72f)
+                                glassEnabled -> Color.White.copy(alpha = 0.08f)
+                                else -> palette.surface
+                            }
+                            val detailPillBorder = when {
+                                detailLiked -> detailRose.copy(alpha = 0.55f)
+                                glassEnabled && palette.isLight -> Color.White.copy(alpha = 0.92f)
+                                glassEnabled -> Color.White.copy(alpha = 0.16f)
+                                else -> palette.cardBorder
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(Icons.Rounded.PlayArrow, null, tint = palette.onAccent, modifier = Modifier.size(22.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Play All (${playlistTracks.size} Tracks)", color = palette.onAccent, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                                Button(
+                                    onClick = { playAllPlaylist(playlistTracks) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent),
+                                    shape = RoundedCornerShape(24.dp),
+                                    modifier = Modifier.weight(1f).height(46.dp)
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, null, tint = palette.onAccent, modifier = Modifier.size(22.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Play All (${playlistTracks.size} Tracks)", color = palette.onAccent, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .height(46.dp)
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .background(detailPillBg)
+                                        .border(1.dp, detailPillBorder, RoundedCornerShape(24.dp))
+                                        .clickable(enabled = !detailSaving) {
+                                            val ready = if (!isLoadingPlaylistTracks && playlistTracks.isNotEmpty()) playlistTracks else emptyList()
+                                            toggleLikePlaylist(playlist, ready)
+                                        }
+                                        .padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    if (detailSaving) {
+                                        CircularProgressIndicator(
+                                            color = if (detailLiked) detailRose else palette.accent,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text("Saving", color = palette.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                                    } else {
+                                        Icon(
+                                            imageVector = if (detailLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                            contentDescription = if (detailLiked) "Liked" else "Like",
+                                            tint = if (detailLiked) detailRose else palette.textPrimary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        Text(
+                                            text = if (detailLiked) "Liked" else "Like",
+                                            color = if (detailLiked) detailRose else palette.textPrimary,
+                                            fontSize = 14.sp,
+                                            fontWeight = if (detailLiked) FontWeight.Bold else FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1576,6 +1632,39 @@ fun OnlineMusicScreen(
                                 Text(playlist.title, color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.height(2.dp))
                                 Text(playlist.subtitle, color = palette.textSecondary, fontSize = 12.sp)
+                            }
+                            val rowKey = OnlinePlaylistLikeCoordinator.canonicalPlaylistKey(playlist)
+                            val rowLiked = rowKey in likedPlaylistKeys
+                            val rowSaving = rowKey in savingPlaylistKeys
+                            val rowHeartScale by animateFloatAsState(
+                                targetValue = if (rowLiked) 1.0f else 0.94f,
+                                animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f),
+                                label = "playlistRowHeartScale",
+                            )
+                            IconButton(
+                                onClick = { toggleLikePlaylist(playlist) },
+                                enabled = !rowSaving,
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                if (rowSaving) {
+                                    CircularProgressIndicator(
+                                        color = palette.accent,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = if (rowLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                        contentDescription = if (rowLiked) "Unlike playlist" else "Like playlist",
+                                        tint = if (rowLiked) Color(0xFFFF4081) else palette.textSecondary,
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .graphicsLayer {
+                                                scaleX = rowHeartScale
+                                                scaleY = rowHeartScale
+                                            },
+                                    )
+                                }
                             }
                             Icon(Icons.Rounded.ChevronRight, null, tint = palette.textSecondary, modifier = Modifier.size(20.dp))
                         }
@@ -1755,6 +1844,14 @@ fun OnlineMusicScreen(
                                 ) {
                                     val bmp = rememberRemoteBitmap(playlist.coverUrl)
                                     val plShape = RoundedCornerShape(16.dp)
+                                    val cardKey = OnlinePlaylistLikeCoordinator.canonicalPlaylistKey(playlist)
+                                    val cardLiked = cardKey in likedPlaylistKeys
+                                    val cardSaving = cardKey in savingPlaylistKeys
+                                    val cardHeartScale by animateFloatAsState(
+                                        targetValue = if (cardLiked) 1.0f else 0.94f,
+                                        animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f),
+                                        label = "carouselHeartScale",
+                                    )
                                     Box(
                                         Modifier
                                             .size(136.dp)
@@ -1767,6 +1864,39 @@ fun OnlineMusicScreen(
                                             Image(bmp.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                         } else {
                                             Icon(Icons.Rounded.QueueMusic, null, tint = palette.accent, modifier = Modifier.size(36.dp))
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(6.dp)
+                                                .size(32.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.Black.copy(alpha = 0.52f))
+                                                .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                                                .clickable(enabled = !cardSaving) {
+                                                    toggleLikePlaylist(playlist)
+                                                },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            if (cardSaving) {
+                                                CircularProgressIndicator(
+                                                    color = Color.White,
+                                                    strokeWidth = 2.dp,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = if (cardLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                                    contentDescription = if (cardLiked) "Unlike playlist" else "Like playlist",
+                                                    tint = if (cardLiked) Color(0xFFFF4081) else Color.White,
+                                                    modifier = Modifier
+                                                        .size(18.dp)
+                                                        .graphicsLayer {
+                                                            scaleX = cardHeartScale
+                                                            scaleY = cardHeartScale
+                                                        },
+                                                )
+                                            }
                                         }
                                     }
                                     Spacer(Modifier.height(6.dp))

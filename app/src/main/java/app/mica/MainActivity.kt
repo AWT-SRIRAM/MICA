@@ -1772,6 +1772,7 @@ private fun LibraryHome(
     }
     var manualRefreshing by remember { mutableStateOf(false) }
     var lastFolderNavTime by remember { mutableLongStateOf(0L) }
+    var lastBackExitPressMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(activity.scanning) {
         if (!activity.scanning && manualRefreshing) {
             manualRefreshing = false
@@ -1782,10 +1783,7 @@ private fun LibraryHome(
     val tabHistory = remember { mutableStateListOf<String>() }
     fun navigateToTab(newTab: String, addHistory: Boolean = true) {
         if (newTab != tab) {
-            if (addHistory && tabHistory.lastOrNull() != tab) {
-                tabHistory.add(tab)
-                if (tabHistory.size > 25) tabHistory.removeAt(0)
-            }
+            lastBackExitPressMs = TabBackNavigator.recordTabSwitch(tab, newTab, tabHistory, addHistory)
             onTabChange(newTab)
         }
     }
@@ -1856,28 +1854,41 @@ private fun LibraryHome(
             if (anyUpdated) Library.bumpThumbnailRevision()
         }
     }
-    BackHandler(folder != null || activePlaylist != null || searching || selected.isNotEmpty() || tab != "Folders" || tabHistory.isNotEmpty()) {
+    BackHandler(enabled = !activity.showPlayer && activity.activeBrowserUrl == null) {
         when {
-            selected.isNotEmpty() -> selected = emptySet()
+            selected.isNotEmpty() -> {
+                lastBackExitPressMs = 0L
+                selected = emptySet()
+            }
             searching -> {
+                lastBackExitPressMs = 0L
                 onSearchingChange(false)
                 onSearchChange("")
             }
             folder != null -> {
+                lastBackExitPressMs = 0L
                 lastFolderNavTime = android.os.SystemClock.uptimeMillis()
                 onFolderChange(null)
             }
             activePlaylist != null -> {
+                lastBackExitPressMs = 0L
                 lastFolderNavTime = android.os.SystemClock.uptimeMillis()
                 onActivePlaylistChange(null)
                 navigateToTab("Library", addHistory = false)
             }
-            tabHistory.isNotEmpty() -> {
-                val prevTab = tabHistory.removeAt(tabHistory.lastIndex)
-                onTabChange(prevTab)
-            }
-            tab != "Folders" -> {
-                onTabChange("Folders")
+            else -> {
+                val (action, nextExitMs) = TabBackNavigator.resolveRootBackAction(
+                    currentTab = tab,
+                    tabHistory = tabHistory,
+                    lastBackExitPressMs = lastBackExitPressMs,
+                    nowMs = android.os.SystemClock.uptimeMillis(),
+                )
+                lastBackExitPressMs = nextExitMs
+                when (action) {
+                    is TabBackNavigator.BackAction.SwitchTab -> onTabChange(action.targetTab)
+                    TabBackNavigator.BackAction.ShowExitPrompt -> activity.toast("Press back again to exit")
+                    TabBackNavigator.BackAction.ExitApp -> activity.finish()
+                }
             }
         }
     }
@@ -3019,9 +3030,8 @@ private fun LibraryHome(
             val wasAlreadyCurrent = (tab == name)
             if (!wasAlreadyCurrent) {
                 runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-                tabHistory.add(tab)
-                if (tabHistory.size > 25) tabHistory.removeAt(0)
             }
+            lastBackExitPressMs = TabBackNavigator.recordTabSwitch(tab, name, tabHistory, addHistory = true)
             onTabChange(name)
             onFolderChange(null)
             onActivePlaylistChange(null)
@@ -3264,6 +3274,7 @@ private fun LibraryHome(
                         }
                         scope.launch(Dispatchers.IO) {
                             Store.db(activity).dao().renamePlaylist(oldPl, newName)
+                            OnlinePlaylistLikeCoordinator.syncOnLibraryRename(activity, oldPl, newName)
                             val prefs = Store.prefs(activity)
                             val oldCover = prefs.getString("playlist_cover_$oldPl", null)
                             if (!oldCover.isNullOrBlank()) {
@@ -3273,6 +3284,7 @@ private fun LibraryHome(
                             withContext(Dispatchers.Main) {
                                 onActivePlaylistChange(newName)
                                 renameActivePlaylistDialog = false
+                                activity.playlistOpenTrigger++
                                 onBumpRefresh()
                             }
                         }
@@ -3299,11 +3311,13 @@ private fun LibraryHome(
                     onClick = {
                         scope.launch(Dispatchers.IO) {
                             Store.db(activity).dao().deletePlaylist(delPl)
+                            OnlinePlaylistLikeCoordinator.syncOnLibraryDelete(activity, delPl)
                             Store.prefs(activity).edit().remove("playlist_cover_$delPl").apply()
                             withContext(Dispatchers.Main) {
                                 deleteActivePlaylistDialog = false
                                 onActivePlaylistChange(null)
-                                onTabChange("Library")
+                                navigateToTab("Library", addHistory = false)
+                                activity.playlistOpenTrigger++
                                 onBumpRefresh()
                                 activity.toast("Deleted \"$delPl\"")
                             }

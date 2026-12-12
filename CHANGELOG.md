@@ -1,3 +1,7 @@
+## v1.1.0.18
+- Added Like a Playlist heart toggles on Home Featured Playlists, Playlists tab/search rows, and the Playlist Detail header—saving tracks and cover art locally into Library → Your Playlists with bidirectional rename & delete sync
+- Added TabBackNavigator and double-back exit ("Press back again to exit" within 2000ms) on the default Video/Folders root while preserving background audio playback
+
 ## v1.1.0.17
 - Redirected Library Trending Hits straight to the Music tab with the Trending chip selected and scrolled into view
 - Added universal single-step Back gesture unwinding across Library, Music, Search Hub, and Video folders
