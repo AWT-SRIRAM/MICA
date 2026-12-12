@@ -11,6 +11,7 @@ class MicaV11017FixesTest {
         val candidates = listOf(
             File("app/src/main/java/app/mica/$name"),
             File("src/main/java/app/mica/$name"),
+            File("../app/src/main/java/app/mica/$name"),
         )
         return candidates.firstOrNull { it.exists() } ?: candidates.first()
     }
