@@ -1,4 +1,5 @@
 #!/bin/sh
+# MICA Gradle Wrapper
 
 #
 # Copyright © 2015-2021 the original authors.
