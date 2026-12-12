@@ -1,6 +1,7 @@
 package app.mica
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -109,6 +110,25 @@ fun SearchHubScreen(
     var isLoadingResults by remember { mutableStateOf(false) }
     var editingUrlTile by remember { mutableStateOf<SearchCategoryTile?>(null) }
     var editingUrlText by remember { mutableStateOf("") }
+
+    BackHandler(
+        enabled = editingUrlTile != null || showSuggestions || searchQuery.isNotBlank() || searchResults.isNotEmpty()
+    ) {
+        when {
+            editingUrlTile != null -> editingUrlTile = null
+            showSuggestions -> {
+                showSuggestions = false
+                focusManager.clearFocus()
+            }
+            searchQuery.isNotBlank() || searchResults.isNotEmpty() -> {
+                searchQuery = ""
+                searchResults = emptyList()
+                searchSuggestions = emptyList()
+                showSuggestions = false
+                focusManager.clearFocus()
+            }
+        }
+    }
 
     // Preloaded feeds from FeedCacheManager
     val cachedTopHits by FeedCacheManager.cachedTopHits.collectAsState()

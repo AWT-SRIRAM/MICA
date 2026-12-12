@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Base64
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
@@ -52,15 +53,12 @@ fun YourLibraryScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var activeFilter by rememberSaveable { mutableStateOf("All") }
     var selectedSection by rememberSaveable { mutableStateOf<String?>(null) } // "Liked", "Downloaded", "Cached", "Top50"
-    val filters = listOf("All", "Playlists", "Songs", "Downloaded", "Albums", "Artists")
 
     // Tapping Library on the bottom dock resets nested sub-screens back to the main Library page
     LaunchedEffect(activity.libraryResetTrigger) {
         if (activity.libraryResetTrigger > 0) {
             selectedSection = null
-            activeFilter = "All"
         }
     }
 
@@ -105,6 +103,25 @@ fun YourLibraryScreen(
     var importError by remember { mutableStateOf<String?>(null) }
     var showJamDialog by remember { mutableStateOf(false) }
 
+    val hasOpenDialog = showCreatePlaylistDialog ||
+        showImportSpotifyDialog ||
+        showJamDialog ||
+        addToPlaylistTarget != null ||
+        renamingPlaylist != null ||
+        deletingPlaylist != null
+
+    BackHandler(enabled = hasOpenDialog || selectedSection != null) {
+        when {
+            showCreatePlaylistDialog -> showCreatePlaylistDialog = false
+            showImportSpotifyDialog -> showImportSpotifyDialog = false
+            showJamDialog -> showJamDialog = false
+            addToPlaylistTarget != null -> addToPlaylistTarget = null
+            renamingPlaylist != null -> renamingPlaylist = null
+            deletingPlaylist != null -> deletingPlaylist = null
+            selectedSection != null -> selectedSection = null
+        }
+    }
+
     // Load library content (refresh when returning from an imported/opened shared playlist)
     LaunchedEffect(activity.playlistOpenTrigger) {
         withContext(Dispatchers.IO) {
@@ -113,11 +130,12 @@ fun YourLibraryScreen(
             val favEntries = dao.entries("Favorites").filter { it.title.isNotBlank() && it.title != "Opened files" }
             val allMedia = activity.videos + activity.audios
             val localOnlyAudios = activity.audios.filter { song ->
-                !song.folder.contains("MSPlayer", ignoreCase = true) &&
-                !song.folder.contains("Mica", ignoreCase = true) &&
-                !song.uri.contains("MSPlayer", ignoreCase = true) &&
-                !song.uri.contains("Mica", ignoreCase = true) &&
-                !song.uri.startsWith(AudioDownloadManager.getDownloadDir().absolutePath)
+                !Library.isExcludedNonMusicAudio(uri = song.uri, title = song.title, folder = song.folder) &&
+                    !song.folder.contains("MSPlayer", ignoreCase = true) &&
+                    !song.folder.contains("Mica", ignoreCase = true) &&
+                    !song.uri.contains("MSPlayer", ignoreCase = true) &&
+                    !song.uri.contains("Mica", ignoreCase = true) &&
+                    !song.uri.startsWith(AudioDownloadManager.getDownloadDir().absolutePath)
             }
             fun enrich(base: MediaItem): MediaItem {
                 val meta = TrackArtworkStore.findMeta(activity, base.uri, base.title) ?: return base
@@ -135,9 +153,15 @@ fun YourLibraryScreen(
                 enrich(base)
             }
 
-            // Downloaded songs in /storage/emulated/0/Music/MSPlayer/
+            // Downloaded songs strictly from MICA's Music/MSPlayer directory, newest first
             val dlDir = AudioDownloadManager.getDownloadDir()
-            val dlFiles = dlDir.listFiles { file -> file.isFile && (file.name.endsWith(".m4a") || file.name.endsWith(".mp3")) } ?: emptyArray()
+            val allowedDlExt = setOf("m4a", "mp3", "flac", "aac", "ogg", "wav")
+            val dlFiles = (dlDir.listFiles { file ->
+                file.isFile &&
+                    !file.name.startsWith(".") &&
+                    !file.name.endsWith(".part", ignoreCase = true) &&
+                    file.extension.lowercase() in allowedDlExt
+            } ?: emptyArray()).sortedByDescending { it.lastModified() }
             val dlItems = dlFiles.map { file ->
                 val base = MediaItem(
                     uri = Uri.fromFile(file).toString(),
@@ -170,55 +194,13 @@ fun YourLibraryScreen(
     Column(
         Modifier.fillMaxSize()
     ) {
-        // Filter Chips Row (Matching Screenshot_20261117_061007.jpg)
-        LazyRow(
-            Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(filters, key = { it }) { filter ->
-                val isSelected = (selectedSection == null && activeFilter == filter) || (selectedSection == filter)
-                val chipSrc = remember { MutableInteractionSource() }
-                val chipBg = when {
-                    isSelected -> palette.accent
-                    glassEnabled && palette.isLight -> Color.White.copy(alpha = 0.72f)
-                    glassEnabled -> Color.White.copy(alpha = 0.08f)
-                    else -> palette.surface
-                }
-                val chipBorder = when {
-                    isSelected -> palette.accent
-                    glassEnabled && palette.isLight -> Color.White.copy(alpha = 0.92f)
-                    glassEnabled -> Color.White.copy(alpha = 0.16f)
-                    else -> palette.cardBorder
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(chipBg)
-                        .border(0.8.dp, chipBorder, RoundedCornerShape(16.dp))
-                        .clickable(interactionSource = chipSrc, indication = ripple()) {
-                            activeFilter = filter
-                            selectedSection = if (filter in listOf("Downloaded", "Playlists", "Songs")) filter else null
-                        }
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        filter,
-                        color = if (isSelected) palette.onAccent else palette.textPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                    )
-                }
-            }
-        }
-
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = bottomPadding),
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // 4 Quick Navigation Tiles (Matching Screenshot_20261117_055403.jpg and 061007.jpg)
-            if (activeFilter == "All" && selectedSection == null) {
+            // 4 Quick Navigation Tiles
+            if (selectedSection == null) {
                 item(key = "quick_tiles") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -318,7 +300,7 @@ fun YourLibraryScreen(
                     }
                 }
                 "Downloaded" -> {
-                    item { SectionHeader("Downloaded Offline Media (${downloadedTracks.size})", palette) { selectedSection = null } }
+                    item { SectionHeader("Downloaded Songs (${downloadedTracks.size})", palette) { selectedSection = null } }
                     if (downloadedTracks.isEmpty()) {
                         item { EmptyNotice("No downloaded tracks found in Music/MSPlayer.", palette) }
                     } else {
@@ -342,8 +324,8 @@ fun YourLibraryScreen(
                     item { EmptyNotice("Streams are automatically cached for instant playback.", palette) }
                 }
                 else -> {
-                    // All / Playlists View (Matching Spotify Screenshot_20261117_061007.jpg)
-                    if (activeFilter in listOf("All", "Playlists")) {
+                    // Playlists View
+                    if (selectedSection == null) {
                         item {
                             Row(
                                 Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),

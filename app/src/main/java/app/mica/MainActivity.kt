@@ -111,6 +111,7 @@ class MainActivity : ComponentActivity() {
     var onlineResetTrigger by mutableIntStateOf(0)
     var libraryResetTrigger by mutableIntStateOf(0)
     var savedOnlineCategory by mutableStateOf("Home")
+    var onlineCategoryTrigger by mutableIntStateOf(0)
     var videos by mutableStateOf<List<MediaItem>>(emptyList())
     var audios by mutableStateOf<List<MediaItem>>(emptyList())
     var scanning by mutableStateOf(false)
@@ -1781,7 +1782,7 @@ private fun LibraryHome(
     val tabHistory = remember { mutableStateListOf<String>() }
     fun navigateToTab(newTab: String, addHistory: Boolean = true) {
         if (newTab != tab) {
-            if (addHistory) {
+            if (addHistory && tabHistory.lastOrNull() != tab) {
                 tabHistory.add(tab)
                 if (tabHistory.size > 25) tabHistory.removeAt(0)
             }
@@ -1792,13 +1793,7 @@ private fun LibraryHome(
     val historyUris = remember(history) { history.asSequence().map { it.uri }.toHashSet() }
     var playlists by remember { mutableStateOf<List<String>>(emptyList()) }
     var playlistContent by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
-    var dismissedRecent by remember { mutableStateOf(Store.dismissedRecentAdded(activity)) }
-    val recentRowState = rememberLazyListState()
-    LaunchedEffect(dismissedRecent) {
-        if (dismissedRecent.isEmpty()) recentRowState.scrollToItem(0)
-    }
     LaunchedEffect(tab, refresh, activePlaylist) {
-        dismissedRecent = Store.dismissedRecentAdded(activity)
         withContext(Dispatchers.IO) {
             val dao = Store.db(activity).dao()
             val h = dao.history()
@@ -2219,6 +2214,13 @@ private fun LibraryHome(
                                 (initialState.third == null && targetState.third != null)
                             val drillingOut = (initialState.second != null && targetState.second == null) ||
                                 (initialState.third != null && targetState.third == null)
+                            fun dockIndexOf(t: String): Int = when (t) {
+                                "Folders" -> 0
+                                "Audio" -> 1
+                                "Online" -> 2
+                                "Library", "Playlists" -> 3
+                                else -> 0
+                            }
                             when {
                                 drillingIn ->
                                     (slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(180))) togetherWith
@@ -2226,13 +2228,28 @@ private fun LibraryHome(
                                 drillingOut ->
                                     (slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { -it / 3 } + fadeIn(tween(180))) togetherWith
                                         (slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(140)))
+                                initialState.first != targetState.first -> {
+                                    val dir = if (dockIndexOf(targetState.first) >= dockIndexOf(initialState.first)) 1 else -1
+                                    (fadeIn(tween(180)) +
+                                        slideInHorizontally(tween(210, easing = FastOutSlowInEasing)) { (it * 0.08f * dir).roundToInt() } +
+                                        scaleIn(initialScale = 0.985f, animationSpec = tween(210))) togetherWith
+                                        (fadeOut(tween(120)) +
+                                            slideOutHorizontally(tween(150, easing = FastOutSlowInEasing)) { (-it * 0.06f * dir).roundToInt() })
+                                }
                                 else -> fadeIn(tween(110)) togetherWith fadeOut(tween(90))
                             }
                         },
                         label = "libraryContentTransition",
                     ) { (curTab, curFolder, curPlaylist) ->
                         val curRaw = when (curTab) {
-                            "Audio" -> activity.audios.filter { !it.folder.contains("MSPlayer", ignoreCase = true) && !it.uri.contains("MSPlayer", ignoreCase = true) && !it.folder.contains("Mica", ignoreCase = true) && !it.uri.contains("Mica", ignoreCase = true) && !it.uri.startsWith(AudioDownloadManager.getDownloadDir().absolutePath) }
+                            "Audio" -> activity.audios.filter {
+                                !Library.isExcludedNonMusicAudio(uri = it.uri, title = it.title, folder = it.folder) &&
+                                    !it.folder.contains("MSPlayer", ignoreCase = true) &&
+                                    !it.uri.contains("MSPlayer", ignoreCase = true) &&
+                                    !it.folder.contains("Mica", ignoreCase = true) &&
+                                    !it.uri.contains("Mica", ignoreCase = true) &&
+                                    !it.uri.startsWith(AudioDownloadManager.getDownloadDir().absolutePath)
+                            }
                             "History" -> history.map { saved ->
                                 (activity.audios + activity.videos).firstOrNull { it.uri == saved.uri }
                                     ?: run {
@@ -2368,7 +2385,7 @@ private fun LibraryHome(
                                     glassEnabled = glassEnabled,
                                     bottomPadding = listBottomPad,
                                     onOpenPlaylist = { name ->
-                                        onTabChange("Playlists")
+                                        navigateToTab("Playlists", addHistory = true)
                                         onActivePlaylistChange(name)
                                     },
                                     onOpenMedia = { queue, item ->
@@ -2376,7 +2393,8 @@ private fun LibraryHome(
                                     },
                                     onNavigateToOnline = {
                                         activity.savedOnlineCategory = "#trending"
-                                        onTabChange("Online")
+                                        activity.onlineCategoryTrigger++
+                                        navigateToTab("Audio", addHistory = true)
                                     },
                                 )
                             }
@@ -2391,7 +2409,7 @@ private fun LibraryHome(
                                     glassEnabled = glassEnabled,
                                     bottomPadding = listBottomPad,
                                     onOpenPlaylist = { name ->
-                                        onTabChange("Playlists")
+                                        navigateToTab("Playlists", addHistory = true)
                                         onActivePlaylistChange(name)
                                     },
                                     onOpenMedia = { queue, item ->
@@ -2399,7 +2417,8 @@ private fun LibraryHome(
                                     },
                                     onNavigateToOnline = {
                                         activity.savedOnlineCategory = "#trending"
-                                        onTabChange("Online")
+                                        activity.onlineCategoryTrigger++
+                                        navigateToTab("Audio", addHistory = true)
                                     },
                                 )
                             }
@@ -2433,12 +2452,6 @@ private fun LibraryHome(
                                     }
                                 }
                                 else {
-                                    val recentVideos = remember(activity.videos, hidden, dismissedRecent) {
-                                        activity.videos
-                                            .filter { !it.audio && it.folder !in hidden && it.uri !in dismissedRecent }
-                                            .sortedByDescending { it.added.takeIf { a -> a > 0 } ?: it.modified }
-                                            .take(8)
-                                    }
                                     val continueHero = remember(history, activity.videos, hidden) {
                                         val byUri = activity.videos.associateBy { it.uri }
                                         history.firstNotNullOfOrNull { saved ->
@@ -2565,100 +2578,6 @@ private fun LibraryHome(
                                                             }
                                                         }
                                                     }
-                                                }
-                                            }
-                                        }
-                                        if (recentVideos.isNotEmpty()) {
-                                            item(key = "recently_added") {
-                                                Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)) {
-                                                    Row(
-                                                        Modifier
-                                                            .fillMaxWidth()
-                                                            .padding(start = 16.dp, end = 10.dp, top = 2.dp, bottom = 2.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                                    ) {
-                                                        Text(
-                                                            "Recently Added",
-                                                            fontSize = 14.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = palette.textPrimary,
-                                                        )
-                                                        Text(
-                                                            "Clear",
-                                                            fontSize = 12.sp,
-                                                            fontWeight = FontWeight.Medium,
-                                                            color = palette.accent,
-                                                            modifier = Modifier
-                                                                .clip(RoundedCornerShape(8.dp))
-                                                                .clickable {
-                                                                    val allVisibleUris = activity.videos
-                                                                        .filter { !it.audio && it.folder !in hidden }
-                                                                        .map { it.uri }
-                                                                    Store.dismissAllRecentAdded(activity, allVisibleUris)
-                                                                    dismissedRecent = Store.dismissedRecentAdded(activity)
-                                                                }
-                                                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                                                        )
-                                                    }
-                                                    LazyRow(
-                                                        state = recentRowState,
-                                                        contentPadding = PaddingValues(horizontal = 14.dp),
-                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                        modifier = Modifier.padding(top = 2.dp)
-                                                    ) {
-                                                        items(recentVideos, key = { "recent_${it.uri}" }) { video ->
-                                                            val recSrc = remember { MutableInteractionSource() }
-                                                            val rmSrc = remember(video.uri) { MutableInteractionSource() }
-                                                            Column(
-                                                                Modifier
-                                                                    .animateItem(placementSpec = MotionSpec.ItemPlacementSpring)
-                                                                    .width(106.dp)
-                                                                    .clip(RoundedCornerShape(7.dp))
-                                                                    .iosLiquidPress(recSrc, scaleDown = 0.94f, sheenAlpha = 0.14f)
-                                                                    .clickable(interactionSource = recSrc, indication = ripple()) { play(video) }
-                                                                    .padding(1.dp)
-                                                            ) {
-                                                                Box(Modifier.width(104.dp).height(58.dp)) {
-                                                                    Thumbnail(video, Modifier.fillMaxSize())
-                                                                    if (history.none { it.uri == video.uri }) {
-                                                                        ModernNewBadge(Modifier.align(Alignment.TopStart).padding(3.dp))
-                                                                    }
-                                                                    Box(
-                                                                        modifier = Modifier
-                                                                            .align(Alignment.TopEnd)
-                                                                            .padding(3.dp)
-                                                                            .size(20.dp)
-                                                                            .clip(CircleShape)
-                                                                            .background(Color.Black.copy(alpha = 0.72f))
-                                                                            .border(0.75.dp, Color.White.copy(alpha = 0.36f), CircleShape)
-                                                                            .iosLiquidPress(rmSrc, scaleDown = 0.85f, sheenAlpha = 0.16f)
-                                                                            .clickable(interactionSource = rmSrc, indication = null) {
-                                                                                Store.dismissRecentAdded(activity, video.uri)
-                                                                                dismissedRecent = Store.dismissedRecentAdded(activity)
-                                                                            },
-                                                                        contentAlignment = Alignment.Center,
-                                                                    ) {
-                                                                        Icon(
-                                                                            Icons.Default.Close,
-                                                                            contentDescription = "Remove ${video.title} from recently added",
-                                                                            tint = Color.White,
-                                                                            modifier = Modifier.size(12.dp),
-                                                                        )
-                                                                    }
-                                                                }
-                                                                Text(
-                                                                    video.title,
-                                                                    fontSize = 11.sp,
-                                                                    maxLines = 1,
-                                                                    overflow = TextOverflow.Ellipsis,
-                                                                    color = palette.textPrimary,
-                                                                    modifier = Modifier.padding(top = 3.dp)
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-                                                    HorizontalDivider(Modifier.padding(top = 8.dp, bottom = 2.dp), color = palette.divider)
                                                 }
                                             }
                                         }
@@ -3147,13 +3066,14 @@ private fun LibraryHome(
                 val tabWidth = maxWidth / dockTabs.size
                 val tabWidthPx = with(density) { tabWidth.toPx().coerceAtLeast(1f) }
                 var dragSlot by remember { mutableStateOf<Float?>(null) }
-                var visualIdx by remember(activeIdx) { mutableIntStateOf(activeIdx) }
+                var visualIdx by remember { mutableIntStateOf(activeIdx) }
+                LaunchedEffect(activeIdx) { visualIdx = activeIdx }
                 val animatedSlot by animateFloatAsState(
                     targetValue = dragSlot ?: visualIdx.toFloat(),
                     animationSpec = if (dragSlot != null) {
                         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
                     } else {
-                        spring(dampingRatio = 0.72f, stiffness = 360f)
+                        spring(dampingRatio = 0.78f, stiffness = 290f)
                     },
                     label = "crystalDockSlot",
                 )
@@ -3255,6 +3175,16 @@ private fun LibraryHome(
                                 animationSpec = MotionSpec.ColorSpring,
                                 label = "dockTabTint",
                             )
+                            val iconLiftScale by animateFloatAsState(
+                                targetValue = if (highlighted) 1.12f else 1f,
+                                animationSpec = spring(dampingRatio = 0.74f, stiffness = 340f),
+                                label = "dockIconLiftScale",
+                            )
+                            val iconLiftOffset by animateFloatAsState(
+                                targetValue = if (highlighted) -1.5f else 0f,
+                                animationSpec = spring(dampingRatio = 0.74f, stiffness = 340f),
+                                label = "dockIconLiftOffset",
+                            )
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -3264,14 +3194,16 @@ private fun LibraryHome(
                                     .pointerInput(name, idx) {
                                         awaitEachGesture {
                                             val down = awaitFirstDown(requireUnconsumed = false)
-                                            if (visualIdx != idx) {
-                                                visualIdx = idx
-                                                runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-                                            }
-                                            switchDockTab(name)
                                             val press = PressInteraction.Press(down.position)
                                             scope.launch { tabSrc.emit(press) }
                                             val up = waitForUpOrCancellation()
+                                            if (up != null && dragSlot == null) {
+                                                if (visualIdx != idx) {
+                                                    visualIdx = idx
+                                                    runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                                                }
+                                                switchDockTab(name)
+                                            }
                                             scope.launch {
                                                 tabSrc.emit(if (up != null) PressInteraction.Release(press) else PressInteraction.Cancel(press))
                                             }
@@ -3285,7 +3217,13 @@ private fun LibraryHome(
                                     icon,
                                     label,
                                     tint = itemTint,
-                                    modifier = Modifier.size(19.dp),
+                                    modifier = Modifier
+                                        .size(19.dp)
+                                        .graphicsLayer {
+                                            scaleX = iconLiftScale
+                                            scaleY = iconLiftScale
+                                            translationY = iconLiftOffset * density
+                                        },
                                 )
                                 Text(
                                     label,

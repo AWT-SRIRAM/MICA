@@ -78,7 +78,10 @@ object LibraryCache {
             }
             return list
         }
-        Pair(parse(vArr, false), parse(aArr, true))
+        val parsedAudios = parse(aArr, true).filterNot {
+            Library.isExcludedNonMusicAudio(uri = it.uri, title = it.title, folder = it.folder)
+        }
+        Pair(parse(vArr, false), parsedAudios)
     }.getOrDefault(Pair(emptyList(), emptyList()))
 
     fun save(context: Context, videos: List<MediaItem>, audios: List<MediaItem>) {
@@ -591,6 +594,69 @@ object Library {
         return context.contentResolver.query(base, projection, selection, selectionArgs, sortOrder)
     }
 
+    private val excludedAudioFolderTokens = listOf(
+        "whatsapp audio",
+        "whatsapp voice notes",
+        "whatsapp/media/whatsapp",
+        "/whatsapp/",
+        "recordings",
+        "call recordings",
+        "callrecordings",
+        "callrecord",
+        "call_record",
+        "soundrecorder",
+        "sound_recorder",
+        "voicerecorder",
+        "voice_recorder",
+        "voice recorder",
+        "voice notes",
+        "voicenotes",
+        "audiorecorder",
+        "audio_recorder",
+        "phonerecord",
+        "phone_record",
+        "recorder",
+        "voicememo",
+        "dictaphone",
+        "ringtones",
+        "notifications",
+        "alarms",
+    )
+
+    private val whatsAppAudRegex = Regex("""^aud-\d+-wa\d+.*""")
+
+    fun isExcludedNonMusicAudio(
+        uri: String,
+        title: String,
+        folder: String,
+        dataPath: String = "",
+        isRecordingFlag: Boolean = false,
+    ): Boolean {
+        if (isRecordingFlag) return true
+        val combinedPath = "$folder/$dataPath/$uri".replace('\\', '/').lowercase(Locale.ROOT)
+        if (excludedAudioFolderTokens.any { combinedPath.contains(it) }) return true
+
+        val nameSource = (title.ifBlank { dataPath.substringAfterLast('/') }).lowercase(Locale.ROOT).trim()
+        if (
+            nameSource.startsWith("ptt-") ||
+            whatsAppAudRegex.matches(nameSource) ||
+            nameSource.startsWith("call_") ||
+            nameSource.startsWith("call-") ||
+            nameSource.startsWith("rec_") ||
+            nameSource.startsWith("record_") ||
+            nameSource.startsWith("recording")
+        ) {
+            return true
+        }
+
+        val ext = nameSource.substringAfterLast('.', "")
+        if (ext in setOf("amr", "3gp", "3gpp", "awb")) return true
+        if (ext == "opus" && (combinedPath.contains("whatsapp") || combinedPath.contains("record") || combinedPath.contains("voice") || combinedPath.contains("call"))) {
+            return true
+        }
+        return false
+    }
+
     private fun scanDirectDiskMedia(audio: Boolean, knownKeys: Set<String>): List<MediaItem> {
         val extRoot = runCatching { android.os.Environment.getExternalStorageDirectory() }.getOrNull()
             ?.takeIf { it.exists() && it.isDirectory } ?: return emptyList()
@@ -633,6 +699,7 @@ object Library {
                 val mime = if (!PlaybackRules.mediaFile(null, name) && temp) sniffFile(f) else null
                 if (!PlaybackRules.mediaFile(mime, name)) continue
                 if (PlaybackRules.audioFile(mime, name) != audio) continue
+                if (audio && isExcludedNonMusicAudio(uri = f.absolutePath, title = name, folder = rel, dataPath = f.absolutePath)) continue
                 val modSec = (f.lastModified() / 1000L).coerceAtLeast(0L)
                 extra += MediaItem(
                     uri = Uri.fromFile(f).toString(),
@@ -666,6 +733,9 @@ object Library {
                     projection += "relative_path"
                     projection += "is_pending"
                 }
+                if (audio && android.os.Build.VERSION.SDK_INT >= 31) {
+                    projection += MediaStore.Audio.Media.IS_RECORDING
+                }
                 if (!audio) projection += listOf("width", "height")
 
                 if (!forceFull && lastEpoch > 0L && cached.isNotEmpty()) {
@@ -690,6 +760,7 @@ object Library {
                             val heightCol = cursor.getColumnIndex("height")
                             val addedCol = cursor.getColumnIndex("date_added")
                             val modifiedCol = cursor.getColumnIndex("date_modified")
+                            val isRecordingCol = if (audio && android.os.Build.VERSION.SDK_INT >= 31) cursor.getColumnIndex(MediaStore.Audio.Media.IS_RECORDING) else -1
                             while (cursor.moveToNext()) {
                                 val dataPath = if (dataCol >= 0) cursor.getString(dataCol) ?: "" else ""
                                 val isPending = if (isPendingCol >= 0) cursor.getLong(isPendingCol) == 1L else false
@@ -708,6 +779,10 @@ object Library {
                                 val folder = rawRel?.takeIf { it.isNotBlank() }
                                     ?: dataPath.substringBeforeLast('/').substringAfterLast('/').takeIf { it.isNotBlank() }
                                     ?: "Storage"
+                                val isRec = isRecordingCol >= 0 && cursor.getInt(isRecordingCol) == 1
+                                if (audio && isExcludedNonMusicAudio(uri = itemUri, title = title, folder = folder, dataPath = dataPath, isRecordingFlag = isRec)) {
+                                    continue
+                                }
                                 updated +=
                                     MediaItem(
                                         itemUri,
@@ -791,6 +866,7 @@ object Library {
                             val heightCol = cursor.getColumnIndex("height")
                             val addedCol = cursor.getColumnIndex("date_added")
                             val modifiedCol = cursor.getColumnIndex("date_modified")
+                            val isRecordingCol = if (audio && android.os.Build.VERSION.SDK_INT >= 31) cursor.getColumnIndex(MediaStore.Audio.Media.IS_RECORDING) else -1
                             while (cursor.moveToNext()) {
                                 val dataPath = if (dataCol >= 0) cursor.getString(dataCol) ?: "" else ""
                                 val isPending = if (isPendingCol >= 0) cursor.getLong(isPendingCol) == 1L else false
@@ -810,6 +886,10 @@ object Library {
                                 val folder = rawRel?.takeIf { it.isNotBlank() }
                                     ?: dataPath.substringBeforeLast('/').substringAfterLast('/').takeIf { it.isNotBlank() }
                                     ?: "Storage"
+                                val isRec = isRecordingCol >= 0 && cursor.getInt(isRecordingCol) == 1
+                                if (audio && isExcludedNonMusicAudio(uri = itemUri, title = title, folder = folder, dataPath = dataPath, isRecordingFlag = isRec)) {
+                                    continue
+                                }
                                 if (dataPath.isNotBlank()) knownKeys += dataPath
                                 knownKeys += "${folder.lowercase(Locale.ROOT)}|${title.lowercase(Locale.ROOT)}|${size}"
                                 items +=

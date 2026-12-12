@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -923,26 +924,88 @@ fun OnlineMusicScreen(
         }
     }
 
+    val chipRowState = rememberLazyListState()
+    val categoryHistory = remember { mutableStateListOf<String>() }
+
+    fun selectCategory(nextCat: String) {
+        if (activeCategory != nextCat && categoryHistory.lastOrNull() != activeCategory) {
+            categoryHistory.add(activeCategory)
+        }
+        activeCategory = nextCat
+        searchQuery = ""
+        selectedPlaylist = null
+        if (nextCat == "Playlists") {
+            if (searchQuery.isNotBlank() && searchedPlaylists.isEmpty()) performSearch(searchQuery)
+        } else {
+            loadCategoryTracks(nextCat)
+        }
+    }
+
+    // Programmatic category redirect (e.g. Library -> Trending Hits -> Music #trending)
+    LaunchedEffect(activity.onlineCategoryTrigger) {
+        if (activity.onlineCategoryTrigger > 0) {
+            val targetCat = activity.savedOnlineCategory.ifBlank { "Home" }
+            categoryHistory.clear()
+            searchQuery = ""
+            selectedPlaylist = null
+            showSuggestions = false
+            isSearchFocused = false
+            activeCategory = targetCat
+            loadCategoryTracks(targetCat)
+            val scrollIdx = when (targetCat) {
+                "Home" -> 0
+                "Top Hits" -> 1
+                "Playlists" -> 2
+                else -> {
+                    val idx = categories.indexOf(targetCat)
+                    if (idx >= 0) 3 + idx else 0
+                }
+            }
+            runCatching { chipRowState.animateScrollToItem(scrollIdx) }
+        }
+    }
+
     // Dock tab tap returns to root
     LaunchedEffect(activity.onlineResetTrigger) {
         if (activity.onlineResetTrigger > 0) {
+            categoryHistory.clear()
             searchQuery = ""
             selectedPlaylist = null
             activeCategory = "Home"
             loadCategoryTracks("Home")
+            runCatching { chipRowState.animateScrollToItem(0) }
         }
     }
 
-    BackHandler(enabled = searchQuery.isNotBlank() || showSuggestions || isSearchFocused || selectedPlaylist != null) {
-        if (showSuggestions || isSearchFocused) {
-            showSuggestions = false
-            isSearchFocused = false
-            focusManager.clearFocus()
-        } else if (selectedPlaylist != null) {
-            selectedPlaylist = null
-        } else if (searchQuery.isNotBlank()) {
-            searchQuery = ""
-            loadCategoryTracks(activeCategory)
+    val hasOpenMusicDialog = showLanguageModal || showJamDialog || showGoogleAuthModal || showGoogleSignOutConfirm
+    BackHandler(
+        enabled = hasOpenMusicDialog ||
+            searchQuery.isNotBlank() ||
+            showSuggestions ||
+            isSearchFocused ||
+            selectedPlaylist != null ||
+            categoryHistory.isNotEmpty()
+    ) {
+        when {
+            showLanguageModal -> showLanguageModal = false
+            showJamDialog -> showJamDialog = false
+            showGoogleAuthModal -> showGoogleAuthModal = false
+            showGoogleSignOutConfirm -> showGoogleSignOutConfirm = false
+            showSuggestions || isSearchFocused -> {
+                showSuggestions = false
+                isSearchFocused = false
+                focusManager.clearFocus()
+            }
+            selectedPlaylist != null -> selectedPlaylist = null
+            searchQuery.isNotBlank() -> {
+                searchQuery = ""
+                loadCategoryTracks(activeCategory)
+            }
+            categoryHistory.isNotEmpty() -> {
+                val prevCat = categoryHistory.removeAt(categoryHistory.lastIndex)
+                activeCategory = prevCat
+                if (prevCat != "Playlists") loadCategoryTracks(prevCat)
+            }
         }
     }
 
@@ -1007,7 +1070,8 @@ fun OnlineMusicScreen(
 
         // Category & Language Chips Row with Liquid Glass Surfaces
         LazyRow(
-            Modifier.fillMaxWidth(),
+            state = chipRowState,
+            modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1036,10 +1100,7 @@ fun OnlineMusicScreen(
                             shape = chipShape
                         )
                         .clickable {
-                            activeCategory = "Home"
-                            searchQuery = ""
-                            selectedPlaylist = null
-                            loadCategoryTracks("Home")
+                            selectCategory("Home")
                         }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
@@ -1079,10 +1140,7 @@ fun OnlineMusicScreen(
                             shape = chipShape
                         )
                         .clickable {
-                            activeCategory = "Top Hits"
-                            searchQuery = ""
-                            selectedPlaylist = null
-                            loadCategoryTracks("Top Hits")
+                            selectCategory("Top Hits")
                         }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
@@ -1123,14 +1181,9 @@ fun OnlineMusicScreen(
                         )
                         .clickable {
                             if (activeCategory == "Playlists") {
-                                activeCategory = "Home"
-                                if (searchQuery.isNotBlank()) performSearch(searchQuery) else loadCategoryTracks("Home")
+                                selectCategory("Home")
                             } else {
-                                activeCategory = "Playlists"
-                                selectedPlaylist = null
-                                if (searchQuery.isNotBlank() && searchedPlaylists.isEmpty()) {
-                                    performSearch(searchQuery)
-                                }
+                                selectCategory("Playlists")
                             }
                         }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
@@ -1175,10 +1228,7 @@ fun OnlineMusicScreen(
                             if (cat == "🎬 Videos") {
                                 activity.openBrowser("https://m.youtube.com", "YouTube")
                             } else {
-                                activeCategory = cat
-                                searchQuery = ""
-                                selectedPlaylist = null
-                                loadCategoryTracks(cat)
+                                selectCategory(cat)
                             }
                         }
                         .padding(horizontal = 14.dp, vertical = 7.dp)

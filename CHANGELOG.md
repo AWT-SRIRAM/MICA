@@ -1,3 +1,10 @@
+## v1.1.0.17
+- Redirected Library Trending Hits straight to the Music tab with the Trending chip selected and scrolled into view
+- Added universal single-step Back gesture unwinding across Library, Music, Search Hub, and Video folders
+- Upgraded the Crystal bottom dock with smoother droplet spring physics, active icon lift, and directional tab transitions
+- Removed the Recently Added shelf from Video Folders and the top filter chips row from Library
+- Filtered WhatsApp Audio, voice notes, call recordings, and recorder files out of Local Audio and restricted Library Downloaded strictly to MICA downloads
+
 ## v1.1.0.16
 - Fixed YouTube full-video Picture-in-Picture 25% gray area by isolating only the active video to 100% edge-to-edge black with exact aspect ratio and 1:1 WebView viewport scaling
 - Fixed continuous Picture-in-Picture playback for both YouTube Shorts and full videos with synchronous PiP transition hooks, pause interception, mid-roll ad fast-skip, Shorts looping, and auto-next playback
