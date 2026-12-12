@@ -32,6 +32,14 @@
 
 > Tap any section below to expand.
 
+| Experience | What You Get |
+| :--- | :--- |
+| 🎵 **Music Hub** | 320 kbps streaming, 100+ track playlists, & one-tap **Like Playlist** saving |
+| 🎬 **4K Cinema** | Smooth HDR playback, touch gestures, & drag-to-scale AI subtitles |
+| 🛡️ **Shield Browser** | Ad-free browsing, 60fps floating PiP, & 1-tap video handoff |
+| 👥 **MICA JAM** | Listen in real-time sync with friends using a 4-digit code |
+| 💎 **Liquid Glass** | 4 glass themes, springy Crystal Dock, & 4x2 home widget |
+
 <details open>
 <summary><b>🎵 Music Hub &amp; One-Tap Playlist Saving</b></summary>
 
