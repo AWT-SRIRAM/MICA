@@ -160,7 +160,7 @@ object OnlinePlaylistLikeCoordinator {
             val dao = db.dao()
             val pendingMeta = mutableListOf<Triple<String, YtTrack, String>>()
 
-            db.runInTransaction {
+            db.runInTransaction(Runnable {
                 val existingUris = dao.entries(targetName).map { it.uri }.toHashSet()
                 val existingKeys = dao.entries(targetName)
                     .mapNotNull { normalizeTrackDedupeKey(it.title).takeIf(String::isNotBlank) }
@@ -188,7 +188,7 @@ object OnlinePlaylistLikeCoordinator {
                         }
                     }
                 }
-            }
+            })
 
             val prefs = Store.prefs(context)
             if (playlist.coverUrl.isNotBlank()) {
