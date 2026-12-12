@@ -3222,7 +3222,7 @@ private fun LibraryHome(
                                         .graphicsLayer {
                                             scaleX = iconLiftScale
                                             scaleY = iconLiftScale
-                                            translationY = iconLiftOffset * density
+                                            translationY = iconLiftOffset * this.density
                                         },
                                 )
                                 Text(
