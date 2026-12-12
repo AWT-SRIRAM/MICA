@@ -3,9 +3,9 @@
 <div align="center">
   <img src="app/src/main/res/mipmap-xxxhdpi/ic_ms_logo.png" width="128" height="128" alt="MICA Logo" style="border-radius: 28px;" />
   <h3>ONE APP. EVERY EXPERIENCE.</h3>
-  <p><strong>The Universe of Entertainment — Music • Movies • Streaming • AI Subtitles • Beyond</strong></p>
+  <p><strong>Unified Multimedia Platform — Music • 4K Cinema • Shield Browser • AI Subtitles • Social Listening</strong></p>
   <p>
-    <a href="https://github.com/AWT-SRIRAM/MICA/releases"><img src="https://img.shields.io/badge/Release-v0.8.6-blue?style=for-the-badge" alt="Release v0.8.6" /></a>
+    <a href="https://github.com/AWT-SRIRAM/MICA/releases/tag/v1.1.0.18"><img src="https://img.shields.io/badge/Release-v1.1.0.18-blue?style=for-the-badge" alt="Release v1.1.0.18" /></a>
     <img src="https://img.shields.io/badge/Platform-Android%208.0+-green?style=for-the-badge" alt="Android 8.0+" />
     <img src="https://img.shields.io/badge/Architecture-ARM64--v8a-orange?style=for-the-badge" alt="ARM64-v8a" />
     <img src="https://img.shields.io/badge/License-MIT-purple?style=for-the-badge" alt="License MIT" />
@@ -14,115 +14,107 @@
 
 ---
 
-## 🌟 Overview
+## Overview
 
-**MICA** is a flagship, offline-first, privacy-respecting multimedia entertainment platform built natively with **Kotlin**, **Jetpack Compose**, and hardware-accelerated **LibVLC Android 3.7.7**. 
+**MICA** is an offline-first, privacy-focused Android multimedia application built natively with **Kotlin**, **Jetpack Compose**, and hardware-accelerated **LibVLC Android 3.7.7**.
 
-MICA unites a **Spotify-grade Lossless Music Hub**, a **4K/8K HDR Video Cinema**, a **Brave-style Ad-Shield Browser with direct stream sniffing for anime & cartoons**, an **interactive Android Home Screen Widget (Style 1 Control Center Glass)**, and **MICA JAM social listening** into one cohesive, buttery-smooth Liquid Glass interface.
+MICA brings together a **Lossless Music Hub**, a **4K/8K HDR Video Player**, the **MICA Shield Ad-Blocking Browser with 60fps edge-to-edge Picture-in-Picture**, an **interactive Android Home Screen Widget**, and **MICA JAM worldwide social listening** inside a unified Liquid Glass interface.
 
-- **Package ID**: `app.mica`
-- **Current Version**: `0.8.6` (Build Code `34`)
-- **Creators**: **SRIRAM S & ANTIGRAVITY**
-- **Repository**: [github.com/AWT-SRIRAM/MICA](https://github.com/AWT-SRIRAM/MICA)
-- **Target Device Profile**: iQOO Neo 10R / All Android 8.0+ (API 26–36) devices
-
----
-
-## 🚀 Key Highlights & Features
-
-### 🎵 1. Spotify-Grade Music Hub & Streaming Engine
-- **Dual Lossless Backend**: Seamlessly resolves 320 kbps lossless streams from JioSaavn with high-speed fallback to YouTube Music (iOS/VR client endpoints) with zero audio compression artifacts.
-- **Smart Title Deduplication**: Intelligent fuzzy deduplication engine (`normalizeTrackTitle`) that eliminates repeat suffix variations (`(From "...")`, `[From ...]`, `- Best of ...`) across trending charts and search results.
-- **Adaptive Liquid Glass Dice FAB**: Floating random pick button adapting dynamically to Light and Dark Liquid Glass themes, instantly playing a high-energy trending track on tap without intrusive popups.
-- **Full-Screen Modern Player**:
-  - Perfectly symmetrical Material 3 Skip Previous and Skip Next controls (`32dp` touch targets).
-  - Tri-state Repeat mode: **Repeat All 🔁**, **Repeat One 🔂 (1-badge)**, and **Shuffle 🔀** with non-repeating queue history.
-  - Symmetrical bottom utility dock with **Cast & Audio Output**, **Live Synchronized Lyrics**, and **MICA JAM Social Listening**.
-  - Clean **3-Dots Options Menu** housing the **10-Band Studio Equalizer**, **Sleep Timer with soft fade-out**, and **Codec Info**.
-
-### 📱 2. Spotify-Style Android Home Screen Widget
-- **Interactive 4x2 Home Widget** (`MicaMusicWidgetProvider`):
-  - **Live Now Playing Card**: Displays real-time album artwork, bold track title, artist info, previous/next controls, and an animated circular Play/Pause button.
-  - **Real-Time 950ms Timeline Sync**: Sub-second widget progress bar tracking via `partiallyUpdateAppWidget`, keeping elapsed and total time in exact lockstep with music playback.
-  - **4 Interactive Quick-Pick Cards**: Curated trending recommendations (*Trending Tamil*, *Top Hits*, *Lofi Beats*, *Discover*) with real album covers and quick-play badges.
-  - **Zero-Latency IPC**: Bi-directional updates between `PlaybackService` and the Android home launcher with instant playback triggers.
-
-### 🎬 3. Cinema-Grade 4K/8K Video Player
-- **LibVLC 3.7.7 Engine**: Hardware-accelerated decoding for HEVC/H.265, AV1, VP9, H.264, EAC3, TrueHD, DTS-HD, and raw network streams.
-- **Single-Tap CC Vertical Drag-to-Scale**: Dedicated CC button toggles a smooth vertical drag gesture for continuous subtitle scaling with real-time HUD feedback.
-- **Persistent Subtitle Scaling**: Custom subtitle sizing automatically persists across video files, streaming sessions, and full-screen toggles without resetting.
-- **Unified Single-Engine Subtitle Rendering**: Streamlined subtitle rendering eliminating border doubling, delivering clean, sharp, legible font outlines across all lighting conditions.
-- **Intuitive Touch Gestures**: Logarithmic volume on the right, linear brightness on the left, horizontal swipe seeking, 400% pinch-to-zoom, and temporary 4.0x fast-forward speed capsules.
-
-### 🛡️ 4. MICA Shield Browser & Stream Sniffer
-- **Brave-Style Built-in Ad-Blocker**: Multi-layer host interception blocking advertising scripts, popups, and intrusive banners with automatic cosmetic CSS element collapsing.
-- **Universal Anime & Cartoon Stream Sniffer**:
-  - Automatically intercepts `.m3u8`, `.mp4`, HLS, DASH, and video player elements across popular anime streaming portals (`myanimes.in`, `tamilcartoonsrare.in`) and YouTube.
-  - Surfaces an animated floating glass pill: **"▶ Play in MICA Video Player"** to hand off streams directly to LibVLC hardware acceleration with subtitle controls.
-  - Excludes direct video player URLs from accidental interception and forwards authentic browser headers.
-
-### 👥 5. MICA JAM — Worldwide Social Listening
-- **Global HTTPS SSE Relay (Port 443)**: Listen together anywhere in the world over standard HTTPS Server-Sent Events (`ntfy.sh`). Completely immune to carrier port blocks (works seamlessly on 4G/5G mobile networks, mobile hotspots, and firewalled Wi-Fi).
-- **Sub-40ms Precision Sync Engine**:
-  - **Dynamic Micro-Tempo Steering ($\pm 2\%$ to $\pm 8\%$)**: Subtly accelerates or slows playback speed to glide into exact phase sync within 1–2 seconds without audible audio pops, clicks, or pitch distortion.
-  - **800ms Low-Latency Stream Caching**: Low-overhead network caching for Jam rooms, slashing startup buffering delay by over 5 seconds.
-  - **Direct Start-Time Hand-Off**: Automatically starts playback at the host's exact elapsed millisecond, eliminating seek re-buffering loops.
-- **Permanent `JAM - ` Prefix Badge**: Intuitive Join UI featuring a permanent monospace purple badge so users only need to type the 4-digit room code (e.g. `3213` or `8957`).
-- **Live Bidirectional Peer Heartbeats**: Real-time participant counter (`1 peer connected`, `N peers`) with automatic detection of host and listeners.
-- **Supervisor-Backed Session Persistence**: Jam connections survive app switching, screen rotation, background playback, and device lock without state reset.
-- **Universal Local-to-Stream Resolving**: Automatically resolves online audio streams when the host plays local files so all remote friends can listen along.
-
-### 💎 6. Liquid Glass Architecture
-- **Reflective Optical Surfaces**: Built with real-time backdrop blur, light refraction, and frosted borders.
-- **4 Custom Themes**:
-  1. *White Liquid Glass*
-  2. *Light Liquid Glass*
-  3. *Dark Liquid Glass*
-  4. *Amoled Pure Dark*
+| Property | Value |
+| :--- | :--- |
+| **Application ID** | `app.mica` |
+| **Current Version** | `v1.1.0.18` (`versionCode = 97`) |
+| **Target Architecture** | ARM64 (`arm64-v8a`), Android 8.0+ (API 26–36) |
+| **Creators** | SRIRAM S & ANTIGRAVITY |
+| **Repository** | [github.com/AWT-SRIRAM/MICA](https://github.com/AWT-SRIRAM/MICA) |
 
 ---
 
-## 📥 Download & Installation
+## Key Features
 
-| Release File | Version | Target ABI | Download Link |
+### 1. Music Hub, Like a Playlist & Library Sync
+- **Dual-Engine Audio Streaming**: Resolves 320 kbps AAC/MP4 streams from `JioSaavnClient` with high-speed `YtMusicClient` fallback.
+- **Like a Playlist**: One-tap heart toggles across Home Featured Playlists, Playlists tab/search rows, and the Playlist Detail header save tracks with durable URIs and locally cached cover art directly into **Library → Your Playlists**, with bidirectional rename and delete synchronization.
+- **Smart Track Deduplication**: `FeedCacheManager` normalizes track titles and strips redundant suffixes across trending charts, playlists, and search results.
+- **Audio Hygiene & App-Scoped Downloads**: Filters out WhatsApp audio, voice notes, and call recordings from local music scans (`Library.isExcludedNonMusicAudio`), and scopes **Library → Downloaded** to MICA downloads.
+- **Full-Screen Player**: Symmetrical playback controls, Repeat All / Repeat One / Shuffle modes, synchronized lyrics, 10-band studio equalizer, sleep timer with fade-out, and codec inspection.
+
+### 2. Android Home Screen Widget (`MicaMusicWidgetProvider`)
+- **Interactive 4x2 Control Widget**: Displays live album artwork, track title, artist, previous/next transport controls, and Play/Pause state.
+- **Sub-Second Timeline Sync**: Updates elapsed and total playback duration via `partiallyUpdateAppWidget`.
+- **Quick-Pick Cards**: Four curated quick-play cards with cached artwork and direct playback triggers through `PlaybackService`.
+
+### 3. 4K/8K Cinema Video Player & AI Subtitles
+- **LibVLC 3.7.7 Engine**: Hardware-accelerated playback for HEVC/H.265, AV1, VP9, H.264, EAC3, TrueHD, DTS-HD, and network streams.
+- **Single-Engine Subtitle Rendering**: Clean outline rendering (`StrokeView`) with 50%–300% vertical drag-to-scale persistence, ASS/PGS support, and online subtitle lookup (`OpenSubtitlesClient`).
+- **AI Subtitle & Speech Tools**: Integrated translation and speech-to-text workflows (`SubtitleTranslator`, `AutoSubEngine`).
+- **Gesture Controls**: Right-edge logarithmic volume (with boost), left-edge brightness, horizontal swipe seeking, double-tap seek arcs, pinch-to-zoom, and hold-to-speed playback.
+
+### 4. MICA Shield Browser & 60fps Edge-to-Edge PiP
+- **Ad-Shield Interception**: Built-in host filtering (`MicaAdShield`) and cosmetic element collapsing for distraction-free browsing.
+- **Edge-to-Edge 60fps YouTube PiP**: Hardware-accelerated Picture-in-Picture for both full-length YouTube videos and Shorts, with 1:1 viewport isolation, continuous playback across background transitions, mid-roll ad fast-skip, and automatic fullscreen cleanup on return.
+- **Stream Sniffer**: Detects `.m3u8`, `.mp4`, HLS, and DASH streams and offers one-tap handoff to the LibVLC cinema player.
+
+### 5. MICA JAM — Worldwide Social Listening
+- **Global HTTPS SSE Relay (Port 443)**: Synchronizes rooms over HTTPS Server-Sent Events (`ntfy.sh`) across 4G/5G mobile data, hotspots, and firewalled Wi-Fi.
+- **Micro-Tempo Phase Sync**: Adjusts playback speed subtly (`0.92x`–`1.08x`) to align peers within milliseconds without audio pitch distortion or rebuffering.
+- **Resilient Session Lifecycle**: `JamSyncController` uses a `SupervisorJob` to survive navigation, screen rotation, and background playback.
+
+### 6. Liquid Glass UI, Crystal Dock & Smart Navigation
+- **Crystal Bottom Dock**: Fluid droplet spring physics, active icon lift, directional tab transitions, and tap-vs-drag protection.
+- **Smart Tab Back-Stack (`TabBackNavigator`)**: Steps backward cleanly through visited tabs, clears history on returning to the default Video/Folders root, and prompts `"Press back again to exit"` within a 2000ms double-back window while preserving background audio.
+- **Playlist Sharing**: Short share links powered by the MICA Cloudflare Worker (`mica-paste.tgbsri2006.workers.dev`) and GitHub Pages deep-link handoff (`mica://`).
+- **Four Custom Themes**: White Liquid Glass, Light Liquid Glass, Dark Liquid Glass, and AMOLED Pure Dark.
+
+---
+
+## Download & Installation
+
+| Release Asset | Version | Target ABI | Download |
 | :--- | :--- | :--- | :--- |
-| **`MICA-PLAYER-0.8.6-arm64.apk`** | `v0.8.6` | ARM64 (`arm64-v8a`) | [Direct Download](https://github.com/AWT-SRIRAM/MICA/releases) |
+| **`MICA-v1.1.0.18-arm64.apk`** | `v1.1.0.18` | ARM64 (`arm64-v8a`) | [GitHub Releases](https://github.com/AWT-SRIRAM/MICA/releases/tag/v1.1.0.18) |
 
-### SHA-256 Checksum:
-Verify package integrity before installation:
+Verify package integrity before installing:
 ```bash
-sha256sum MICA-PLAYER-0.8.6-arm64.apk
+sha256sum MICA-v1.1.0.18-arm64.apk
 ```
 
 ---
 
-## 🛠️ Building From Source
+## Building From Source
 
 ### Prerequisites
-1. **JDK 17** (e.g. OpenJDK 17 / Temurin)
-2. **Android SDK API 36** with **Build Tools 36.0.0**
-3. **Gradle 8.11.1** (included via `./gradlew`)
+- **JDK 17** (Temurin / OpenJDK 17)
+- **Android SDK API 36** (`compileSdk = 36`, `minSdk = 26`, `targetSdk = 36`)
+- **Gradle 8.11.1** (via `./gradlew`)
 
-### Build Commands
+### Commands
 ```bash
-# Clone the repository
 git clone https://github.com/AWT-SRIRAM/MICA.git
 cd MICA
 
-# Assemble Debug APK
-./gradlew assembleDebug
+# Run unit tests
+./gradlew testDebugUnitTest --no-daemon
 
-# Assemble Release Signed APK (ARM64)
+# Build Debug APK
+./gradlew assembleDebug --no-daemon
+
+# Build Release APK (ARM64)
 ./gradlew assembleRelease -PtestAbi=arm64-v8a --no-daemon
 ```
 
 ---
 
-## 📄 Documentation & Architecture
-For deep technical documentation, demuxing pipelines, and component graphs, see [**`MICA_DOCUMENTARY.md`**](MICA_DOCUMENTARY.md).
+## Documentation
+
+- **System Architecture & Specifications**: [MICA_DOCUMENTARY.md](MICA_DOCUMENTARY.md)
+- **Release Changelog**: [CHANGELOG.md](CHANGELOG.md)
+- **Historical Verification & Early Releases**: [docs/RELEASE-HISTORY.md](docs/RELEASE-HISTORY.md)
 
 ---
 
-## ⚖️ License & Provenance
-MICA application source code is distributed under the [MIT License](LICENSE).  
-LibVLC Android binaries and headers are licensed under [LGPL-2.1](app/src/main/assets/licenses).
+## License & Attribution
+
+- **MICA Application Source**: [MIT License](LICENSE) — Copyright © 2026 SRIRAM S & ANTIGRAVITY.
+- **LibVLC Android**: [LGPL-2.1](app/src/main/assets/licenses/LGPL-2.1.txt) by VideoLAN and contributors.
+- **Third-Party Notices**: See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
