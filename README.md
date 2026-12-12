@@ -3,7 +3,7 @@
 <div align="center">
   <img src="app/src/main/res/mipmap-xxxhdpi/ic_ms_logo.png" width="128" height="128" alt="MICA Logo" style="border-radius: 28px;" />
   <h3>ONE APP. EVERY EXPERIENCE.</h3>
-  <p><strong>Unified Multimedia Platform — Music • 4K Cinema • Shield Browser • AI Subtitles • Social Listening</strong></p>
+  <p><strong>The Universe of Entertainment — Music • 4K Cinema • Shield Browser • AI Subtitles • Beyond</strong></p>
   <p>
     <a href="https://github.com/AWT-SRIRAM/MICA/releases/tag/v1.1.0.18"><img src="https://img.shields.io/badge/Release-v1.1.0.18-blue?style=for-the-badge" alt="Release v1.1.0.18" /></a>
     <img src="https://img.shields.io/badge/Platform-Android%208.0+-green?style=for-the-badge" alt="Android 8.0+" />

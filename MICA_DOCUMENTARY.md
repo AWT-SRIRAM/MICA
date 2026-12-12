@@ -3,7 +3,7 @@
 | Field | Value |
 | :--- | :--- |
 | **Product Name** | MICA |
-| **Tagline** | *One app. Every experience.* |
+| **Tagline** | *One app. Every experience. — The Universe of Entertainment* |
 | **Application ID** | `app.mica` |
 | **Internal Namespace** | `app.mica` |
 | **Repository** | [https://github.com/AWT-SRIRAM/MICA](https://github.com/AWT-SRIRAM/MICA) |
