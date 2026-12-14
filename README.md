@@ -3,6 +3,7 @@
   <h1>MICA</h1>
   <h3>ONE APP. EVERY EXPERIENCE.</h3>
   <p><strong>The Universe of Entertainment — Music • 4K Cinema • Shield Browser • AI Subtitles • Beyond</strong></p>
+  <p><sub>CREATED BY SRIRAM S</sub></p>
 
   <p>
     <a href="https://github.com/AWT-SRIRAM/MICA/releases/tag/v1.1.0.18">
@@ -90,11 +91,14 @@
 
 ---
 
-## 📥 Download
+## 📥 Download & Platforms
 
-| App | Version | Architecture | Link |
+| App / Platform | Version | Architecture | Link |
 | :--- | :--- | :--- | :--- |
-| **MICA** | `v1.1.0.18` | Android ARM64 | [**Get `MICA-v1.1.0.18-arm64.apk`**](https://github.com/AWT-SRIRAM/MICA/releases/tag/v1.1.0.18) |
+| **MICA (Android)** | `v1.1.0.18` | Android ARM64 | [**Get `MICA-v1.1.0.18-arm64.apk`**](https://github.com/AWT-SRIRAM/MICA/releases/tag/v1.1.0.18) |
+| **MICA PC (Windows 10/11)** | `v1.1.1` | Windows x64 (`.exe` + Bundled `libVLC` & Brave Shield) | [**Get `MICA_1.1.1_x64-setup.exe`**](https://github.com/AWT-SRIRAM/MICA-2/releases/tag/v1.1.1) |
+| **MICA Web Player (PWA)** | Live | Any Browser (Mobile & Desktop) | [**Launch Web Player**](https://mica-gateway.tgbsri2006.workers.dev) |
+| **Kodai 100.5 FM** | Live | Direct 1-Tap Radio Stream | [**Listen Live**](https://mica-gateway.tgbsri2006.workers.dev/kodai) |
 
 ---
 
