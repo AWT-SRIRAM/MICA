@@ -1,4 +1,4 @@
-﻿package app.mica
+package app.mica
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -816,7 +816,7 @@ fun LiquidGlassAlertDialog(
 }
 
 @Composable
-fun MicaCreatorFooter(palette: MicaPalette) {
+fun MicaCreatorFooter(palette: AppPalette) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
