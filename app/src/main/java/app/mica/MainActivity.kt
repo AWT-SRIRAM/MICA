@@ -3064,10 +3064,10 @@ private fun LibraryHome(
                         enabled = glassEnabled,
                         shape = CircleShape,
                         tint = if (palette.isLight) Color(0xEBFFFFFF) else Color(0xDF0C1524),
-                        blurRadius = if (isHighRefreshDock) 8.dp else 10.dp,
-                        refractionHeight = if (isHighRefreshDock) 3.dp else 6.dp,
-                        refractionAmount = if (isHighRefreshDock) 4.dp else 10.dp,
-                        depthEffect = !isHighRefreshDock,
+                        blurRadius = 8.dp,
+                        refractionHeight = 3.dp,
+                        refractionAmount = 4.dp,
+                        depthEffect = false,
                         chromaticAberration = false,
                         isLight = palette.isLight,
                     )
@@ -3083,13 +3083,13 @@ private fun LibraryHome(
                     animationSpec = if (dragSlot != null) {
                         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
                     } else {
-                        spring(dampingRatio = 0.66f, stiffness = 360f)
+                        spring(dampingRatio = 0.80f, stiffness = 420f, visibilityThreshold = 0.001f)
                     },
                     label = "crystalDockSlot",
                 )
                 val lensScale by animateFloatAsState(
-                    targetValue = if (dragSlot != null) 1.10f else 1f,
-                    animationSpec = spring(dampingRatio = 0.65f, stiffness = 380f),
+                    targetValue = if (dragSlot != null) 1.05f else 1f,
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
                     label = "crystalLensScale",
                 )
                 Box(
@@ -3131,7 +3131,7 @@ private fun LibraryHome(
                             .width(tabWidth)
                             .fillMaxHeight()
                             .graphicsLayer {
-                                val velocityStretch = (animatedSlot - (dragSlot ?: visualIdx.toFloat())).absoluteValue.coerceAtMost(0.45f) * 0.22f
+                                val velocityStretch = (animatedSlot - (dragSlot ?: visualIdx.toFloat())).absoluteValue.coerceAtMost(0.35f) * 0.12f
                                 translationX = animatedSlot * tabWidthPx
                                 scaleX = lensScale + velocityStretch
                                 scaleY = lensScale - velocityStretch * 0.4f
@@ -3200,7 +3200,7 @@ private fun LibraryHome(
                                     .weight(1f)
                                     .fillMaxHeight()
                                     .clip(CircleShape)
-                                    .iosLiquidPress(tabSrc, scaleDown = 0.90f, sheenAlpha = 0.14f)
+                                    .iosLiquidPress(tabSrc, scaleDown = 0.94f, sheenAlpha = 0f)
                                     .pointerInput(name, idx) {
                                         awaitEachGesture {
                                             val down = awaitFirstDown(requireUnconsumed = false)
@@ -5873,7 +5873,7 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                 val haptics = LocalHapticFeedback.current
                 Row(
                     modifier = Modifier
-                        .iosLiquidPress(unlockSrc, scaleDown = 0.90f)
+                        .iosLiquidPress(unlockSrc, scaleDown = 0.92f, sheenAlpha = 0f)
                         .frostedGlassChrome(
                             enabled = glassEnabled,
                             shape = RoundedCornerShape(50),
@@ -5882,7 +5882,7 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                             borderWidth = 1.dp,
                             fallbackBorderColor = Color.White.copy(alpha = 0.30f),
                         )
-                        .clickable(interactionSource = unlockSrc, indication = ripple()) {
+                        .clickable(interactionSource = unlockSrc, indication = null) {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             locked = false
                             showUnlockPrompt = false
@@ -5896,19 +5896,52 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                     Text("Tap to Unlock", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
+            @Composable
+            fun PlayerNoMarkIcon(
+                onClick: () -> Unit,
+                modifier: Modifier = Modifier,
+                size: androidx.compose.ui.unit.Dp = 42.dp,
+                content: @Composable BoxScope.() -> Unit,
+            ) {
+                val src = remember { MutableInteractionSource() }
+                Box(
+                    modifier = modifier
+                        .size(size)
+                        .iosLiquidPress(src, scaleDown = 0.90f, sheenAlpha = 0f)
+                        .clickable(interactionSource = src, indication = null, onClick = onClick),
+                    contentAlignment = Alignment.Center,
+                    content = content,
+                )
+            }
+            @Composable
+            fun PlayerNoMarkTextButton(
+                onClick: () -> Unit,
+                modifier: Modifier = Modifier,
+                content: @Composable BoxScope.() -> Unit,
+            ) {
+                val src = remember { MutableInteractionSource() }
+                Box(
+                    modifier = modifier
+                        .iosLiquidPress(src, scaleDown = 0.92f, sheenAlpha = 0f)
+                        .clickable(interactionSource = src, indication = null, onClick = onClick)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                    content = content,
+                )
+            }
             AnimatedVisibility(
                 visible = controls && !locked && feedback !is PlayerFeedback.Speed,
-                enter = fadeIn(tween(150)),
-                exit = fadeOut(tween(180)),
+                enter = fadeIn(tween(220, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(240, easing = FastOutSlowInEasing)),
             ) {
                 Column(Modifier.fillMaxSize()) {
                     Column(
                         Modifier.fillMaxWidth()
                             .animateEnterExit(
-                                enter = slideInVertically(MotionSpec.PanelOffsetSpring) { -it / 2 },
-                                exit = slideOutVertically(tween(160)) { -it / 2 },
+                                enter = slideInVertically(tween(240, easing = FastOutSlowInEasing)) { -it / 4 },
+                                exit = slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { -it / 4 },
                             )
-                            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .80f), Color.Black.copy(alpha = .35f), Color.Transparent)))
+                            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .78f), Color.Black.copy(alpha = .32f), Color.Transparent)))
                             .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
                             .padding(top = 2.dp, bottom = 2.dp)
                     ) {
@@ -5916,7 +5949,7 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                             Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(top = 2.dp, bottom = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            IconButton(onClick = { activity.exitPlayer() }) {
+                            PlayerNoMarkIcon(onClick = { activity.exitPlayer() }) {
                                 Icon(Icons.Default.ArrowBack, "Back", tint = Color.White)
                             }
                             val rawTitle = state.item?.title.orEmpty().ifBlank {
@@ -5934,14 +5967,10 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            IconButton(
-                                onClick = {
-                                    activity.enterPip()
-                                }
-                            ) {
+                            PlayerNoMarkIcon(onClick = { activity.enterPip() }) {
                                 Icon(Icons.Default.PictureInPictureAlt, "Picture-in-picture", tint = Color.White)
                             }
-                            IconButton(
+                            PlayerNoMarkIcon(
                                 onClick = {
                                     service.refreshTracks()
                                     openPlayerMenu("Audio")
@@ -5949,7 +5978,7 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                             ) {
                                 Icon(Icons.Default.MusicNote, "Audio tracks", tint = Color.White)
                             }
-                            IconButton(
+                            PlayerNoMarkIcon(
                                 onClick = {
                                     service.refreshTracks()
                                     openPlayerMenu("Subtitles")
@@ -5962,7 +5991,7 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                                 )
                             }
                             val decoderTag = if (state.decoder == "Software") "SW" else if (state.decoder == "Hardware") "HW" else "HW+"
-                            TextButton(
+                            PlayerNoMarkTextButton(
                                 onClick = {
                                     openPlayerMenu("Decoder")
                                 }
@@ -5994,7 +6023,7 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                                     currentQuality.contains("2160", ignoreCase = true) || currentQuality.contains("4k", ignoreCase = true) -> "4K"
                                     else -> "Quality"
                                 }
-                                TextButton(
+                                PlayerNoMarkTextButton(
                                     onClick = {
                                         service.refreshTracks()
                                         openPlayerMenu("Quality")
@@ -6008,7 +6037,7 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                                     )
                                 }
                             }
-                            IconButton(
+                            PlayerNoMarkIcon(
                                 onClick = {
                                     openPlayerMenu("Options")
                                 }
@@ -6024,14 +6053,14 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                             val spdSrc = remember { MutableInteractionSource() }
                             Box(
                                 Modifier
-                                    .iosLiquidPress(spdSrc, scaleDown = 0.92f)
+                                    .iosLiquidPress(spdSrc, scaleDown = 0.92f, sheenAlpha = 0f)
                                     .frostedGlassChrome(
                                         enabled = glassEnabled,
                                         shape = RoundedCornerShape(16.dp),
                                         tint = Color(0x5A0D1828),
                                         fallbackColor = Color(0x9912161E),
                                     )
-                                    .clickable(interactionSource = spdSrc, indication = ripple()) {
+                                    .clickable(interactionSource = spdSrc, indication = null) {
                                         openPlayerMenu("Speed")
                                     }
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -6051,14 +6080,14 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                                 val slpSrc = remember { MutableInteractionSource() }
                                 Box(
                                     Modifier
-                                        .iosLiquidPress(slpSrc, scaleDown = 0.92f)
+                                        .iosLiquidPress(slpSrc, scaleDown = 0.92f, sheenAlpha = 0f)
                                         .frostedGlassChrome(
                                             enabled = glassEnabled,
                                             shape = RoundedCornerShape(16.dp),
                                             tint = GlassTheme.CrystalCobalt.copy(alpha = 0.42f),
                                             fallbackColor = Color(0x9912243A),
                                         )
-                                        .clickable(interactionSource = slpSrc, indication = ripple()) {
+                                        .clickable(interactionSource = slpSrc, indication = null) {
                                             openPlayerMenu("Sleep")
                                         }
                                         .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -6073,166 +6102,174 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    Column(
-                        Modifier.fillMaxWidth()
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
                             .animateEnterExit(
-                                enter = slideInVertically(MotionSpec.PanelOffsetSpring) { it / 2 },
-                                exit = slideOutVertically(tween(160)) { it / 2 },
+                                enter = slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 4 },
+                                exit = slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it / 4 },
                             )
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .45f), Color.Black.copy(alpha = .85f))))
                             .safeDrawingPadding()
-                            .padding(top = 0.dp)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        PlayerTimeline(
-                            service = service,
-                            dragPosition = dragPosition,
-                            onDrag = { dragPosition = it },
-                            onTouch = { touch() },
-                        )
-                        Box(
+                        Column(
                             Modifier
                                 .fillMaxWidth()
-                                .height(64.dp)
-                                .padding(horizontal = 12.dp, vertical = 0.dp),
-                            contentAlignment = Alignment.Center,
+                                .frostedGlassChrome(
+                                    enabled = glassEnabled,
+                                    shape = RoundedCornerShape(22.dp),
+                                    tint = Color(0xCC0D1117),
+                                    fallbackColor = Color(0xD90D1117),
+                                    borderWidth = 1.dp,
+                                    fallbackBorderColor = Color.White.copy(alpha = 0.14f),
+                                )
+                                .padding(top = 6.dp, bottom = 6.dp)
                         ) {
-                            // Left Zone (Lock)
-                            Row(
-                                modifier = Modifier.align(Alignment.CenterStart),
-                                verticalAlignment = Alignment.CenterVertically,
+                            PlayerTimeline(
+                                service = service,
+                                dragPosition = dragPosition,
+                                onDrag = { dragPosition = it },
+                                onTouch = { touch() },
+                            )
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(58.dp)
+                                    .padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                val lockSrc = remember { MutableInteractionSource() }
-                                IconButton(
-                                    onClick = {
-                                        locked = true
-                                        controls = false
-                                    },
-                                    interactionSource = lockSrc,
-                                    modifier = Modifier.iosLiquidPress(lockSrc, scaleDown = 0.88f),
+                                // Left Zone (Lock)
+                                Row(
+                                    modifier = Modifier.align(Alignment.CenterStart),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Icon(Icons.Default.LockOpen, "Lock controls", tint = Color.White)
-                                }
-                            }
-
-                            // Center Zone (Prev | Play/Pause | Next) - Mathematically Locked at Display 50% Midpoint
-                            Row(
-                                modifier = Modifier.align(Alignment.Center),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                val prevSrc = remember { MutableInteractionSource() }
-                                val playSrc = remember { MutableInteractionSource() }
-                                val nextSrc = remember { MutableInteractionSource() }
-                                IconButton(
-                                    onClick = {
-                                        service.previous()
-                                        touch()
-                                    },
-                                    interactionSource = prevSrc,
-                                    modifier = Modifier.iosLiquidPress(prevSrc, scaleDown = 0.86f),
-                                ) {
-                                    Icon(
-                                        Icons.Default.SkipPrevious,
-                                        "Previous",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(34.dp),
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        service.toggle()
-                                        touch()
-                                    },
-                                    interactionSource = playSrc,
-                                    modifier = Modifier
-                                        .padding(horizontal = 14.dp)
-                                        .size(60.dp)
-                                        .iosLiquidPress(playSrc, scaleDown = 0.86f),
-                                ) {
-                                    Icon(
-                                        if (state.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        if (state.playing) "Pause" else "Play",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(52.dp),
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        service.next()
-                                        touch()
-                                    },
-                                    interactionSource = nextSrc,
-                                    modifier = Modifier.iosLiquidPress(nextSrc, scaleDown = 0.86f),
-                                ) {
-                                    Icon(Icons.Default.SkipNext, "Next", tint = Color.White, modifier = Modifier.size(34.dp))
-                                }
-                            }
-
-                            // Right Zone (CC | AspectRatio | ScreenRotation)
-                            Row(
-                                modifier = Modifier.align(Alignment.CenterEnd),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                val hasSubtitles = state.subtitles.any { it.first >= 0 } || state.subtitleTrack >= 0
-                                if (hasSubtitles) {
-                                    val ccSrc = remember { MutableInteractionSource() }
-                                    val isCcActive = subtitleResizeMode
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (isCcActive) Color(0xFF00A8FF).copy(alpha = 0.25f) else Color.Transparent)
-                                            .border(
-                                                1.5.dp,
-                                                if (isCcActive) Color(0xFF00A8FF) else Color.White.copy(alpha = 0.85f),
-                                                RoundedCornerShape(8.dp)
-                                            )
-                                            .clickable(
-                                                interactionSource = ccSrc,
-                                                indication = ripple(bounded = true, color = Color.White)
-                                            ) {
-                                                touch()
-                                                subtitleResizeMode = !subtitleResizeMode
-                                                if (subtitleResizeMode) {
-                                                    hint(PlayerFeedback.Message("Subtitle Resize ON • Drag screen up/down"))
-                                                } else {
-                                                    hint(PlayerFeedback.Message("Subtitle Resize OFF"))
-                                                }
-                                            },
-                                        contentAlignment = Alignment.Center
+                                    PlayerNoMarkIcon(
+                                        onClick = {
+                                            locked = true
+                                            controls = false
+                                        },
                                     ) {
-                                        Text(
-                                            "CC",
-                                            color = if (isCcActive) Color(0xFF00A8FF) else Color.White,
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            letterSpacing = 0.5.sp
-                                        )
+                                        Icon(Icons.Default.LockOpen, "Lock controls", tint = Color.White)
                                     }
                                 }
-                                val aspectSrc = remember { MutableInteractionSource() }
-                                IconButton(
-                                    onClick = {
-                                        val nextAspect = aspectOption.next()
-                                        zoom = 1f
-                                        panX = 0f
-                                        panY = 0f
-                                        service.setAspectMode(nextAspect)
-                                        touch()
-                                        hint(PlayerFeedback.AspectRatio(nextAspect.label))
-                                    },
-                                    interactionSource = aspectSrc,
-                                    modifier = Modifier.iosLiquidPress(aspectSrc, scaleDown = 0.88f),
+
+                                // Center Zone (Prev | Play/Pause | Next) - Mathematically Locked at Display 50% Midpoint
+                                Row(
+                                    modifier = Modifier.align(Alignment.Center),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Icon(Icons.Default.AspectRatio, "Aspect ratio", tint = Color.White)
+                                    PlayerNoMarkIcon(
+                                        onClick = {
+                                            service.previous()
+                                            touch()
+                                        },
+                                        size = 44.dp,
+                                    ) {
+                                        Icon(
+                                            Icons.Default.SkipPrevious,
+                                            "Previous",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(30.dp),
+                                        )
+                                    }
+                                    val playSrc = remember { MutableInteractionSource() }
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(horizontal = 6.dp)
+                                            .size(50.dp)
+                                            .iosLiquidPress(playSrc, scaleDown = 0.90f, sheenAlpha = 0f)
+                                            .background(Color.White.copy(alpha = 0.12f), CircleShape)
+                                            .border(
+                                                width = 1.5.dp,
+                                                color = if (state.playing) Accent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.35f),
+                                                shape = CircleShape,
+                                            )
+                                            .clickable(interactionSource = playSrc, indication = null) {
+                                                service.toggle()
+                                                touch()
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            if (state.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                            if (state.playing) "Pause" else "Play",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(32.dp),
+                                        )
+                                    }
+                                    PlayerNoMarkIcon(
+                                        onClick = {
+                                            service.next()
+                                            touch()
+                                        },
+                                        size = 44.dp,
+                                    ) {
+                                        Icon(Icons.Default.SkipNext, "Next", tint = Color.White, modifier = Modifier.size(30.dp))
+                                    }
                                 }
-                                val rotSrc = remember { MutableInteractionSource() }
-                                IconButton(
-                                    onClick = { activity.rotateVideo() },
-                                    interactionSource = rotSrc,
-                                    modifier = Modifier.iosLiquidPress(rotSrc, scaleDown = 0.88f),
+
+                                // Right Zone (CC | AspectRatio | ScreenRotation)
+                                Row(
+                                    modifier = Modifier.align(Alignment.CenterEnd),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(Icons.Default.ScreenRotation, "Rotate screen", tint = Color.White)
+                                    val hasSubtitles = state.subtitles.any { it.first >= 0 } || state.subtitleTrack >= 0
+                                    if (hasSubtitles) {
+                                        val ccSrc = remember { MutableInteractionSource() }
+                                        val isCcActive = subtitleResizeMode
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .iosLiquidPress(ccSrc, scaleDown = 0.90f, sheenAlpha = 0f)
+                                                .background(if (isCcActive) Color(0xFF00A8FF).copy(alpha = 0.25f) else Color.Transparent, RoundedCornerShape(8.dp))
+                                                .border(
+                                                    1.5.dp,
+                                                    if (isCcActive) Color(0xFF00A8FF) else Color.White.copy(alpha = 0.85f),
+                                                    RoundedCornerShape(8.dp)
+                                                )
+                                                .clickable(
+                                                    interactionSource = ccSrc,
+                                                    indication = null,
+                                                ) {
+                                                    touch()
+                                                    subtitleResizeMode = !subtitleResizeMode
+                                                    if (subtitleResizeMode) {
+                                                        hint(PlayerFeedback.Message("Subtitle Resize ON • Drag screen up/down"))
+                                                    } else {
+                                                        hint(PlayerFeedback.Message("Subtitle Resize OFF"))
+                                                    }
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                "CC",
+                                                color = if (isCcActive) Color(0xFF00A8FF) else Color.White,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                letterSpacing = 0.5.sp
+                                            )
+                                        }
+                                    }
+                                    PlayerNoMarkIcon(
+                                        onClick = {
+                                            val nextAspect = aspectOption.next()
+                                            zoom = 1f
+                                            panX = 0f
+                                            panY = 0f
+                                            service.setAspectMode(nextAspect)
+                                            touch()
+                                            hint(PlayerFeedback.AspectRatio(nextAspect.label))
+                                        },
+                                    ) {
+                                        Icon(Icons.Default.AspectRatio, "Aspect ratio", tint = Color.White)
+                                    }
+                                    PlayerNoMarkIcon(
+                                        onClick = { activity.rotateVideo() },
+                                    ) {
+                                        Icon(Icons.Default.ScreenRotation, "Rotate screen", tint = Color.White)
+                                    }
                                 }
                             }
                         }
