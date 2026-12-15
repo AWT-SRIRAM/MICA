@@ -46,7 +46,7 @@ object UpdateChecker {
         val lines = rawBody.lines()
             .filterNot { it.contains("Full Changelog", ignoreCase = true) || it.trimStart().startsWith("https://github.com/") }
             .map { line ->
-                val t = line.trim()
+                val t = line.trim().replace("**", "").replace("`", "")
                 if (t.startsWith("#")) t.trimStart('#', ' ') else t
             }
         val hasHeaders = lines.any { versionHeaderRegex.matches(it.trim()) }
