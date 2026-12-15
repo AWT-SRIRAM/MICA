@@ -3083,13 +3083,13 @@ private fun LibraryHome(
                     animationSpec = if (dragSlot != null) {
                         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
                     } else {
-                        spring(dampingRatio = 0.78f, stiffness = 290f)
+                        spring(dampingRatio = 0.66f, stiffness = 360f)
                     },
                     label = "crystalDockSlot",
                 )
                 val lensScale by animateFloatAsState(
-                    targetValue = if (dragSlot != null) 1.09f else 1f,
-                    animationSpec = spring(dampingRatio = 0.70f, stiffness = 380f),
+                    targetValue = if (dragSlot != null) 1.10f else 1f,
+                    animationSpec = spring(dampingRatio = 0.65f, stiffness = 380f),
                     label = "crystalLensScale",
                 )
                 Box(
@@ -3131,7 +3131,7 @@ private fun LibraryHome(
                             .width(tabWidth)
                             .fillMaxHeight()
                             .graphicsLayer {
-                                val velocityStretch = (animatedSlot - (dragSlot ?: visualIdx.toFloat())).absoluteValue.coerceAtMost(0.35f) * 0.14f
+                                val velocityStretch = (animatedSlot - (dragSlot ?: visualIdx.toFloat())).absoluteValue.coerceAtMost(0.45f) * 0.22f
                                 translationX = animatedSlot * tabWidthPx
                                 scaleX = lensScale + velocityStretch
                                 scaleY = lensScale - velocityStretch * 0.4f

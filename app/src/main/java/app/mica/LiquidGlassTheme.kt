@@ -814,3 +814,21 @@ fun LiquidGlassAlertDialog(
         }
     }
 }
+
+@Composable
+fun MicaCreatorFooter(palette: MicaPalette) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 18.dp, bottom = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "CREATED BY SRIRAM S",
+            color = palette.textSecondary.copy(alpha = 0.72f),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 2.4.sp,
+        )
+    }
+}

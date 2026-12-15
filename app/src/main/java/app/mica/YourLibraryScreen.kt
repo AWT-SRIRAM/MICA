@@ -495,6 +495,10 @@ fun YourLibraryScreen(
                     }
                 }
             }
+
+            item(key = "mica_creator_footer_library") {
+                MicaCreatorFooter(palette)
+            }
         }
     }
 

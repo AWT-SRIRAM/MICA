@@ -586,6 +586,10 @@ fun SearchHubScreen(
                     }
                 }
             }
+
+            item(key = "mica_creator_footer_search") {
+                MicaCreatorFooter(palette)
+            }
         }
     }
 
