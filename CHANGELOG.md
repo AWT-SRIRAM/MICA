@@ -2,6 +2,14 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.21
+- **Silky Zero-Touch-Mark Dock**: Tuned the bottom Crystal Dock to glide smoothly like the Web player with zero tap flash or touch mark
+- **Frosted Local Video Player Bar**: Updated the local video player dock with smooth fade/slide transitions, a circular Play/Pause pill ring, zero tap ripples, and all original player icons retained
+- **Pure-Black Crystal M Logo**: Cleaned the V-notch and inner leg gaps of the MICA app icon to pure `#000000` with zero grey haze
+
+## v1.1.0.20
+- **Fluid Liquid Glass Dock & Creator Footer**: Added fluid Liquid Glass dock spring physics and `CREATED BY SRIRAM S` footer across Search, Music, and Library
+
 ## v1.1.0.18
 - **Like Playlists**: Tap the heart on any online playlist to save its songs and cover art straight to your Library
 - **Smart Back Navigation**: Press Back to step through your open tabs, then press Back twice on the home screen to exit while keeping music playing
