@@ -10,15 +10,15 @@ import kotlin.math.max
  */
 object AutoSubEngine {
 
-    const val MAX_CHARS_PER_LINE: Int = 30
+    const val MAX_CHARS_PER_LINE: Int = 38
     const val MAX_CPS: Double = 20.0
     const val CPS_EXTENSION_LIMIT: Double = 1.5
     const val MIN_DURATION: Double = 1.0
     const val MAX_DURATION: Double = 7.0
     const val FRAME_GAP: Double = 0.08      // 80ms gap between subtitle blocks
     const val MAX_SILENCE_GAP: Double = 0.4  // 400ms gap triggers block break
-    const val SUBTITLE_OFFSET: Double = 0.0
-    const val END_PADDING: Double = 0.1
+    const val SUBTITLE_OFFSET: Double = 0.12
+    const val END_PADDING: Double = 0.15
 
     data class WordInfo(
         val word: String,
@@ -32,12 +32,14 @@ object AutoSubEngine {
         val text: String
     )
 
-    private val CONJUNCTIONS = setOf("and", "but", "because", "or", "so", "for", "nor", "yet")
+    private val CONJUNCTIONS = setOf(
+        "and", "but", "or", "because", "so", "that", "which", "who",
+        "when", "while", "if", "for", "to", "in", "on", "at", "with"
+    )
 
     private val WEAK_WORDS = setOf(
-        "that", "to", "of", "for", "with", "on", "at", "by", "from", "up",
-        "into", "upon", "without", "through", "during", "including", "within",
-        "which", "whose", "whom", "where", "when", "why", "how", "than", "as", "like"
+        "a", "an", "the", "my", "your", "his", "her", "to", "of",
+        "in", "on", "at", "for", "is", "are", "was", "were", "and", "but", "or", "i"
     )
 
     /**
@@ -87,50 +89,50 @@ object AutoSubEngine {
         val totalWords = words.size
         if (totalWords <= 2) return 1
 
-        // 1. Sentence-ending punctuation
-        for (i in 1 until totalWords - 1) {
-            val lastChar = words[i - 1].lastOrNull()
-            if (lastChar == '.' || lastChar == '?' || lastChar == '!') {
-                if (totalWords - i >= 3) return i
+        data class SplitCand(val idx: Int, val l1: String, val l2: String)
+        val validSplits = mutableListOf<SplitCand>()
+        for (i in 1 until totalWords) {
+            val l1 = words.subList(0, i).joinToString(" ")
+            val l2 = words.subList(i, totalWords).joinToString(" ")
+            if (l1.length <= maxCharsPerLine && l2.length <= maxCharsPerLine) {
+                validSplits.add(SplitCand(i, l1, l2))
             }
         }
 
-        // 2. Comma / Semicolon
-        for (i in 1 until totalWords - 1) {
-            val lastChar = words[i - 1].lastOrNull()
-            if (lastChar == ',' || lastChar == ';') {
-                if (totalWords - i >= 3) return i
+        if (validSplits.isEmpty()) {
+            var bestI = 1
+            for (i in 1 until totalWords) {
+                if (words.subList(0, i).joinToString(" ").length <= maxCharsPerLine) bestI = i
+                else break
             }
+            return bestI
         }
 
-        // 3. Conjunctions
-        for (i in 1 until totalWords - 1) {
-            val w = words[i].lowercase(Locale.ROOT)
-            if (w in CONJUNCTIONS && i >= 2 && totalWords - i >= 3) {
-                return i
-            }
-        }
+        fun pickBalanced(list: List<SplitCand>): SplitCand =
+            list.minByOrNull { kotlin.math.abs(it.l1.length - it.l2.length) } ?: list.first()
 
-        // 4. Weak-word avoidance + character balance
-        var bestSplit: Int? = null
-        var bestBalance = Double.MAX_VALUE
-        for (i in 2 until totalWords - 2) {
-            val prevWord = words[i - 1].lowercase(Locale.ROOT).trim('.', ',', ';', '!', '?')
-            val nextWord = words[i].lowercase(Locale.ROOT).trim('.', ',', ';', '!', '?')
-            if (prevWord !in WEAK_WORDS && nextWord !in WEAK_WORDS) {
-                val len1 = words.subList(0, i).joinToString(" ").length
-                val len2 = words.subList(i, totalWords).joinToString(" ").length
-                val balance = kotlin.math.abs(len1 - len2).toDouble()
-                if (balance < bestBalance) {
-                    bestBalance = balance
-                    bestSplit = i
-                }
-            }
-        }
-        if (bestSplit != null) return bestSplit
+        // Tier 1: Sentence-ending punctuation
+        val p1 = validSplits.filter { it.l1.lastOrNull() in setOf('.', '!', '?') }
+        if (p1.isNotEmpty()) return pickBalanced(p1).idx
 
-        // 5. Midpoint fallback
-        return totalWords / 2
+        // Tier 2: Comma or semicolon
+        val p2 = validSplits.filter { it.l1.lastOrNull() in setOf(',', ';') }
+        if (p2.isNotEmpty()) return pickBalanced(p2).idx
+
+        // Tier 3: Conjunction/preposition at start of line 2
+        val p3 = validSplits.filter {
+            words[it.idx].lowercase(Locale.ROOT).trim('.', ',', ';', '!', '?') in CONJUNCTIONS
+        }
+        if (p3.isNotEmpty()) return pickBalanced(p3).idx
+
+        // Tier 4: Avoid weak trailing words on line 1
+        val p4 = validSplits.filter {
+            words[it.idx - 1].lowercase(Locale.ROOT).trim('.', ',', ';', '!', '?') !in WEAK_WORDS
+        }
+        if (p4.isNotEmpty()) return pickBalanced(p4).idx
+
+        // Tier 5: Balanced length
+        return pickBalanced(validSplits).idx
     }
 
     /**
@@ -351,6 +353,52 @@ object AutoSubEngine {
                 text = it.text
             )
         }
+    }
+
+    /**
+     * SRM_ONLINE_BOT clause-aware merge (<= 1.25s gap) + 5-tier balanced 2-line split
+     * for parsed/online subtitle cues.
+     */
+    fun normalizeSubtitleCues(cues: List<PlaybackRules.SubtitleCue>): List<PlaybackRules.SubtitleCue> {
+        if (cues.isEmpty()) return emptyList()
+        val sorted = cues
+            .filter { it.text.trim().isNotEmpty() && it.endMs > it.startMs }
+            .sortedBy { it.startMs }
+
+        val merged = mutableListOf<SubtitleBlock>()
+        for (c in sorted) {
+            val clean = c.text.replace(Regex("\\s+"), " ").trim()
+            val startSec = c.startMs / 1000.0
+            val endSec = c.endMs / 1000.0
+            val prev = merged.lastOrNull()
+            if (prev != null) {
+                val gap = startSec - prev.end
+                val isSpeakerTurn = clean.startsWith("-") || prev.text.startsWith("-")
+                val prevEndsSentence = prev.text.trimEnd('"', '\'').lastOrNull() in setOf('.', '!', '?')
+                val combinedLen = prev.text.length + 1 + clean.length
+                if (!isSpeakerTurn && !prevEndsSentence && gap <= 1.25 && combinedLen <= 76 && (endSec - prev.start) <= MAX_DURATION) {
+                    val mergedText = "${prev.text} $clean"
+                    merged[merged.lastIndex] = SubtitleBlock(prev.start, max(prev.end, endSec), mergedText)
+                    continue
+                }
+            }
+            merged.add(SubtitleBlock(startSec, endSec, clean))
+        }
+
+        val splitBlocks = merged.map { block ->
+            val words = block.text.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            val outText = if (block.text.length <= MAX_CHARS_PER_LINE || words.size <= 1) {
+                block.text
+            } else {
+                val idx = findBestSplit(words, MAX_CHARS_PER_LINE)
+                val l1 = words.subList(0, idx).joinToString(" ")
+                val l2 = words.subList(idx, words.size).joinToString(" ")
+                if (l2.isNotEmpty()) "$l1\n$l2" else l1
+            }
+            SubtitleBlock(block.start, block.end, outText)
+        }
+
+        return toSubtitleCues(applyTimingRules(splitBlocks))
     }
 }
 
