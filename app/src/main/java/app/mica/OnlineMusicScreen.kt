@@ -2056,10 +2056,10 @@ fun OnlineMusicScreen(
                         )
                     }
                 }
-            }
 
-            item(key = "mica_creator_footer_music") {
-                MicaCreatorFooter(palette)
+                item(key = "mica_creator_footer_music") {
+                    MicaCreatorFooter(palette)
+                }
             }
         }
     }
