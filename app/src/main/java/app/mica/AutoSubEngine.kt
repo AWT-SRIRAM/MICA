@@ -17,7 +17,7 @@ object AutoSubEngine {
     const val MAX_DURATION: Double = 7.0
     const val FRAME_GAP: Double = 0.08      // 80ms gap between subtitle blocks
     const val MAX_SILENCE_GAP: Double = 0.4  // 400ms gap triggers block break
-    const val SUBTITLE_OFFSET: Double = 0.12
+    const val SUBTITLE_OFFSET: Double = 0.0
     const val END_PADDING: Double = 0.15
 
     data class WordInfo(
