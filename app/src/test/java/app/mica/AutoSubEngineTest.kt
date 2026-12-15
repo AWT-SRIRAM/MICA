@@ -71,9 +71,9 @@ class AutoSubEngineTest {
         val blocks = listOf(AutoSubEngine.SubtitleBlock(0.0, 1.0, denseText))
         val timed = AutoSubEngine.applyTimingRules(blocks)
 
-        // Raw duration is 1.0s. Ideal duration = 80 / 20 = 4.0s. Extension = 3.0s, capped at CPS_EXTENSION_LIMIT (1.5s) + END_PADDING (0.1s) = 2.6s
+        // Raw duration is 1.0s. Ideal duration = 80 / 20 = 4.0s. Extension = 3.0s, capped at CPS_EXTENSION_LIMIT (1.5s) + END_PADDING (0.15s) = 2.65s
         assertEquals(1, timed.size)
-        assertEquals(2.6, timed[0].end - timed[0].start, 0.01)
+        assertEquals(2.65, timed[0].end - timed[0].start, 0.01)
     }
 
     @Test
