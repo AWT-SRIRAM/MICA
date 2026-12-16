@@ -2954,6 +2954,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         translateToEnglish: Boolean = false,
         spokenLanguageHint: String? = null,
         translateAfterTo: SubtitleTranslator.LanguageSpec? = null,
+        outputFormat: String = "ass",
     ) {
         val item = state.value.item ?: return
         if (autoSubStatus.value is AutoSubStatus.Processing) return
@@ -3035,6 +3036,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 val videoFile = resolveLocalFile(uri)
                 val baseCues = SpeechToTextClient.buildSubtitleCues(result.words)
 
+                val useAss = outputFormat.equals("ass", ignoreCase = true)
                 val finalCues: List<PlaybackRules.SubtitleCue>
                 val savedFile: java.io.File?
                 val noteLabel: String?
@@ -3065,19 +3067,45 @@ class PlaybackService : MediaBrowserServiceCompat() {
                         },
                     )
                     finalCues = tr.cues
-                    savedFile = tr.savedFile
-                    noteLabel = "${targetAfter.label} SRT"
+                    savedFile = if (useAss) {
+                        SpeechToTextClient.saveAssFile(
+                            context = context,
+                            videoTitle = targetTitle,
+                            cues = tr.cues,
+                            videoFile = videoFile,
+                            langSuffix = targetAfter.code,
+                        ) ?: tr.savedFile
+                    } else {
+                        tr.savedFile
+                    }
+                    noteLabel = "${targetAfter.label} ${if (useAss) "ASS" else "SRT"}"
                 } else {
                     autoSubStatus.value = AutoSubStatus.Processing("Syncing subtitle timestamps...", 94)
                     finalCues = baseCues
-                    savedFile = SpeechToTextClient.saveSrtFile(
-                        context = context,
-                        videoTitle = targetTitle,
-                        cues = baseCues,
-                        videoFile = videoFile,
-                        langSuffix = if (useDirectWhisperEnglish) "en" else spokenLanguageHint,
-                    )
-                    noteLabel = if (useDirectWhisperEnglish) "Direct English" else null
+                    val langTag = if (useDirectWhisperEnglish) "en" else spokenLanguageHint
+                    savedFile = if (useAss) {
+                        SpeechToTextClient.saveAssFile(
+                            context = context,
+                            videoTitle = targetTitle,
+                            cues = baseCues,
+                            videoFile = videoFile,
+                            langSuffix = langTag,
+                        )
+                    } else {
+                        SpeechToTextClient.saveSrtFile(
+                            context = context,
+                            videoTitle = targetTitle,
+                            cues = baseCues,
+                            videoFile = videoFile,
+                            langSuffix = langTag,
+                        )
+                    }
+                    noteLabel = when {
+                        useDirectWhisperEnglish && useAss -> "Direct English (.ass)"
+                        useDirectWhisperEnglish -> "Direct English (.srt)"
+                        useAss -> "Styled (.ass)"
+                        else -> null
+                    }
                 }
 
                 if (savedFile != null && savedFile.exists()) {

@@ -1423,6 +1423,17 @@ object SpeechToTextClient {
         return sb.toString()
     }
 
+    fun toAss(cues: List<PlaybackRules.SubtitleCue>): String {
+        val blocks = cues.map {
+            AutoSubEngine.SubtitleBlock(
+                start = it.startMs / 1000.0,
+                end = it.endMs / 1000.0,
+                text = it.text,
+            )
+        }
+        return AutoSubEngine.formatAss(blocks)
+    }
+
     fun formatSrtTime(timeMs: Long): String {
         val hours = timeMs / 3600000
         val minutes = (timeMs % 3600000) / 60000
@@ -1431,29 +1442,62 @@ object SpeechToTextClient {
         return String.format(Locale.ROOT, "%02d:%02d:%02d,%03d", hours, minutes, seconds, millis)
     }
 
+    fun saveAssFile(
+        context: Context,
+        videoTitle: String,
+        cues: List<PlaybackRules.SubtitleCue>,
+        videoFile: File? = null,
+        langSuffix: String? = null,
+    ): File? = saveSubtitleFile(
+        context = context,
+        videoTitle = videoTitle,
+        cues = cues,
+        videoFile = videoFile,
+        langSuffix = langSuffix,
+        extension = "ass",
+    )
+
     fun saveSrtFile(
         context: Context,
         videoTitle: String,
         cues: List<PlaybackRules.SubtitleCue>,
         videoFile: File? = null,
         langSuffix: String? = null,
+    ): File? = saveSubtitleFile(
+        context = context,
+        videoTitle = videoTitle,
+        cues = cues,
+        videoFile = videoFile,
+        langSuffix = langSuffix,
+        extension = "srt",
+    )
+
+    private fun saveSubtitleFile(
+        context: Context,
+        videoTitle: String,
+        cues: List<PlaybackRules.SubtitleCue>,
+        videoFile: File? = null,
+        langSuffix: String? = null,
+        extension: String = "srt",
     ): File? {
-        val srtContent = toSrt(cues)
-        val payloadBytes = if (!langSuffix.isNullOrBlank()) {
-            byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + srtContent.toByteArray(Charsets.UTF_8)
+        val ext = extension.lowercase(Locale.ROOT)
+        val content = if (ext == "ass") toAss(cues) else toSrt(cues)
+        val payloadBytes = if (ext == "srt" && !langSuffix.isNullOrBlank()) {
+            byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + content.toByteArray(Charsets.UTF_8)
         } else {
-            srtContent.toByteArray(Charsets.UTF_8)
+            content.toByteArray(Charsets.UTF_8)
         }
         val cleanTitle = videoTitle.substringBeforeLast('.')
         val sanitized = cleanTitle.replace(Regex("""[^a-zA-Z0-9._ -]"""), "_").trim()
         val stem = if (sanitized.isNotBlank()) sanitized else "MSPlayer_Subtitles"
-        val fileName = if (!langSuffix.isNullOrBlank()) "$stem.${langSuffix.trim().lowercase(Locale.ROOT)}.srt" else "$stem.srt"
+        val fileName = if (!langSuffix.isNullOrBlank()) "$stem.${langSuffix.trim().lowercase(Locale.ROOT)}.$ext" else "$stem.$ext"
+        val mimeType = if (ext == "ass") "text/x-ssa" else "application/x-subrip"
 
         if (videoFile != null && videoFile.parentFile?.canWrite() == true) {
             try {
                 val file = File(videoFile.parentFile, fileName)
                 file.writeBytes(payloadBytes)
-                MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf("application/x-subrip"), null)
+                MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf(mimeType), null)
                 return file
             } catch (_: Exception) {}
         }
@@ -1463,7 +1507,7 @@ object SpeechToTextClient {
             try {
                 val file = File(downloadDir, fileName)
                 file.writeBytes(payloadBytes)
-                MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf("application/x-subrip"), null)
+                MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf(mimeType), null)
                 return file
             } catch (_: Exception) {}
         }
@@ -1475,7 +1519,7 @@ object SpeechToTextClient {
                 try {
                     val file = File(msDir, fileName)
                     file.writeBytes(payloadBytes)
-                    MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf("application/x-subrip"), null)
+                    MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf(mimeType), null)
                     return file
                 } catch (_: Exception) {}
             }

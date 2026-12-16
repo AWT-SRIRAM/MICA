@@ -7668,6 +7668,7 @@ fun AutoSubDialog(
         SubtitleTranslator.findLanguage(fav) ?: SubtitleTranslator.defaultOwnLanguage()
     }
     var mode by rememberSaveable { mutableStateOf("original") } // "original", "en", "translate_own"
+    var outputFormat by rememberSaveable { mutableStateOf("ass") } // "ass", "srt"
     var spokenHintCode by rememberSaveable { mutableStateOf<String?>(null) }
     var ownTargetCode by rememberSaveable { mutableStateOf(defaultOwn.code) }
     var pickLangMode by remember { mutableStateOf<String?>(null) } // "spoken", "target", "translate_now"
@@ -7761,6 +7762,25 @@ fun AutoSubDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            Text("Format:", color = Color.LightGray, fontSize = 12.sp)
+                            FilterChip(
+                                selected = outputFormat == "ass",
+                                onClick = { outputFormat = "ass" },
+                                label = { Text("Styled .ass", fontSize = 12.sp) },
+                            )
+                            FilterChip(
+                                selected = outputFormat == "srt",
+                                onClick = { outputFormat = "srt" },
+                                label = { Text("Plain .srt", fontSize = 12.sp) },
+                            )
+                        }
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             FilterChip(
                                 selected = spokenHintSpec != null,
                                 onClick = { pickLangMode = "spoken" },
@@ -7821,7 +7841,8 @@ fun AutoSubDialog(
                                         ) {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                                 Icon(Icons.Default.Share, null, tint = Color.White, modifier = Modifier.size(15.dp))
-                                                Text("Share .srt", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                                val extLabel = srtFile.extension.lowercase(java.util.Locale.ROOT).ifBlank { "srt" }
+                                                Text("Share .$extLabel", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                             }
                                         }
                                     }
@@ -7938,6 +7959,7 @@ fun AutoSubDialog(
                                         translateToEnglish = (mode == "en"),
                                         spokenLanguageHint = spokenHintSpec?.code,
                                         translateAfterTo = if (mode == "translate_own") ownTargetSpec else null,
+                                        outputFormat = outputFormat,
                                     )
                                 },
                                 interactionSource = genSrc,

@@ -107,5 +107,15 @@ class AutoSubEngineTest {
         assertEquals("How are you doing today?", blocks[0].text)
         assertEquals("Fine thanks.", blocks[1].text)
     }
+
+    @Test
+    fun testFormatAssOutputsValidStyleAndEscapesBraces() {
+        val blocks = listOf(
+            AutoSubEngine.SubtitleBlock(1.25, 3.50, "Hello {world}\nSecond line")
+        )
+        val ass = AutoSubEngine.formatAss(blocks)
+        assertTrue(ass.contains("Style: Default,Default,23,&H00FFFFFF,&H00FFCC88"))
+        assertTrue(ass.contains("Dialogue: 0,0:00:01.25,0:00:03.50,Default,,0,0,0,,Hello (world)\\NSecond line"))
+    }
 }
 
