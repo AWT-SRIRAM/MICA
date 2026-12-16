@@ -273,8 +273,8 @@ fun SearchHubScreen(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomPadding + 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Top Search Bar: "What do you want to listen or watch?"
             item(key = "search_dock_bar") {
@@ -447,7 +447,7 @@ fun SearchHubScreen(
                             Box(
                                 modifier = Modifier
                                     .width(140.dp)
-                                    .height(180.dp)
+                                    .height(152.dp)
                                     .clip(RoundedCornerShape(18.dp))
                                     .background(Brush.verticalGradient(pick.third))
                                     .clickable {
