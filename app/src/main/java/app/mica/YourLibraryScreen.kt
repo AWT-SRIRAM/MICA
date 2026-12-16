@@ -122,8 +122,9 @@ fun YourLibraryScreen(
         }
     }
 
-    // Load library content (refresh when returning from an imported/opened shared playlist)
-    LaunchedEffect(activity.playlistOpenTrigger) {
+    // Load library content (refresh when returning from an imported/opened shared playlist or sync/like change)
+    val syncRev by CloudLibrarySync.syncRevision.collectAsState()
+    LaunchedEffect(activity.playlistOpenTrigger, syncRev) {
         withContext(Dispatchers.IO) {
             val dao = Store.db(activity).dao()
             val p = loadAllMicaPlaylists(activity, dao)

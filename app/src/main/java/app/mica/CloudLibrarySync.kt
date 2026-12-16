@@ -2,6 +2,7 @@ package app.mica
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -21,7 +22,12 @@ object CloudLibrarySync {
     private const val BASE_URL = "https://mica-gateway.tgbsri2006.workers.dev"
     private const val PREF_SYNC_USER = "cloud_sync_username_v1"
     private const val PREF_LAST_LIKED = "cloud_sync_last_liked_v1"
+    val syncRevision = MutableStateFlow(0)
     @Volatile private var lastEtag: String? = null
+
+    fun notifyLibraryChanged() {
+        syncRevision.value = syncRevision.value + 1
+    }
 
     suspend fun pullIfChanged(context: Context): CloudSyncResult? = withContext(Dispatchers.IO) {
         val targetUser = normalizeUsername(getUsername(context)) ?: return@withContext null
@@ -296,6 +302,7 @@ object CloudLibrarySync {
                 }
             }
 
+            notifyLibraryChanged()
             return CloudSyncResult(
                 ok = true,
                 username = targetUser,
