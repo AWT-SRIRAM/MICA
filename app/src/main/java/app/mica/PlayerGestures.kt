@@ -2,6 +2,9 @@
 
 import androidx.compose.foundation.gestures.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.*
@@ -66,12 +69,14 @@ fun Modifier.videoGestures(
     val subScaleNow by rememberUpdatedState(subtitleScale)
     val subScaleCallback by rememberUpdatedState(onSubtitleScale)
     val subResizeModeNow by rememberUpdatedState(subtitleResizeMode)
+    val gestureScope = rememberCoroutineScope()
     return pointerInput(locked, enabled, service) {
         if (locked || !enabled) return@pointerInput
         var lastTap = 0L
         var lastPoint = Offset.Zero
         var lastZone: PlaybackRules.TapZone? = null
         var seekBurst = PlaybackRules.TapSeekBurst()
+        var pendingTapJob: Job? = null
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = true)
             val start = down.uptimeMillis
@@ -205,6 +210,8 @@ fun Modifier.videoGestures(
                             when (outcome.action) {
                                 PlaybackRules.TapAction.SEEK_BACK,
                                 PlaybackRules.TapAction.SEEK_FORWARD -> {
+                                    pendingTapJob?.cancel()
+                                    pendingTapJob = null
                                     service.seek(outcome.destinationMs)
                                     val deltaPrefix = if (outcome.totalDeltaSec >= 0) "+" else ""
                                     val side = if (outcome.action == PlaybackRules.TapAction.SEEK_BACK) -1 else 1
@@ -223,6 +230,8 @@ fun Modifier.videoGestures(
                                     lastZone = null
                                 }
                                 PlaybackRules.TapAction.TOGGLE_PLAY_PAUSE -> {
+                                    pendingTapJob?.cancel()
+                                    pendingTapJob = null
                                     val nextPlaying = !service.state.value.playing
                                     service.toggle()
                                     feedbackNow(PlayerFeedback.PlayPause(nextPlaying))
@@ -233,7 +242,11 @@ fun Modifier.videoGestures(
                                     lastZone = null
                                 }
                                 PlaybackRules.TapAction.NONE -> {
-                                    tapNow()
+                                    pendingTapJob?.cancel()
+                                    pendingTapJob = gestureScope.launch {
+                                        delay(280L)
+                                        tapNow()
+                                    }
                                     lastTap = start
                                     lastZone = zone
                                     lastPoint = down.position
