@@ -20,6 +20,7 @@ data class CloudSyncResult(
 object CloudLibrarySync {
     private const val BASE_URL = "https://mica-gateway.tgbsri2006.workers.dev"
     private const val PREF_SYNC_USER = "cloud_sync_username_v1"
+    private const val PREF_LAST_LIKED = "cloud_sync_last_liked_v1"
 
     fun normalizeUsername(raw: String): String? {
         val clean = raw.trim().trimStart('@')
@@ -84,11 +85,18 @@ object CloudLibrarySync {
             val historyJson = JSONObject()
 
             val allPlaylists = dao.playlists()
+            val prevLikedMap = runCatching {
+                JSONObject(Store.prefs(context).getString(PREF_LAST_LIKED, "{}") ?: "{}")
+            }.getOrDefault(JSONObject())
+            val currentLikedKeys = mutableSetOf<String>()
+            val nextLastLiked = JSONObject()
+
             for (plName in allPlaylists) {
                 val entries = dao.entries(plName).filter { isSyncableUri(it.uri) }
                 if (plName.equals("Favorites", ignoreCase = true) || plName.equals("Liked Songs", ignoreCase = true)) {
                     for (e in entries) {
                         val key = trackKey(e.uri, e.title)
+                        currentLikedKeys.add(key)
                         val tObj = JSONObject().apply {
                             put("id", e.uri)
                             put("provider", "youtube")
@@ -97,10 +105,18 @@ object CloudLibrarySync {
                             put("durationSec", 0)
                             put("streamUrl", e.uri)
                         }
+                        val prevEntry = prevLikedMap.optJSONObject(key)
+                        val ts = if (prevEntry != null && prevEntry.optLong("updatedAt", 0L) > 0L) {
+                            prevEntry.optLong("updatedAt", now)
+                        } else if (e.added > 0) e.added else now
                         likedJson.put(key, JSONObject().apply {
                             put("track", tObj)
                             put("active", true)
-                            put("updatedAt", if (e.added > 0) e.added else now)
+                            put("updatedAt", ts)
+                        })
+                        nextLastLiked.put(key, JSONObject().apply {
+                            put("track", tObj)
+                            put("updatedAt", ts)
                         })
                     }
                 } else {
@@ -118,6 +134,20 @@ object CloudLibrarySync {
                     playlistsJson.put(slug(plName), JSONObject().apply {
                         put("name", plName)
                         put("tracks", arr)
+                        put("updatedAt", now)
+                    })
+                }
+            }
+
+            val prevKeys = prevLikedMap.keys()
+            while (prevKeys.hasNext()) {
+                val oldKey = prevKeys.next()
+                if (!currentLikedKeys.contains(oldKey)) {
+                    val oldObj = prevLikedMap.optJSONObject(oldKey) ?: continue
+                    val oldTrack = oldObj.optJSONObject("track") ?: continue
+                    likedJson.put(oldKey, JSONObject().apply {
+                        put("track", oldTrack)
+                        put("active", false)
                         put("updatedAt", now)
                     })
                 }
@@ -178,6 +208,10 @@ object CloudLibrarySync {
                     val active = item.optBoolean("active", true)
                     val titleLower = title.lowercase()
                     if (active) {
+                        nextLastLiked.put(k, JSONObject().apply {
+                            put("track", tr)
+                            put("updatedAt", item.optLong("updatedAt", now))
+                        })
                         if (!existingFavTitles.contains(titleLower)) {
                             dao.add(PlaylistEntry().apply {
                                 this.playlist = "Favorites"
@@ -189,6 +223,7 @@ object CloudLibrarySync {
                             likedCount++
                         }
                     } else {
+                        nextLastLiked.remove(k)
                         existingFavs.filter { it.title.trim().lowercase() == titleLower && isSyncableUri(it.uri) }.forEach { rem ->
                             runCatching { dao.remove("Favorites", rem.uri) }
                             existingFavTitles.remove(titleLower)
@@ -197,6 +232,7 @@ object CloudLibrarySync {
                     }
                 }
             }
+            Store.prefs(context).edit().putString(PREF_LAST_LIKED, nextLastLiked.toString()).apply()
 
             val mPls = merged.optJSONObject("playlists")
             var plCount = 0
