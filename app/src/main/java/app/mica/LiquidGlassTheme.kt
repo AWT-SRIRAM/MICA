@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.clickable
@@ -33,7 +35,11 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -820,18 +826,56 @@ fun LiquidGlassAlertDialog(
 
 @Composable
 fun MicaCreatorFooter(palette: AppPalette) {
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 18.dp, bottom = 12.dp),
-        contentAlignment = Alignment.Center,
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = "CREATED BY SRIRAM S",
-            color = palette.textSecondary.copy(alpha = 0.72f),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 2.4.sp,
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color.Transparent,
+                            palette.accent.copy(alpha = 0.45f),
+                            Color.Transparent,
+                        )
+                    )
+                )
         )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(4.dp)
+                    .rotate(45f)
+                    .background(palette.accent.copy(alpha = 0.85f))
+            )
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(SpanStyle(color = palette.textSecondary.copy(alpha = 0.72f), fontWeight = FontWeight.SemiBold)) {
+                        append("CREATED BY ")
+                    }
+                    withStyle(SpanStyle(color = palette.accent, fontWeight = FontWeight.Bold)) {
+                        append("SRIRAM S")
+                    }
+                },
+                fontSize = 10.5.sp,
+                letterSpacing = 2.4.sp,
+                maxLines = 1,
+            )
+            Box(
+                modifier = Modifier
+                    .size(4.dp)
+                    .rotate(45f)
+                    .background(palette.accent.copy(alpha = 0.85f))
+            )
+        }
     }
 }

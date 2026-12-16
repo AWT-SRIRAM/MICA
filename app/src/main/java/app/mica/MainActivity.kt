@@ -3083,13 +3083,13 @@ private fun LibraryHome(
                     animationSpec = if (dragSlot != null) {
                         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
                     } else {
-                        spring(dampingRatio = 0.80f, stiffness = 420f, visibilityThreshold = 0.001f)
+                        spring(dampingRatio = 0.86f, stiffness = 520f, visibilityThreshold = 0.001f)
                     },
                     label = "crystalDockSlot",
                 )
                 val lensScale by animateFloatAsState(
                     targetValue = if (dragSlot != null) 1.05f else 1f,
-                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+                    animationSpec = spring(dampingRatio = 0.84f, stiffness = 520f),
                     label = "crystalLensScale",
                 )
                 Box(

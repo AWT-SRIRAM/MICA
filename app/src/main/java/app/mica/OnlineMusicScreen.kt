@@ -761,6 +761,14 @@ fun OnlineMusicScreen(
         if (cat == "💎 Hi-Res FLAC") {
             val flacStations = listOf(
                 YtTrack(
+                    videoId = "radio_kodai_1005",
+                    title = "Kodai FM 100.5 (Akashvani)",
+                    artist = "Tamil Nadu · Live FM",
+                    durationText = "Live FM",
+                    thumbUrl = "https://mica-gateway.tgbsri2006.workers.dev/kodai-fm-logo.png",
+                    directStreamUrl = "https://air.pc.cdn.bitgravity.com/air/live/pbaudio051/chunklist.m3u8"
+                ),
+                YtTrack(
                     videoId = "flac_rp_main",
                     title = "Radio Paradise (Main Mix)",
                     artist = "Audiophile 16-bit / 44.1 kHz FLAC",
