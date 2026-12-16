@@ -18,12 +18,12 @@ data class CloudSyncResult(
 )
 
 object CloudLibrarySync {
-    private const val BASE_URL = "https://mica-paste.tgbsri2006.workers.dev"
+    private const val BASE_URL = "https://mica-gateway.tgbsri2006.workers.dev"
     private const val PREF_SYNC_USER = "cloud_sync_username_v1"
 
     fun normalizeUsername(raw: String): String? {
-        val clean = raw.trim().trimStart('@').lowercase()
-        return if (Regex("^[a-z0-9._-]{3,32}$").matches(clean)) clean else null
+        val clean = raw.trim().trimStart('@')
+        return if (Regex("^[a-zA-Z0-9._-]{3,32}$").matches(clean)) clean else null
     }
 
     fun getUsername(context: Context): String =
@@ -42,7 +42,22 @@ object CloudLibrarySync {
         if (u.startsWith("content://") || u.startsWith("file://") || u.startsWith("/storage/") || u.startsWith("/data/")) {
             return false
         }
-        return true
+        return u.startsWith("http://") || u.startsWith("https://") || u.startsWith("/api/") || u.startsWith("yt_")
+    }
+
+    private fun resolvePlayableUri(tr: JSONObject): String {
+        val rawStream = tr.optString("streamUrl").trim()
+        val rawId = tr.optString("id").trim()
+        val provider = tr.optString("provider").trim().lowercase()
+        val candidate = rawStream.ifBlank { rawId }
+        if (candidate.startsWith("/api/")) return "$BASE_URL$candidate"
+        if (candidate.startsWith("http://") || candidate.startsWith("https://") || candidate.startsWith("yt_")) {
+            return candidate
+        }
+        if (provider == "youtube" && rawId.isNotBlank()) {
+            return if (rawId.startsWith("yt_")) rawId else "yt_$rawId"
+        }
+        return candidate
     }
 
     private fun trackKey(uri: String, title: String): String {
@@ -58,7 +73,7 @@ object CloudLibrarySync {
 
     suspend fun syncNow(context: Context, rawUsername: String? = null): CloudSyncResult = withContext(Dispatchers.IO) {
         val targetUser = normalizeUsername(rawUsername ?: getUsername(context))
-            ?: return@withContext CloudSyncResult(false, "", message = "Username must be 3-32 chars (a-z, 0-9, ., _, -)")
+            ?: return@withContext CloudSyncResult(false, "", message = "Username must be 3-32 chars (a-z, A-Z, 0-9, ., _, -)")
         if (rawUsername != null) setUsername(context, targetUser)
 
         runCatching {
@@ -148,24 +163,37 @@ object CloudLibrarySync {
 
             val merged = JSONObject(body)
             val mLiked = merged.optJSONObject("liked")
-            var likedCount = 0
+            val existingFavs = dao.entries("Favorites")
+            val existingFavTitles = existingFavs.map { it.title.trim().lowercase() }.toMutableSet()
+            var likedCount = existingFavs.count { isSyncableUri(it.uri) }
             if (mLiked != null) {
                 val keys = mLiked.keys()
                 while (keys.hasNext()) {
                     val k = keys.next()
                     val item = mLiked.optJSONObject(k) ?: continue
-                    if (!item.optBoolean("active", true)) continue
                     val tr = item.optJSONObject("track") ?: continue
-                    val uri = tr.optString("streamUrl").ifBlank { tr.optString("id") }
-                    val title = tr.optString("title")
-                    if (uri.isNotBlank() && title.isNotBlank() && isSyncableUri(uri)) {
-                        dao.add(PlaylistEntry().apply {
-                            this.playlist = "Favorites"
-                            this.uri = uri
-                            this.title = title
-                            this.added = item.optLong("updatedAt", now)
-                        })
-                        likedCount++
+                    val uri = resolvePlayableUri(tr)
+                    val title = tr.optString("title").trim()
+                    if (title.isBlank() || uri.isBlank() || !isSyncableUri(uri)) continue
+                    val active = item.optBoolean("active", true)
+                    val titleLower = title.lowercase()
+                    if (active) {
+                        if (!existingFavTitles.contains(titleLower)) {
+                            dao.add(PlaylistEntry().apply {
+                                this.playlist = "Favorites"
+                                this.uri = uri
+                                this.title = title
+                                this.added = item.optLong("updatedAt", now)
+                            })
+                            existingFavTitles.add(titleLower)
+                            likedCount++
+                        }
+                    } else {
+                        existingFavs.filter { it.title.trim().lowercase() == titleLower && isSyncableUri(it.uri) }.forEach { rem ->
+                            runCatching { dao.remove("Favorites", rem.uri) }
+                            existingFavTitles.remove(titleLower)
+                            likedCount = (likedCount - 1).coerceAtLeast(0)
+                        }
                     }
                 }
             }
@@ -183,7 +211,7 @@ object CloudLibrarySync {
                     plCount++
                     for (i in 0 until tracks.length()) {
                         val tr = tracks.optJSONObject(i) ?: continue
-                        val uri = tr.optString("streamUrl").ifBlank { tr.optString("id") }
+                        val uri = resolvePlayableUri(tr)
                         val title = tr.optString("title")
                         if (uri.isNotBlank() && title.isNotBlank() && isSyncableUri(uri)) {
                             dao.add(PlaylistEntry().apply {
