@@ -308,7 +308,7 @@ object CloudLibrarySync {
                 username = targetUser,
                 likedCount = likedCount,
                 playlistCount = plCount,
-                message = "Synced @$targetUser · $likedCount Liked · $plCount Playlists",
+                message = "Linked as @$targetUser",
             )
     }
 }
