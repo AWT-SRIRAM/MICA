@@ -5014,6 +5014,62 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     }
                 }
             }
+            item(key = "cloud_sync") {
+                var syncInput by remember { mutableStateOf(CloudLibrarySync.getUsername(activity)) }
+                var syncActiveUser by remember { mutableStateOf(CloudLibrarySync.getUsername(activity)) }
+                var syncBusy by remember { mutableStateOf(false) }
+                var syncStatus by remember {
+                    mutableStateOf(
+                        if (syncActiveUser.isNotBlank()) "Linked as @$syncActiveUser"
+                        else "Enter a username to sync Liked Songs & Playlists across Phone, Web & PC"
+                    )
+                }
+                SettingsGlassCard(palette) {
+                    Text("Cross-Device Library Sync", color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        syncStatus,
+                        color = if (syncActiveUser.isNotBlank()) palette.accent else palette.textSecondary,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+                    )
+                    OutlinedTextField(
+                        value = syncInput,
+                        onValueChange = { syncInput = it },
+                        singleLine = true,
+                        placeholder = { Text("Username (e.g. sriram)", fontSize = 13.sp) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            enabled = !syncBusy,
+                            onClick = {
+                                syncBusy = true
+                                scope.launch {
+                                    val res = CloudLibrarySync.syncNow(activity, syncInput)
+                                    syncBusy = false
+                                    if (res.ok) syncActiveUser = res.username
+                                    syncStatus = res.message
+                                }
+                            },
+                        ) {
+                            Text(if (syncBusy) "Syncing..." else if (syncActiveUser.isNotBlank()) "Sync Now" else "Link Username")
+                        }
+                        if (syncActiveUser.isNotBlank()) {
+                            TextButton(
+                                onClick = {
+                                    CloudLibrarySync.setUsername(activity, null)
+                                    syncActiveUser = ""
+                                    syncInput = ""
+                                    syncStatus = "Unlinked"
+                                },
+                            ) {
+                                Text("Unlink", color = Color(0xFFF43F5E))
+                            }
+                        }
+                    }
+                }
+            }
             item(key = "about") {
                 SettingsGlassCard(palette) {
                     Text("MICA ${BuildConfig.VERSION_NAME}", color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)

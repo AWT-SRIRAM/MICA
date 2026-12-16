@@ -2,6 +2,11 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.23
+- Cross-Device Library Sync: Link Liked Songs, Custom Playlists, and Recently Played tracks across Android, Web, and Windows PC with a single username
+- Pure-Black Launcher Icon: Regenerated all 16 launcher and app icon assets with zero grey haze in the V-notch
+- Accurate Version Reporting: Synced Settings version and CI release tags automatically
+
 ## v1.1.0.21
 - Silky Zero-Touch-Mark Dock: Tuned the bottom Crystal Dock to glide smoothly like the Web player with zero tap flash or touch mark
 - Frosted Local Video Player Bar: Updated the local video player dock with smooth fade/slide transitions, a circular Play/Pause pill ring, zero tap ripples, and all original player icons retained

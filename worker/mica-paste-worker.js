@@ -4,8 +4,52 @@
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Headers": "Content-Type, If-None-Match",
+  "Access-Control-Expose-Headers": "ETag",
 };
+
+function normalizeUsername(raw) {
+  const clean = String(raw || "").trim().replace(/^@+/, "").toLowerCase();
+  return /^[a-z0-9._-]{3,32}$/.test(clean) ? clean : null;
+}
+
+function mergeSnapshots(existing, incoming) {
+  const base = existing && typeof existing === "object" ? existing : {};
+  const inc = incoming && typeof incoming === "object" ? incoming : {};
+  const liked = { ...(base.liked || {}) };
+  for (const [k, v] of Object.entries(inc.liked || {})) {
+    if (!v || typeof v !== "object") continue;
+    const prev = liked[k];
+    if (!prev || Number(v.updatedAt || 0) >= Number(prev.updatedAt || 0)) {
+      liked[k] = v;
+    }
+  }
+  const playlists = { ...(base.playlists || {}) };
+  for (const [k, v] of Object.entries(inc.playlists || {})) {
+    if (!v || typeof v !== "object") continue;
+    const prev = playlists[k];
+    if (!prev || Number(v.updatedAt || 0) >= Number(prev.updatedAt || 0)) {
+      playlists[k] = v;
+    }
+  }
+  const historyMap = { ...(base.history || {}) };
+  for (const [k, v] of Object.entries(inc.history || {})) {
+    if (!v || typeof v !== "object") continue;
+    const prev = historyMap[k];
+    if (!prev || Number(v.playedAt || 0) >= Number(prev.playedAt || 0)) {
+      historyMap[k] = v;
+    }
+  }
+  const sortedHistory = Object.entries(historyMap)
+    .sort((a, b) => Number(b[1]?.playedAt || 0) - Number(a[1]?.playedAt || 0))
+    .slice(0, 200);
+  return {
+    liked,
+    playlists,
+    history: Object.fromEntries(sortedHistory),
+    updatedAt: Date.now(),
+  };
+}
 
 function randomId(len = 7) {
   const chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -64,6 +108,48 @@ export default {
           "Cache-Control": "public, max-age=31536000, immutable",
         },
       });
+    }
+    if (url.pathname.startsWith("/sync/")) {
+      const parts = url.pathname.slice(6).split("/").filter(Boolean);
+      const username = normalizeUsername(parts[0] ? decodeURIComponent(parts[0]) : "");
+      if (!username) {
+        return new Response(
+          JSON.stringify({ error: "Username must be 3-32 chars (a-z, 0-9, ., _, -)" }),
+          { status: 400, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
+        );
+      }
+      const kvKey = `sync:${username}`;
+      if (request.method === "GET" && parts.length === 1) {
+        const raw = await env.MICA_PASTES.get(kvKey);
+        const data = raw ? JSON.parse(raw) : { liked: {}, playlists: {}, history: {}, updatedAt: 0 };
+        const etag = `"${username}-${data.updatedAt || 0}"`;
+        if (request.headers.get("If-None-Match") === etag) {
+          return new Response(null, { status: 304, headers: { ...CORS_HEADERS, ETag: etag } });
+        }
+        return new Response(JSON.stringify({ username, ...data }), {
+          status: 200,
+          headers: { ...CORS_HEADERS, "Content-Type": "application/json", ETag: etag, "Cache-Control": "no-store" },
+        });
+      }
+      if (request.method === "POST" && parts.length === 2 && parts[1] === "merge") {
+        const bodyText = await request.text();
+        if (bodyText.length > 2 * 1024 * 1024) {
+          return new Response(JSON.stringify({ error: "Payload too large" }), {
+            status: 413,
+            headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+          });
+        }
+        const incoming = JSON.parse(bodyText || "{}");
+        const existingRaw = await env.MICA_PASTES.get(kvKey);
+        const existing = existingRaw ? JSON.parse(existingRaw) : null;
+        const merged = mergeSnapshots(existing, incoming);
+        await env.MICA_PASTES.put(kvKey, JSON.stringify(merged));
+        const etag = `"${username}-${merged.updatedAt}"`;
+        return new Response(JSON.stringify({ username, ...merged }), {
+          status: 200,
+          headers: { ...CORS_HEADERS, "Content-Type": "application/json", ETag: etag },
+        });
+      }
     }
     return new Response("MICA Paste Engine", { status: 200, headers: CORS_HEADERS });
   },

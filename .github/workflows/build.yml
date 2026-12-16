@@ -116,7 +116,17 @@ jobs:
           MSPLAYER_AI_TOTP_SECRET: ${{ secrets.MSPLAYER_AI_TOTP_SECRET }}
           AI_TOTP_SECRET: ${{ secrets.AI_TOTP_SECRET }}
           MICA_PASTE_BASE_URL: ${{ secrets.MICA_PASTE_BASE_URL }}
-        run: ./gradlew assembleRelease --no-daemon
+        run: |
+          GRADLE_ARGS=""
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG_VER="${{ github.ref_name }}"
+            TAG_VER="${TAG_VER#v}"
+            TAG_VER="${TAG_VER#V}"
+            if [ -n "$TAG_VER" ]; then
+              GRADLE_ARGS="-PVERSION_NAME=$TAG_VER"
+            fi
+          fi
+          ./gradlew assembleRelease $GRADLE_ARGS --no-daemon
 
       - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
