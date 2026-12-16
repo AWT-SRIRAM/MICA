@@ -5052,15 +5052,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                                 maxLines = 1,
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                ) { syncExpanded = !syncExpanded },
-                            contentAlignment = Alignment.Center,
-                        ) {
+                        IconButton(onClick = { syncExpanded = !syncExpanded }) {
                             Icon(
                                 if (syncExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                                 contentDescription = if (syncExpanded) "Collapse" else "Expand",
@@ -5068,41 +5060,43 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                             )
                         }
                     }
-                    if (syncExpanded) {
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedTextField(
-                            value = syncInput,
-                            onValueChange = { syncInput = it },
-                            singleLine = true,
-                            placeholder = { Text("Username (e.g. sriram)", fontSize = 13.sp) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                enabled = !syncBusy,
-                                onClick = {
-                                    syncBusy = true
-                                    scope.launch {
-                                        val res = CloudLibrarySync.syncNow(activity, syncInput)
-                                        syncBusy = false
-                                        if (res.ok) syncActiveUser = res.username
-                                        syncStatus = res.message
-                                    }
-                                },
-                            ) {
-                                Text(if (syncBusy) "Syncing..." else if (syncActiveUser.isNotBlank()) "Sync Now" else "Link Username")
-                            }
-                            if (syncActiveUser.isNotBlank()) {
-                                TextButton(
+                    AnimatedVisibility(visible = syncExpanded) {
+                        Column {
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = syncInput,
+                                onValueChange = { syncInput = it },
+                                singleLine = true,
+                                placeholder = { Text("Username (e.g. sriram)", fontSize = 13.sp) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    enabled = !syncBusy,
                                     onClick = {
-                                        CloudLibrarySync.setUsername(activity, null)
-                                        syncActiveUser = ""
-                                        syncInput = ""
-                                        syncStatus = "Unlinked"
+                                        syncBusy = true
+                                        scope.launch {
+                                            val res = CloudLibrarySync.syncNow(activity, syncInput)
+                                            syncBusy = false
+                                            if (res.ok) syncActiveUser = res.username
+                                            syncStatus = res.message
+                                        }
                                     },
                                 ) {
-                                    Text("Unlink", color = Color(0xFFF43F5E))
+                                    Text(if (syncBusy) "Syncing..." else if (syncActiveUser.isNotBlank()) "Sync Now" else "Link Username")
+                                }
+                                if (syncActiveUser.isNotBlank()) {
+                                    TextButton(
+                                        onClick = {
+                                            CloudLibrarySync.setUsername(activity, null)
+                                            syncActiveUser = ""
+                                            syncInput = ""
+                                            syncStatus = "Unlinked"
+                                        },
+                                    ) {
+                                        Text("Unlink", color = Color(0xFFF43F5E))
+                                    }
                                 }
                             }
                         }
