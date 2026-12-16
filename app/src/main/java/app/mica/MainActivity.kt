@@ -5040,9 +5040,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                 }
                 SettingsGlassCard(palette) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { syncExpanded = !syncExpanded },
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -5054,11 +5052,21 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                                 maxLines = 1,
                             )
                         }
-                        Icon(
-                            if (syncExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = palette.textSecondary,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) { syncExpanded = !syncExpanded },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                if (syncExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                contentDescription = if (syncExpanded) "Collapse" else "Expand",
+                                tint = palette.textSecondary,
+                            )
+                        }
                     }
                     if (syncExpanded) {
                         Spacer(Modifier.height(10.dp))
