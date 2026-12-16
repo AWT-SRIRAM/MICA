@@ -5029,6 +5029,13 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     if (syncActiveUser.isNotBlank()) {
                         val res = CloudLibrarySync.syncNow(activity, syncActiveUser)
                         if (res.ok) syncStatus = res.message
+                        while (true) {
+                            kotlinx.coroutines.delay(3000L)
+                            val updated = CloudLibrarySync.pullIfChanged(activity)
+                            if (updated != null && updated.ok) {
+                                syncStatus = updated.message
+                            }
+                        }
                     }
                 }
                 SettingsGlassCard(palette) {

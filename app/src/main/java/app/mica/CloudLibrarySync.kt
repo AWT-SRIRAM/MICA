@@ -21,6 +21,31 @@ object CloudLibrarySync {
     private const val BASE_URL = "https://mica-gateway.tgbsri2006.workers.dev"
     private const val PREF_SYNC_USER = "cloud_sync_username_v1"
     private const val PREF_LAST_LIKED = "cloud_sync_last_liked_v1"
+    @Volatile private var lastEtag: String? = null
+
+    suspend fun pullIfChanged(context: Context): CloudSyncResult? = withContext(Dispatchers.IO) {
+        val targetUser = normalizeUsername(getUsername(context)) ?: return@withContext null
+        runCatching {
+            val encodedUser = URLEncoder.encode(targetUser, "UTF-8")
+            val conn = (URL("$BASE_URL/sync/$encodedUser").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 5000
+                readTimeout = 5000
+                lastEtag?.let { setRequestProperty("If-None-Match", it) }
+            }
+            val code = conn.responseCode
+            if (code == 304) {
+                conn.disconnect()
+                return@withContext null
+            }
+            val newEtag = conn.getHeaderField("ETag")
+            val body = (if (code in 200..299) conn.inputStream else null)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            conn.disconnect()
+            if (code !in 200..299 || body.isBlank()) return@withContext null
+            lastEtag = newEtag
+            applyMergedSnapshot(context, targetUser, JSONObject(body))
+        }.getOrNull()
+    }
 
     fun normalizeUsername(raw: String): String? {
         val clean = raw.trim().trimStart('@')
@@ -191,7 +216,17 @@ object CloudLibrarySync {
                 return@withContext CloudSyncResult(false, targetUser, message = "Sync failed ($code)")
             }
 
-            val merged = JSONObject(body)
+            lastEtag = conn.getHeaderField("ETag")
+            applyMergedSnapshot(context, targetUser, JSONObject(body))
+        }.getOrElse { err ->
+            CloudSyncResult(false, targetUser, message = "Sync error: ${err.message ?: "offline"}")
+        }
+    }
+
+    private fun applyMergedSnapshot(context: Context, targetUser: String, merged: JSONObject): CloudSyncResult {
+            val dao = Store.db(context).dao()
+            val now = System.currentTimeMillis()
+            val nextLastLiked = JSONObject()
             val mLiked = merged.optJSONObject("liked")
             val existingFavs = dao.entries("Favorites")
             val existingFavTitles = existingFavs.map { it.title.trim().lowercase() }.toMutableSet()
@@ -261,15 +296,12 @@ object CloudLibrarySync {
                 }
             }
 
-            CloudSyncResult(
+            return CloudSyncResult(
                 ok = true,
                 username = targetUser,
                 likedCount = likedCount,
                 playlistCount = plCount,
                 message = "Synced @$targetUser · $likedCount Liked · $plCount Playlists",
             )
-        }.getOrElse { err ->
-            CloudSyncResult(false, targetUser, message = "Sync error: ${err.message ?: "offline"}")
-        }
     }
 }

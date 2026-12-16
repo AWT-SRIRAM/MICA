@@ -3799,6 +3799,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     dao.remove("Favorites", item.uri)
                 }
             }
+            if (CloudLibrarySync.getUsername(this@PlaybackService).isNotBlank()) {
+                runCatching { CloudLibrarySync.syncNow(this@PlaybackService) }
+            }
         }
     }
 
