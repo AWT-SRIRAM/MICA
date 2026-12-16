@@ -196,7 +196,7 @@ fun YourLibraryScreen(
     ) {
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = bottomPadding),
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = bottomPadding + 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // 4 Quick Navigation Tiles
