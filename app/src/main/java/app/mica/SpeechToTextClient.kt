@@ -539,6 +539,7 @@ object SpeechToTextClient {
                 onProgress = onProgress,
                 onChunkReady = onChunkReady,
                 isCancelled = isCancelled,
+                vadAccumulator = vadAccumulator,
             )
             Log.i(
                 "MSPlayer",
@@ -567,6 +568,7 @@ object SpeechToTextClient {
         onProgress: ((Int) -> Unit)?,
         onChunkReady: ((Int, ExtractedChunk) -> Unit)? = null,
         isCancelled: (() -> Boolean)? = null,
+        vadAccumulator: SpeechVadAccumulator? = null,
     ): List<ExtractedChunk> {
         val mime = inputFormat.getString(MediaFormat.KEY_MIME) ?: return emptyList()
         var decodedChannels = if (inputFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
