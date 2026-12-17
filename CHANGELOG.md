@@ -2,6 +2,9 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.29
+- **Fixed Liked Songs Bulk-Wipe Bug**: Fixed `CloudLibrarySync` key-mismatch (`jiosaavn:` vs `meta:`) and added base-title + empty-local safeguards so syncing on Android never wipes liked songs to `0`
+
 ## v1.1.0.28
 - **Cross-Device Sync Parity**: Added multi-provider URI resolution (`jiosaavn:`, `yt:`, `ytmusic:`, `/api/`), stripped base-title cleanup, playlist deletion tombstones, and automatic background sync on app launch, foreground resume, and Library open
 - **Spotify-Grade Audio Headroom**: Added `-4 dB` preamp headroom in `AudioEffects` when EQ or Bass Boost is active to prevent loud-track clipping distortion

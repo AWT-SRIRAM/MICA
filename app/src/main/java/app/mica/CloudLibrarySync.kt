@@ -213,7 +213,8 @@ object CloudLibrarySync {
             }
 
             val prevKeys = prevLikedMap.keys()
-            while (prevKeys.hasNext()) {
+            val allowTombstones = currentLikedKeys.isNotEmpty() || prevLikedMap.length() <= 2
+            while (allowTombstones && prevKeys.hasNext()) {
                 val oldKey = prevKeys.next()
                 val oldObj = prevLikedMap.optJSONObject(oldKey) ?: continue
                 val oldTrack = oldObj.optJSONObject("track") ?: continue
