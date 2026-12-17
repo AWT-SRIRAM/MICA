@@ -1,4 +1,4 @@
-﻿package app.mica
+package app.mica
 
 import androidx.compose.foundation.gestures.*
 import androidx.compose.runtime.*

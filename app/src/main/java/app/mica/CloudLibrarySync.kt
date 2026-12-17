@@ -128,11 +128,13 @@ object CloudLibrarySync {
                     for (e in entries) {
                         val key = trackKey(e.uri, e.title)
                         currentLikedKeys.add(key)
+                        val artMeta = TrackArtworkStore.findMeta(context, e.uri, e.title)
                         val tObj = JSONObject().apply {
                             put("id", e.uri)
                             put("provider", "youtube")
                             put("title", e.title)
-                            put("artist", "MICA")
+                            put("artist", artMeta?.artist?.takeIf { it.isNotBlank() } ?: "MICA")
+                            put("artworkUrl", artMeta?.thumbUrl ?: "")
                             put("durationSec", 0)
                             put("streamUrl", e.uri)
                         }
@@ -150,14 +152,16 @@ object CloudLibrarySync {
                             put("updatedAt", ts)
                         })
                     }
-                } else {
+                } else if (entries.isNotEmpty()) {
                     val arr = JSONArray()
                     for (e in entries) {
+                        val artMeta = TrackArtworkStore.findMeta(context, e.uri, e.title)
                         arr.put(JSONObject().apply {
                             put("id", e.uri)
                             put("provider", "youtube")
                             put("title", e.title)
-                            put("artist", "MICA")
+                            put("artist", artMeta?.artist?.takeIf { it.isNotBlank() } ?: "MICA")
+                            put("artworkUrl", artMeta?.thumbUrl ?: "")
                             put("durationSec", 0)
                             put("streamUrl", e.uri)
                         })
