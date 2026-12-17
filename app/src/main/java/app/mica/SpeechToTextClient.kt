@@ -230,8 +230,8 @@ object SpeechToTextClient {
             val mask = BooleanArray(n)
             for (i in 0 until n) {
                 if (bridged[i]) {
-                    val from = (i - 5).coerceAtLeast(0) // 100 ms pre-roll for quiet narration
-                    val to = (i + 8).coerceAtMost(n - 1) // 160 ms hangover
+                    val from = (i - 1).coerceAtLeast(0) // 20 ms pre-roll (prevents early subtitle display)
+                    val to = (i + 6).coerceAtMost(n - 1) // 120 ms hangover
                     for (j in from..to) mask[j] = true
                 }
             }
@@ -244,14 +244,17 @@ object SpeechToTextClient {
             val frameSec = 0.020
             val out = words.toMutableList()
 
-            // Pass 1: Collapse Whisper stretched-silence runs (e.g. "Is" 3:25..3:30, "this" 3:30..3:35, "tree" 3:35..3:40, "special?" 3:40..3:48)
-            // into the actual active speech burst inside that span so they don't flash 5s apart.
+            // Pass 1: Collapse Whisper stretched-silence / linear-split runs (e.g. 3.38s-per-word segments)
+            // into tight natural speech pacing so they don't flash 1 word every 3-15 seconds.
             var idx = 0
             while (idx < out.size) {
                 val w0 = out[idx]
+                val d0 = w0.end - w0.start
                 val f0 = (w0.start / frameSec).toInt().coerceIn(0, mask.lastIndex)
-                val isStretched = (w0.end - w0.start) > 1.5 && !mask[f0]
-                if (!isStretched) {
+                val nextD = if (idx + 1 < out.size) out[idx + 1].end - out[idx + 1].start else 0.0
+                val isLinearRun = d0 > 1.2 && nextD > 1.2 && (out[idx + 1].start - w0.end) <= 0.35
+                val isStretchedSilence = d0 > 1.5 && !mask[f0]
+                if (!isLinearRun && !isStretchedSilence) {
                     idx++
                     continue
                 }
@@ -260,7 +263,7 @@ object SpeechToTextClient {
                     val next = out[endRun + 1]
                     val fNext = (next.start / frameSec).toInt().coerceIn(0, mask.lastIndex)
                     val gap = next.start - out[endRun].end
-                    if (gap <= 0.35 && ((next.end - next.start) > 1.3 || !mask[fNext])) {
+                    if (gap <= 0.35 && ((next.end - next.start) > 1.2 || !mask[fNext])) {
                         endRun++
                     } else {
                         break
@@ -268,6 +271,7 @@ object SpeechToTextClient {
                 }
                 val spanStart = out[idx].start
                 val spanEnd = out[endRun].end
+                val count = endRun - idx + 1
                 val fFrom = (spanStart / frameSec).toInt().coerceIn(0, mask.lastIndex)
                 val fTo = (spanEnd / frameSec).toInt().coerceIn(fFrom, mask.lastIndex)
                 var lastSpeech = -1
@@ -277,7 +281,7 @@ object SpeechToTextClient {
                         break
                     }
                 }
-                if (lastSpeech >= 0) {
+                val (burstStart, burstEnd) = if (lastSpeech >= 0) {
                     // Walk back across the contiguous speech burst (allowing <= 300ms internal pause)
                     var firstSpeech = lastSpeech
                     var silentRun = 0
@@ -287,18 +291,22 @@ object SpeechToTextClient {
                             silentRun = 0
                         } else {
                             silentRun++
-                            if (silentRun > 15) break // > 300ms silence separates earlier noise from actual line
+                            if (silentRun > 15) break
                         }
                     }
-                    val burstStart = maxOf(spanStart, firstSpeech * frameSec)
-                    val burstEnd = maxOf(burstStart + 0.35 * (endRun - idx + 1), minOf(spanEnd, lastSpeech * frameSec + 0.12))
-                    val count = endRun - idx + 1
-                    val wordDur = ((burstEnd - burstStart) / count).coerceAtLeast(0.18)
-                    for (k in idx..endRun) {
-                        val s = burstStart + (k - idx) * wordDur
-                        val e = s + wordDur
-                        out[k] = out[k].copy(start = s, end = e)
-                    }
+                    val bStart = maxOf(spanStart, firstSpeech * frameSec)
+                    val bEnd = maxOf(bStart + 0.25 * count, minOf(spanEnd, lastSpeech * frameSec + 0.12))
+                    bStart to bEnd
+                } else {
+                    val naturalSpan = (count * 0.38).coerceAtMost(spanEnd - spanStart)
+                    maxOf(spanStart, spanEnd - naturalSpan) to spanEnd
+                }
+                val wordDur = ((burstEnd - burstStart) / count).coerceIn(0.18, 0.42)
+                val packedStart = maxOf(spanStart, burstEnd - count * wordDur)
+                for (k in idx..endRun) {
+                    val s = packedStart + (k - idx) * wordDur
+                    val e = s + wordDur
+                    out[k] = out[k].copy(start = s, end = e)
                 }
                 idx = endRun + 1
             }
@@ -312,7 +320,7 @@ object SpeechToTextClient {
                 if (isOnset) {
                     val fStart = (w.start / frameSec).toInt().coerceIn(0, mask.lastIndex)
                     if (!mask[fStart]) {
-                        val fLimit = (minOf(w.end - 0.06, w.start + 1.50) / frameSec).toInt().coerceIn(fStart, mask.lastIndex)
+                        val fLimit = (minOf(w.end - 0.06, w.start + 2.00) / frameSec).toInt().coerceIn(fStart, mask.lastIndex)
                         var found = -1
                         for (f in fStart..fLimit) {
                             if (mask[f]) {
@@ -323,13 +331,6 @@ object SpeechToTextClient {
                         if (found >= 0) {
                             newStart = maxOf(prevEnd + 0.02, found * frameSec)
                         }
-                    } else {
-                        val fMin = (maxOf(prevEnd + 0.02, w.start - 0.12) / frameSec).toInt().coerceIn(0, fStart)
-                        var firstActive = fStart
-                        while (firstActive > fMin && mask[firstActive - 1]) {
-                            firstActive--
-                        }
-                        newStart = maxOf(prevEnd + 0.02, firstActive * frameSec)
                     }
                 }
                 val nextStart = if (i + 1 < out.size) out[i + 1].start else Double.MAX_VALUE
@@ -1791,9 +1792,10 @@ object SpeechToTextClient {
                 val end = (endMatch.groupValues[1].toDoubleOrNull() ?: (start + 2.0)).coerceAtLeast(start + 0.1)
                 val splitWords = text.split(Regex("""\s+""")).filter { it.isNotBlank() }
                 if (splitWords.isNotEmpty()) {
-                    val wordDuration = (end - start) / splitWords.size
+                    val wordDuration = ((end - start) / splitWords.size).coerceIn(0.18, 0.42)
+                    val baseStart = maxOf(start, end - splitWords.size * wordDuration)
                     for (wIdx in splitWords.indices) {
-                        val wStart = start + wIdx * wordDuration
+                        val wStart = baseStart + wIdx * wordDuration
                         val wEnd = wStart + wordDuration
                         words.add(AutoSubEngine.WordInfo(splitWords[wIdx], wStart, wEnd))
                     }
@@ -1862,6 +1864,11 @@ object SpeechToTextClient {
                             put("generationConfig", JSONObject().apply {
                                 put("temperature", 0.1)
                                 put("responseMimeType", "application/json")
+                                if (modelName.startsWith("gemini-2.5")) {
+                                    put("thinkingConfig", JSONObject().apply {
+                                        put("thinkingBudget", 0)
+                                    })
+                                }
                             })
                         }
                         val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent?key=${key.trim()}")
@@ -1901,11 +1908,12 @@ object SpeechToTextClient {
                             val map = HashMap<Int, String>(arr.length())
                             for (j in 0 until arr.length()) {
                                 val obj = arr.optJSONObject(j) ?: continue
-                                val id = obj.optInt("id", -1)
+                                val id = obj.opt("id")?.toString()?.toIntOrNull() ?: -1
                                 if (id in startIdx until endIdx) {
                                     map[id] = obj.optString("text").trim()
                                 }
                             }
+                            Log.i("MSPlayer", "Gemini polish ($modelName) batch $startIdx..$endIdx -> ${map.size} cues")
                             map
                         } else {
                             val errBody = conn.errorStream?.bufferedReader()?.use { it.readText() }?.take(180).orEmpty()

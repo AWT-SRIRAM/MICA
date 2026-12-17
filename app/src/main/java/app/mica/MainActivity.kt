@@ -1010,6 +1010,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // API 31+ uses setAutoEnterEnabled(true) via updatePipParams(); calling enterPip() here races with gesture nav on some OEMs.
+            updatePipParams()
+            return
+        }
         val stateVal = service?.state?.value
         val autoPipOn = Store.prefs(this).getBoolean("auto_pip", true)
         if (!closing && autoPipOn) {
@@ -5734,7 +5739,7 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
         panY = 0f
     }
     LaunchedEffect(state.item?.uri, state.videoWidth, state.videoHeight, activity.inPip) { activity.videoOrientation(state) }
-    LaunchedEffect(state.item?.uri, state.videoWidth, state.videoHeight, state.playing, activity.showPlayer, activity.pipSourceRect) {
+    LaunchedEffect(state.item?.uri, state.videoWidth, state.videoHeight, state.playing, state.buffering, activity.showPlayer, activity.pipSourceRect) {
         activity.updatePipParams()
     }
     LaunchedEffect(controls, state.subtitleTrack, state.plainSubtitle, subtitleStyle, activity.inPip) {
