@@ -155,6 +155,7 @@ object CloudLibrarySync {
                 JSONObject(Store.prefs(context).getString(PREF_LAST_LIKED, "{}") ?: "{}")
             }.getOrDefault(JSONObject())
             val currentLikedKeys = mutableSetOf<String>()
+            val currentLikedTitles = mutableSetOf<String>()
             val nextLastLiked = JSONObject()
 
             for (plName in allPlaylists) {
@@ -163,6 +164,8 @@ object CloudLibrarySync {
                     for (e in entries) {
                         val key = trackKey(e.uri, e.title)
                         currentLikedKeys.add(key)
+                        val baseTitle = stripBaseTitle(e.title)
+                        if (baseTitle.isNotBlank()) currentLikedTitles.add(baseTitle)
                         val artMeta = TrackArtworkStore.findMeta(context, e.uri, e.title)
                         val tObj = JSONObject().apply {
                             put("id", e.uri)
@@ -212,9 +215,10 @@ object CloudLibrarySync {
             val prevKeys = prevLikedMap.keys()
             while (prevKeys.hasNext()) {
                 val oldKey = prevKeys.next()
-                if (!currentLikedKeys.contains(oldKey)) {
-                    val oldObj = prevLikedMap.optJSONObject(oldKey) ?: continue
-                    val oldTrack = oldObj.optJSONObject("track") ?: continue
+                val oldObj = prevLikedMap.optJSONObject(oldKey) ?: continue
+                val oldTrack = oldObj.optJSONObject("track") ?: continue
+                val oldBaseTitle = stripBaseTitle(oldTrack.optString("title"))
+                if (!currentLikedKeys.contains(oldKey) && (oldBaseTitle.isBlank() || !currentLikedTitles.contains(oldBaseTitle))) {
                     likedJson.put(oldKey, JSONObject().apply {
                         put("track", oldTrack)
                         put("active", false)
