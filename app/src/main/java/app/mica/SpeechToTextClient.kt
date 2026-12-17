@@ -221,7 +221,7 @@ object SpeechToTextClient {
             } else {
                 0f
             }
-            val threshold = maxOf(noiseFloor * 2.3f, 0.008f)
+            val threshold = maxOf(noiseFloor * 1.65f, 0.0045f)
             val raw = BooleanArray(n) { frameRms[it] >= threshold }
             val bridged = raw.copyOf()
             for (i in 1 until n - 1) {
@@ -230,8 +230,8 @@ object SpeechToTextClient {
             val mask = BooleanArray(n)
             for (i in 0 until n) {
                 if (bridged[i]) {
-                    val from = (i - 2).coerceAtLeast(0) // 40 ms pre-roll
-                    val to = (i + 3).coerceAtMost(n - 1) // 60 ms hangover
+                    val from = (i - 5).coerceAtLeast(0) // 100 ms pre-roll for quiet narration
+                    val to = (i + 8).coerceAtMost(n - 1) // 160 ms hangover
                     for (j in from..to) mask[j] = true
                 }
             }
@@ -243,6 +243,67 @@ object SpeechToTextClient {
             if (mask.isEmpty() || words.isEmpty()) return words
             val frameSec = 0.020
             val out = words.toMutableList()
+
+            // Pass 1: Collapse Whisper stretched-silence runs (e.g. "Is" 3:25..3:30, "this" 3:30..3:35, "tree" 3:35..3:40, "special?" 3:40..3:48)
+            // into the actual active speech burst inside that span so they don't flash 5s apart.
+            var idx = 0
+            while (idx < out.size) {
+                val w0 = out[idx]
+                val f0 = (w0.start / frameSec).toInt().coerceIn(0, mask.lastIndex)
+                val isStretched = (w0.end - w0.start) > 1.5 && !mask[f0]
+                if (!isStretched) {
+                    idx++
+                    continue
+                }
+                var endRun = idx
+                while (endRun + 1 < out.size) {
+                    val next = out[endRun + 1]
+                    val fNext = (next.start / frameSec).toInt().coerceIn(0, mask.lastIndex)
+                    val gap = next.start - out[endRun].end
+                    if (gap <= 0.35 && ((next.end - next.start) > 1.3 || !mask[fNext])) {
+                        endRun++
+                    } else {
+                        break
+                    }
+                }
+                val spanStart = out[idx].start
+                val spanEnd = out[endRun].end
+                val fFrom = (spanStart / frameSec).toInt().coerceIn(0, mask.lastIndex)
+                val fTo = (spanEnd / frameSec).toInt().coerceIn(fFrom, mask.lastIndex)
+                var lastSpeech = -1
+                for (f in fTo downTo fFrom) {
+                    if (mask[f]) {
+                        lastSpeech = f
+                        break
+                    }
+                }
+                if (lastSpeech >= 0) {
+                    // Walk back across the contiguous speech burst (allowing <= 300ms internal pause)
+                    var firstSpeech = lastSpeech
+                    var silentRun = 0
+                    for (f in lastSpeech downTo fFrom) {
+                        if (mask[f]) {
+                            firstSpeech = f
+                            silentRun = 0
+                        } else {
+                            silentRun++
+                            if (silentRun > 15) break // > 300ms silence separates earlier noise from actual line
+                        }
+                    }
+                    val burstStart = maxOf(spanStart, firstSpeech * frameSec)
+                    val burstEnd = maxOf(burstStart + 0.35 * (endRun - idx + 1), minOf(spanEnd, lastSpeech * frameSec + 0.12))
+                    val count = endRun - idx + 1
+                    val wordDur = ((burstEnd - burstStart) / count).coerceAtLeast(0.18)
+                    for (k in idx..endRun) {
+                        val s = burstStart + (k - idx) * wordDur
+                        val e = s + wordDur
+                        out[k] = out[k].copy(start = s, end = e)
+                    }
+                }
+                idx = endRun + 1
+            }
+
+            // Pass 2: Snap utterance onsets and trim trailing silence
             for (i in out.indices) {
                 val w = out[i]
                 val prevEnd = if (i > 0) out[i - 1].end else 0.0
@@ -1790,51 +1851,74 @@ object SpeechToTextClient {
             }
 
             var updatedMap: Map<Int, String>? = null
-            for (key in keys) {
-                val resp = runCatching {
-                    val body = JSONObject().apply {
-                        put("contents", JSONArray().put(JSONObject().apply {
-                            put("parts", JSONArray().put(JSONObject().put("text", prompt)))
-                        }))
-                        put("generationConfig", JSONObject().apply {
-                            put("temperature", 0.1)
-                            put("responseMimeType", "application/json")
-                        })
-                    }
-                    val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${key.trim()}")
-                    val conn = (url.openConnection() as HttpURLConnection).apply {
-                        requestMethod = "POST"
-                        doOutput = true
-                        connectTimeout = 15000
-                        readTimeout = 45000
-                        setRequestProperty("Content-Type", "application/json")
-                    }
-                    conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                    if (conn.responseCode in 200..299) {
-                        val txt = conn.inputStream.bufferedReader().use { it.readText() }
-                        val root = JSONObject(txt)
-                        val rawJson = root.optJSONArray("candidates")
-                            ?.optJSONObject(0)
-                            ?.optJSONObject("content")
-                            ?.optJSONArray("parts")
-                            ?.optJSONObject(0)
-                            ?.optString("text")
-                            .orEmpty()
-                        val arr = JSONArray(rawJson)
-                        val map = HashMap<Int, String>(arr.length())
-                        for (j in 0 until arr.length()) {
-                            val obj = arr.optJSONObject(j) ?: continue
-                            val id = obj.optInt("id", -1)
-                            if (id in startIdx until endIdx) {
-                                map[id] = obj.optString("text").trim()
-                            }
+            val polishModels = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite")
+            outerLoop@ for (key in keys) {
+                for (modelName in polishModels) {
+                    val resp = runCatching {
+                        val body = JSONObject().apply {
+                            put("contents", JSONArray().put(JSONObject().apply {
+                                put("parts", JSONArray().put(JSONObject().put("text", prompt)))
+                            }))
+                            put("generationConfig", JSONObject().apply {
+                                put("temperature", 0.1)
+                                put("responseMimeType", "application/json")
+                            })
                         }
-                        map
-                    } else null
-                }.getOrNull()
-                if (resp != null && resp.isNotEmpty()) {
-                    updatedMap = resp
-                    break
+                        val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent?key=${key.trim()}")
+                        val conn = (url.openConnection() as HttpURLConnection).apply {
+                            requestMethod = "POST"
+                            doOutput = true
+                            connectTimeout = 15000
+                            readTimeout = 45000
+                            setRequestProperty("Content-Type", "application/json")
+                        }
+                        conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                        val code = conn.responseCode
+                        if (code in 200..299) {
+                            val txt = conn.inputStream.bufferedReader().use { it.readText() }
+                            val root = JSONObject(txt)
+                            val rawText = root.optJSONArray("candidates")
+                                ?.optJSONObject(0)
+                                ?.optJSONObject("content")
+                                ?.optJSONArray("parts")
+                                ?.optJSONObject(0)
+                                ?.optString("text")
+                                .orEmpty()
+                                .trim()
+                                .removePrefix("```json")
+                                .removePrefix("```")
+                                .removeSuffix("```")
+                                .trim()
+                            val arr = if (rawText.startsWith("[")) {
+                                JSONArray(rawText)
+                            } else {
+                                val objWrap = JSONObject(rawText)
+                                objWrap.optJSONArray("cues")
+                                    ?: objWrap.optJSONArray("items")
+                                    ?: objWrap.optJSONArray("results")
+                                    ?: JSONArray()
+                            }
+                            val map = HashMap<Int, String>(arr.length())
+                            for (j in 0 until arr.length()) {
+                                val obj = arr.optJSONObject(j) ?: continue
+                                val id = obj.optInt("id", -1)
+                                if (id in startIdx until endIdx) {
+                                    map[id] = obj.optString("text").trim()
+                                }
+                            }
+                            map
+                        } else {
+                            val errBody = conn.errorStream?.bufferedReader()?.use { it.readText() }?.take(180).orEmpty()
+                            Log.w("MSPlayer", "Gemini polish ($modelName) HTTP $code: $errBody")
+                            null
+                        }
+                    }.onFailure { ex ->
+                        Log.w("MSPlayer", "Gemini polish ($modelName) failed: ${ex.message}")
+                    }.getOrNull()
+                    if (resp != null && resp.isNotEmpty()) {
+                        updatedMap = resp
+                        break@outerLoop
+                    }
                 }
             }
 

@@ -1013,7 +1013,7 @@ class MainActivity : ComponentActivity() {
         val stateVal = service?.state?.value
         val autoPipOn = Store.prefs(this).getBoolean("auto_pip", true)
         if (!closing && autoPipOn) {
-            if (showPlayer && stateVal?.item != null && stateVal.item.audio.not() && stateVal.playing) {
+            if (showPlayer && stateVal?.item != null && stateVal.item.audio.not() && (stateVal.playing || stateVal.buffering)) {
                 enterPip()
             } else if (activeBrowserUrl != null && !showPlayer && browserVideoPlaying) {
                 val prepare = browserPipPrepare
@@ -1068,7 +1068,9 @@ class MainActivity : ComponentActivity() {
             .setAspectRatio(Rational((ratio.coerceIn(0.42f, 2.39f) * 1000).toInt(), 1000))
             .setActions(emptyList())
         if (showPlayer) {
-            pipSourceRect?.takeIf { !it.isEmpty && it.height() > 0 }?.let { rect ->
+            pipSourceRect?.takeIf {
+                !it.isEmpty && it.left >= 0 && it.top >= 0 && it.width() > 32 && it.height() > 32
+            }?.let { rect ->
                 val rectRatio = rect.width().toFloat() / rect.height().toFloat()
                 if (kotlin.math.abs(rectRatio - ratio) <= 0.35f) {
                     builder.setSourceRectHint(rect)
@@ -1089,7 +1091,7 @@ class MainActivity : ComponentActivity() {
         val playerCanPip = showPlayer &&
             stateVal?.item != null &&
             stateVal.item.audio.not() &&
-            stateVal.playing
+            (stateVal.playing || stateVal.buffering)
         val browserCanPip = activeBrowserUrl != null && !showPlayer && browserVideoPlaying
         val canAutoEnter = !closing &&
             (playerCanPip || browserCanPip) &&
