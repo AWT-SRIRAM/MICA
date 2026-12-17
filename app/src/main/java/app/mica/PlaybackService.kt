@@ -3001,9 +3001,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
         val targetTitle = item.title
         val livePct = java.util.concurrent.atomic.AtomicInteger(1)
         val ceilingPct = java.util.concurrent.atomic.AtomicInteger(16)
-        @Volatile var stageLabel = "Preparing audio..."
+        val stageLabel = java.util.concurrent.atomic.AtomicReference("Preparing audio...")
         fun emitSmoothProgress(label: String, floorPct: Int, nextCeiling: Int) {
-            stageLabel = label
+            stageLabel.set(label)
             ceilingPct.updateAndGet { cur -> maxOf(cur, nextCeiling.coerceIn(1, 99)) }
             val next = livePct.updateAndGet { cur -> maxOf(cur, floorPct.coerceIn(1, 99)) }
             if (!released && state.value.item?.uri == targetUri) {
@@ -3018,7 +3018,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 val ceil = ceilingPct.get()
                 val cur = livePct.get()
                 if (cur < ceil && livePct.compareAndSet(cur, cur + 1)) {
-                    autoSubStatus.value = AutoSubStatus.Processing(stageLabel, cur + 1)
+                    autoSubStatus.value = AutoSubStatus.Processing(stageLabel.get(), cur + 1)
                 }
             }
         }
