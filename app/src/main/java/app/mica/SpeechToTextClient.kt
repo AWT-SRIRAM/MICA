@@ -168,6 +168,137 @@ object SpeechToTextClient {
     }
 
     /**
+     * Lightweight 300Hz–3400Hz voice-band RMS energy accumulator (20 ms frames)
+     * for locking ASR word timestamps strictly to real speech onset/offset.
+     */
+    private class SpeechVadAccumulator {
+        private val frameRms = ArrayList<Float>(4096)
+        private var configuredRate = 0
+        private var frameSamples = 320
+        private var hpAlpha = 0.0
+        private var lpAlpha = 0.0
+        private var prevX = 0.0
+        private var hpState = 0.0
+        private var lpState = 0.0
+        private var energySum = 0.0
+        private var sampleCount = 0
+
+        fun configure(sampleRateHz: Int) {
+            val safeRate = sampleRateHz.coerceIn(8000, 48000)
+            if (configuredRate == safeRate) return
+            configuredRate = safeRate
+            frameSamples = (safeRate / 50).coerceAtLeast(160) // 20 ms
+            hpAlpha = kotlin.math.exp(-2.0 * Math.PI * 300.0 / safeRate)
+            lpAlpha = 1.0 - kotlin.math.exp(-2.0 * Math.PI * 3400.0 / safeRate)
+        }
+
+        fun feed(samples: ShortArray, count: Int) {
+            if (count <= 0) return
+            if (configuredRate == 0) configure(16000)
+            for (i in 0 until count) {
+                val x = samples[i].toDouble() / 32768.0
+                val hp = hpAlpha * (hpState + x - prevX)
+                prevX = x
+                hpState = hp
+                val lp = lpState + lpAlpha * (hp - lpState)
+                lpState = lp
+                energySum += lp * lp
+                sampleCount++
+                if (sampleCount >= frameSamples) {
+                    frameRms.add(kotlin.math.sqrt(energySum / sampleCount).toFloat())
+                    energySum = 0.0
+                    sampleCount = 0
+                }
+            }
+        }
+
+        private fun buildSpeechMask(): BooleanArray {
+            val n = frameRms.size
+            if (n < 10) return BooleanArray(0)
+            val nonZero = frameRms.filter { it > 0.0001f }.sorted()
+            val noiseFloor = if (nonZero.isNotEmpty()) {
+                nonZero[(nonZero.size * 0.20).toInt().coerceIn(0, nonZero.lastIndex)]
+            } else {
+                0f
+            }
+            val threshold = maxOf(noiseFloor * 2.3f, 0.008f)
+            val raw = BooleanArray(n) { frameRms[it] >= threshold }
+            val bridged = raw.copyOf()
+            for (i in 1 until n - 1) {
+                if (!raw[i] && raw[i - 1] && raw[i + 1]) bridged[i] = true
+            }
+            val mask = BooleanArray(n)
+            for (i in 0 until n) {
+                if (bridged[i]) {
+                    val from = (i - 2).coerceAtLeast(0) // 40 ms pre-roll
+                    val to = (i + 3).coerceAtMost(n - 1) // 60 ms hangover
+                    for (j in from..to) mask[j] = true
+                }
+            }
+            return mask
+        }
+
+        fun alignWords(words: List<AutoSubEngine.WordInfo>): List<AutoSubEngine.WordInfo> {
+            val mask = buildSpeechMask()
+            if (mask.isEmpty() || words.isEmpty()) return words
+            val frameSec = 0.020
+            val out = words.toMutableList()
+            for (i in out.indices) {
+                val w = out[i]
+                val prevEnd = if (i > 0) out[i - 1].end else 0.0
+                val isOnset = i == 0 || (w.start - prevEnd) > 0.22
+                var newStart = w.start
+                if (isOnset) {
+                    val fStart = (w.start / frameSec).toInt().coerceIn(0, mask.lastIndex)
+                    if (!mask[fStart]) {
+                        val fLimit = (minOf(w.end - 0.06, w.start + 1.50) / frameSec).toInt().coerceIn(fStart, mask.lastIndex)
+                        var found = -1
+                        for (f in fStart..fLimit) {
+                            if (mask[f]) {
+                                found = f
+                                break
+                            }
+                        }
+                        if (found >= 0) {
+                            newStart = maxOf(prevEnd + 0.02, found * frameSec)
+                        }
+                    } else {
+                        val fMin = (maxOf(prevEnd + 0.02, w.start - 0.12) / frameSec).toInt().coerceIn(0, fStart)
+                        var firstActive = fStart
+                        while (firstActive > fMin && mask[firstActive - 1]) {
+                            firstActive--
+                        }
+                        newStart = maxOf(prevEnd + 0.02, firstActive * frameSec)
+                    }
+                }
+                val nextStart = if (i + 1 < out.size) out[i + 1].start else Double.MAX_VALUE
+                val isEnd = i == out.lastIndex || (nextStart - w.end) > 0.30
+                var newEnd = w.end
+                if (isEnd && (w.end - newStart) > 0.25) {
+                    val fEnd = (w.end / frameSec).toInt().coerceIn(0, mask.lastIndex)
+                    val fMin = ((newStart + 0.08) / frameSec).toInt().coerceIn(0, fEnd)
+                    var lastActive = -1
+                    for (f in fEnd downTo fMin) {
+                        if (mask[f]) {
+                            lastActive = f
+                            break
+                        }
+                    }
+                    if (lastActive >= 0) {
+                        val activeEndSec = lastActive * frameSec
+                        if ((w.end - activeEndSec) > 0.25) {
+                            newEnd = minOf(w.end, activeEndSec + 0.12)
+                        }
+                    }
+                }
+                newEnd = maxOf(newEnd, newStart + 0.06)
+                out[i] = w.copy(start = newStart, end = newEnd)
+            }
+            return out
+        }
+    }
+
+    /**
      * Extracts audio track (preferring English audio first on dual-audio containers) into
      * compact chunks (<= 10 MB / <= 8 min, using direct zero-reencode stream copy when
      * already AAC/Opus <= 220 kbps, or fast 16 kHz / 18 kbps Mono AAC-LC compression).
@@ -202,6 +333,7 @@ object SpeechToTextClient {
         onProgress: ((Int) -> Unit)? = null,
         onChunkReady: ((Int, ExtractedChunk) -> Unit)? = null,
         isCancelled: (() -> Boolean)? = null,
+        vadAccumulator: SpeechVadAccumulator? = null,
     ): List<ExtractedChunk> {
         cacheDir.listFiles { f -> f.name.startsWith("temp_autosub_") }?.forEach { it.delete() }
 
@@ -524,6 +656,7 @@ object SpeechToTextClient {
                 }
                 enc.start()
                 encoder = enc
+                vadAccumulator?.configure(targetSampleRate)
             }
 
             val pcmFifo = PcmFifo()
@@ -617,6 +750,7 @@ object SpeechToTextClient {
                                 if (monoScratch.size < frames) monoScratch = ShortArray(frames)
 
                                 if (decimationFactor == 1 && decodedChannels == 1) {
+                                    vadAccumulator?.feed(pcmScratch, frames)
                                     pcmFifo.pushArray(pcmScratch, frames)
                                 } else {
                                     var outCount = 0
@@ -643,7 +777,10 @@ object SpeechToTextClient {
                                             }
                                         }
                                     }
-                                    if (outCount > 0) pcmFifo.pushArray(monoScratch, outCount)
+                                    if (outCount > 0) {
+                                        vadAccumulator?.feed(monoScratch, outCount)
+                                        pcmFifo.pushArray(monoScratch, outCount)
+                                    }
                                 }
                             }
                             decoder.releaseOutputBuffer(outIdx, false)
@@ -1251,6 +1388,7 @@ object SpeechToTextClient {
             })
         }
 
+        val vadAccumulator = SpeechVadAccumulator()
         try {
             onStageProgress?.invoke("Preparing audio...", 5)
             extractAudioChunksInternal(
@@ -1270,6 +1408,7 @@ object SpeechToTextClient {
                     enqueueChunk(idx, chunk)
                 },
                 isCancelled = isCancelled,
+                vadAccumulator = vadAccumulator,
             )
 
             if (totalChunks.get() == 0 && isCancelled?.invoke() != true) {
@@ -1306,8 +1445,9 @@ object SpeechToTextClient {
             if (merged.isEmpty()) {
                 throw RuntimeException("No speech detected in audio")
             }
+            val alignedWords = vadAccumulator.alignWords(merged)
             return TranscriptionResult(
-                words = merged,
+                words = alignedWords,
                 provider = "$total audio part${if (total > 1) "s" else ""}",
                 groqError = if (hadBackupFallback.get()) firstPrimaryErr.get() else null,
             )
@@ -1600,10 +1740,140 @@ object SpeechToTextClient {
         return words
     }
 
-    fun buildSubtitleCues(words: List<AutoSubEngine.WordInfo>): List<PlaybackRules.SubtitleCue> {
+    fun refineSubtitleCuesWithGemini(
+        cues: List<PlaybackRules.SubtitleCue>,
+        geminiKey: String = DEFAULT_GEMINI_KEY,
+        showContext: String = "",
+        onProgress: ((Int) -> Unit)? = null,
+    ): List<PlaybackRules.SubtitleCue> {
+        if (cues.isEmpty() || geminiKey.isBlank()) return cues
+        val keys = parseApiKeys(geminiKey)
+        if (keys.isEmpty()) return cues
+
+        val refined = cues.toMutableList()
+        val batchSize = 70
+        val overlap = 5
+        var startIdx = 0
+
+        while (startIdx < refined.size) {
+            val endIdx = minOf(startIdx + batchSize, refined.size)
+            val contextStart = maxOf(0, startIdx - overlap)
+            val contextArray = JSONArray()
+            for (i in contextStart until startIdx) {
+                contextArray.put(JSONObject().apply {
+                    put("id", i)
+                    put("text", refined[i].text.replace("\n", " "))
+                })
+            }
+            val editArray = JSONArray()
+            for (i in startIdx until endIdx) {
+                editArray.put(JSONObject().apply {
+                    put("id", i)
+                    put("text", refined[i].text.replace("\n", " "))
+                })
+            }
+
+            val prompt = buildString {
+                append("You are a senior Netflix subtitle editor. ")
+                if (showContext.isNotBlank()) append("Media context: $showContext. ")
+                append("Fix ASR errors, proper nouns, punctuation, and capitalization in the cues below. ")
+                append("Remove pure ASR hallucination/loop lines by setting text to \"\". ")
+                append("If a cue is overly wordy (>20 CPS), lightly condense filler words without losing meaning. ")
+                append("Keep each cue <= 84 chars. Do NOT merge or reorder IDs. ")
+                append("Return ONLY a JSON array of {\"id\": number, \"text\": string} for the edit cues.\n")
+                if (contextArray.length() > 0) {
+                    append("Read-only context:\n$contextArray\n")
+                }
+                append("Edit these cues:\n$editArray")
+            }
+
+            var updatedMap: Map<Int, String>? = null
+            for (key in keys) {
+                val resp = runCatching {
+                    val body = JSONObject().apply {
+                        put("contents", JSONArray().put(JSONObject().apply {
+                            put("parts", JSONArray().put(JSONObject().put("text", prompt)))
+                        }))
+                        put("generationConfig", JSONObject().apply {
+                            put("temperature", 0.1)
+                            put("responseMimeType", "application/json")
+                        })
+                    }
+                    val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${key.trim()}")
+                    val conn = (url.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        doOutput = true
+                        connectTimeout = 15000
+                        readTimeout = 45000
+                        setRequestProperty("Content-Type", "application/json")
+                    }
+                    conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                    if (conn.responseCode in 200..299) {
+                        val txt = conn.inputStream.bufferedReader().use { it.readText() }
+                        val root = JSONObject(txt)
+                        val rawJson = root.optJSONArray("candidates")
+                            ?.optJSONObject(0)
+                            ?.optJSONObject("content")
+                            ?.optJSONArray("parts")
+                            ?.optJSONObject(0)
+                            ?.optString("text")
+                            .orEmpty()
+                        val arr = JSONArray(rawJson)
+                        val map = HashMap<Int, String>(arr.length())
+                        for (j in 0 until arr.length()) {
+                            val obj = arr.optJSONObject(j) ?: continue
+                            val id = obj.optInt("id", -1)
+                            if (id in startIdx until endIdx) {
+                                map[id] = obj.optString("text").trim()
+                            }
+                        }
+                        map
+                    } else null
+                }.getOrNull()
+                if (resp != null && resp.isNotEmpty()) {
+                    updatedMap = resp
+                    break
+                }
+            }
+
+            if (updatedMap != null) {
+                for (i in startIdx until endIdx) {
+                    val newText = updatedMap[i] ?: continue
+                    if (newText.isBlank()) {
+                        refined[i] = refined[i].copy(text = "")
+                    } else {
+                        val words = newText.split(Regex("\\s+")).filter { it.isNotEmpty() }
+                        val wrapped = if (newText.length > AutoSubEngine.MAX_CHARS_PER_LINE && words.size > 1) {
+                            val sp = AutoSubEngine.findBestSplit(words, AutoSubEngine.MAX_CHARS_PER_LINE)
+                            val l1 = words.subList(0, sp).joinToString(" ")
+                            val l2 = words.subList(sp, words.size).joinToString(" ")
+                            if (l2.isNotEmpty()) "$l1\n$l2" else l1
+                        } else newText
+                        refined[i] = refined[i].copy(text = wrapped)
+                    }
+                }
+            }
+            startIdx = endIdx
+            val batchPct = ((startIdx.toDouble() / refined.size.coerceAtLeast(1)) * 100.0).toInt().coerceIn(5, 100)
+            onProgress?.invoke(batchPct)
+        }
+        return refined.filter { it.text.isNotBlank() }
+    }
+
+    fun buildSubtitleCues(
+        words: List<AutoSubEngine.WordInfo>,
+        geminiKey: String = "",
+        showContext: String = "",
+        onPolishProgress: ((Int) -> Unit)? = null,
+    ): List<PlaybackRules.SubtitleCue> {
         val cleanedWords = words.filter { !AutoSubEngine.isHallucinatedText(it.word) }
         val blocks = AutoSubEngine.createBalancedSrtBlocks(cleanedWords)
         val timedBlocks = AutoSubEngine.applyTimingRules(blocks)
-        return AutoSubEngine.toSubtitleCues(timedBlocks)
+        val cues = AutoSubEngine.toSubtitleCues(timedBlocks)
+        return if (geminiKey.isNotBlank()) {
+            refineSubtitleCuesWithGemini(cues, geminiKey, showContext, onPolishProgress)
+        } else {
+            cues
+        }
     }
 }

@@ -10,14 +10,14 @@ import kotlin.math.max
  */
 object AutoSubEngine {
 
-    const val MAX_CHARS_PER_LINE: Int = 36
+    const val MAX_CHARS_PER_LINE: Int = 42
     const val MAX_CHARS_PER_LINE_TAMIL: Int = 34
     const val MAX_CHARS_PER_LINE_CJK: Int = 18
     const val MAX_CPS: Double = 20.0
     const val CPS_EXTENSION_LIMIT: Double = 1.5
-    const val MIN_DURATION: Double = 1.0
-    const val MAX_DURATION: Double = 5.5
-    const val FRAME_GAP: Double = 0.08      // 80ms gap between subtitle blocks
+    const val MIN_DURATION: Double = 0.833
+    const val MAX_DURATION: Double = 7.0
+    const val FRAME_GAP: Double = 0.083     // ~2-frame (83ms) Netflix TTSG min gap
     const val MAX_SILENCE_GAP: Double = 0.55 // 550ms gap triggers block break
     const val SUBTITLE_OFFSET: Double = 0.0
     const val END_PADDING: Double = 0.15
@@ -27,6 +27,7 @@ object AutoSubEngine {
         Regex("^thank you for watching\\.?$", RegexOption.IGNORE_CASE),
         Regex("^thanks for watching\\.?$", RegexOption.IGNORE_CASE),
         Regex("^subscribe\\.?$", RegexOption.IGNORE_CASE),
+        Regex("^[A-Za-z]*([A-Za-z])\\1{3,}[!?]*$"),
         Regex("ご視聴ありがとうございました"),
         Regex("^[.,!?\\-\\s]+$"),
     )
@@ -128,7 +129,13 @@ object AutoSubEngine {
         }
 
         fun pickBalanced(list: List<SplitCand>): SplitCand =
-            list.minByOrNull { kotlin.math.abs(it.l1.length - it.l2.length) } ?: list.first()
+            list.minWithOrNull(
+                compareBy<SplitCand>(
+                    { kotlin.math.abs(it.l1.length - it.l2.length) },
+                    // Netflix TTSG bottom-heavy pyramid preference
+                    { if (it.l1.length <= it.l2.length) 0 else 1 },
+                )
+            ) ?: list.first()
 
         // Tier 1: Sentence-ending punctuation
         val p1 = validSplits.filter { it.l1.lastOrNull() in setOf('.', '!', '?') }
@@ -168,12 +175,24 @@ object AutoSubEngine {
         var startTime: Double? = null
         var lastWordEnd = 0.0
 
-        for (wordInfo in words) {
-            val rawWord = wordInfo.word.trim()
+        for (idx in words.indices) {
+            val wordInfoRaw = words[idx]
+            val rawWord = wordInfoRaw.word.trim()
             if (rawWord.isEmpty()) continue
+            val rawDur = wordInfoRaw.end - wordInfoRaw.start
+            // When Whisper stretches a word across leading silence (e.g. 0.0s -> 3.9s), anchor near word end
+            val clampedStart = if (rawDur > 1.8) {
+                val nextStart = words.getOrNull(idx + 1)?.start ?: wordInfoRaw.end
+                max(wordInfoRaw.start, kotlin.math.min(wordInfoRaw.end - 0.55, nextStart - 0.55))
+            } else {
+                wordInfoRaw.start
+            }
+            val wordInfo = wordInfoRaw.copy(start = clampedStart.coerceAtLeast(0.0))
 
-            // Silence gap: flush current block
-            if (lastWordEnd > 0.0 && (wordInfo.start - lastWordEnd) > maxSilenceGap) {
+            // Silence gap: flush only on long pauses (>1.2s) or after a meaningful clause (>=12 chars)
+            val gap = if (lastWordEnd > 0.0) wordInfo.start - lastWordEnd else 0.0
+            val shouldFlushOnGap = gap > 1.2 || (gap > maxSilenceGap && currentLen >= 12)
+            if (shouldFlushOnGap) {
                 if (currentWords.isNotEmpty() && startTime != null) {
                     val textOut = currentWords.joinToString(" ")
                     if (!isHallucinatedText(textOut)) {

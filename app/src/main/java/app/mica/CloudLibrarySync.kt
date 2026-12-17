@@ -336,11 +336,29 @@ object CloudLibrarySync {
                     }
                     val tracks = pl.optJSONArray("tracks") ?: continue
                     plCount++
+                    val existingEntries = dao.entries(plName)
+                    val seenUris = mutableSetOf<String>()
+                    val seenBaseTitles = mutableSetOf<String>()
+                    for (ex in existingEntries) {
+                        val exBase = stripBaseTitle(ex.title)
+                        val dupUri = !seenUris.add(ex.uri)
+                        val dupTitle = exBase.isNotBlank() && !seenBaseTitles.add(exBase)
+                        if (dupUri || dupTitle) {
+                            runCatching { dao.remove(plName, ex.uri) }
+                        }
+                    }
                     for (i in 0 until tracks.length()) {
                         val tr = tracks.optJSONObject(i) ?: continue
                         val uri = resolvePlayableUri(tr)
-                        val title = tr.optString("title")
-                        if (uri.isNotBlank() && title.isNotBlank() && isSyncableUri(uri)) {
+                        val title = tr.optString("title").trim()
+                        val baseTitle = stripBaseTitle(title)
+                        if (
+                            uri.isNotBlank() &&
+                            title.isNotBlank() &&
+                            isSyncableUri(uri) &&
+                            seenUris.add(uri) &&
+                            (baseTitle.isBlank() || seenBaseTitles.add(baseTitle))
+                        ) {
                             dao.add(PlaylistEntry().apply {
                                 this.playlist = plName
                                 this.uri = uri

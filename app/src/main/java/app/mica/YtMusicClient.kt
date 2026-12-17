@@ -512,7 +512,7 @@ object YtMusicClient {
                                 for (r in 0 until colRuns.length()) {
                                     val rObj = colRuns.optJSONObject(r) ?: continue
                                     val rText = rObj.optString("text", "").trim()
-                                    if (rText.isBlank() || rText.lowercase() in skipBadges) continue
+                                    if (rText.isBlank() || rText.lowercase() in skipBadges || rText.matches(Regex("""^[,&•·|/.\-–—]+$"""))) continue
                                     val isDurationOrViews = rText.matches(Regex("""^\d+:\d+$""")) ||
                                             rText.contains("views", true) ||
                                             rText.contains("plays", true) ||
@@ -525,7 +525,7 @@ object YtMusicClient {
                                 }
                             }
                             if (nonBadgeArtists.isNotEmpty()) {
-                                artistName = nonBadgeArtists.joinToString(", ")
+                                artistName = nonBadgeArtists.joinToString(", ").replace(Regex("""(?:\s*,\s*)+"""), ", ").trim(',', ' ')
                             }
 
                             if (artistName.equals("Unknown", true) || artistName.equals("Song", true) || artistName.equals("Video", true)) {
@@ -534,11 +534,13 @@ object YtMusicClient {
                                     val subArtists = mutableListOf<String>()
                                     for (r in 0 until subRuns.length()) {
                                         val t = subRuns.optJSONObject(r)?.optString("text", "").orEmpty().trim()
-                                        if (t.isNotBlank() && t.lowercase() !in skipBadges) {
+                                        if (t.isNotBlank() && t.lowercase() !in skipBadges && !t.matches(Regex("""^[,&•·|/.\-–—]+$"""))) {
                                             subArtists.add(t)
                                         }
                                     }
-                                    if (subArtists.isNotEmpty()) artistName = subArtists.joinToString(", ")
+                                    if (subArtists.isNotEmpty()) {
+                                        artistName = subArtists.joinToString(", ").replace(Regex("""(?:\s*,\s*)+"""), ", ").trim(',', ' ')
+                                    }
                                 }
                             }
 

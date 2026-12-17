@@ -1959,6 +1959,11 @@ class PlaybackService : MediaBrowserServiceCompat() {
                                 }
                             } else Media(vlc, uri)
                             m.setHWDecoderEnabled(decoderMode != "Software", decoderMode == "Hardware")
+                            if (activeItem.audio) {
+                                // Bypass LibVLC scaletempo time-stretch filter at 1.0x music playback for clean transients & vocals
+                                m.addOption(":no-audio-time-stretch")
+                                m.addOption(":audio-replay-gain-mode=none")
+                            }
                             if (PlaybackRules.isStreamUrl(activeItem.uri)) {
                                 val cachingMs = when {
                                     activeItem.folder == "MICA Jam Room" -> 350
@@ -2994,8 +2999,31 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
         val targetUri = item.uri
         val targetTitle = item.title
-        autoSubStatus.value = AutoSubStatus.Processing("Preparing audio...", 5)
+        val livePct = java.util.concurrent.atomic.AtomicInteger(1)
+        val ceilingPct = java.util.concurrent.atomic.AtomicInteger(16)
+        @Volatile var stageLabel = "Preparing audio..."
+        fun emitSmoothProgress(label: String, floorPct: Int, nextCeiling: Int) {
+            stageLabel = label
+            ceilingPct.updateAndGet { cur -> maxOf(cur, nextCeiling.coerceIn(1, 99)) }
+            val next = livePct.updateAndGet { cur -> maxOf(cur, floorPct.coerceIn(1, 99)) }
+            if (!released && state.value.item?.uri == targetUri) {
+                autoSubStatus.value = AutoSubStatus.Processing(label, next)
+            }
+        }
+        emitSmoothProgress("Preparing audio...", 1, 16)
+        val tickerJob = scope.launch(Dispatchers.Default) {
+            while (livePct.get() < 99) {
+                kotlinx.coroutines.delay(260)
+                if (released || state.value.item?.uri != targetUri) break
+                val ceil = ceilingPct.get()
+                val cur = livePct.get()
+                if (cur < ceil && livePct.compareAndSet(cur, cur + 1)) {
+                    autoSubStatus.value = AutoSubStatus.Processing(stageLabel, cur + 1)
+                }
+            }
+        }
         scope.launch(Dispatchers.IO) {
+            this.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion { tickerJob.cancel() }
             val shownPartial = java.util.concurrent.atomic.AtomicBoolean(false)
             try {
                 val uri = Uri.parse(targetUri)
@@ -3015,10 +3043,16 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     },
                     isCancelled = { released || state.value.item?.uri != targetUri },
                     onStageProgress = { label, pct ->
-                        if (!released && state.value.item?.uri == targetUri) {
-                            val scaledPct = if (targetAfter != null) (pct * 0.65f).toInt().coerceIn(5, 65) else pct
-                            autoSubStatus.value = AutoSubStatus.Processing(label, scaledPct)
+                        val hasPolish = SpeechToTextClient.activeGeminiKey(this@PlaybackService).isNotBlank()
+                        val asrMax = when {
+                            targetAfter != null && hasPolish -> 54
+                            targetAfter != null -> 64
+                            hasPolish -> 76
+                            else -> 92
                         }
+                        val scaledPct = ((pct.coerceIn(1, 100) / 100.0) * asrMax).toInt().coerceIn(1, asrMax)
+                        val nextCeil = (scaledPct + 14).coerceAtMost(asrMax)
+                        emitSmoothProgress(label, scaledPct, nextCeil)
                     },
                     onPartialCues = { partialCues ->
                         if (targetAfter == null && partialCues.isNotEmpty() && !released && state.value.item?.uri == targetUri) {
@@ -3034,14 +3068,28 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
                 if (released || state.value.item?.uri != targetUri) return@launch
                 val videoFile = resolveLocalFile(uri)
-                val baseCues = SpeechToTextClient.buildSubtitleCues(result.words)
+                val geminiCleanupKey = SpeechToTextClient.activeGeminiKey(this@PlaybackService)
+                val polishStart = if (targetAfter != null) 56 else 78
+                val polishEnd = if (targetAfter != null) 66 else 92
+                if (geminiCleanupKey.isNotBlank()) {
+                    emitSmoothProgress("Polishing subtitles with Gemini...", polishStart, polishEnd - 2)
+                }
+                val baseCues = SpeechToTextClient.buildSubtitleCues(
+                    words = result.words,
+                    geminiKey = geminiCleanupKey,
+                    showContext = targetTitle,
+                    onPolishProgress = { pct ->
+                        val mapped = polishStart + ((pct.coerceIn(0, 100) / 100.0) * (polishEnd - polishStart)).toInt()
+                        emitSmoothProgress("Polishing subtitles with Gemini...", mapped, polishEnd)
+                    },
+                )
 
                 val useAss = outputFormat.equals("ass", ignoreCase = true)
                 val finalCues: List<PlaybackRules.SubtitleCue>
                 val savedFile: java.io.File?
                 val noteLabel: String?
                 if (targetAfter != null) {
-                    autoSubStatus.value = AutoSubStatus.Processing("Translating to ${targetAfter.label}...", 68)
+                    emitSmoothProgress("Translating to ${targetAfter.label}...", 68, 94)
                     val tr = SubtitleTranslator.translateCues(
                         context = context,
                         cues = baseCues,
@@ -3050,10 +3098,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
                         videoFile = videoFile,
                         isCancelled = { released || state.value.item?.uri != targetUri },
                         onProgress = { label, pct ->
-                            if (!released && state.value.item?.uri == targetUri) {
-                                val scaledPct = 66 + ((pct / 100.0) * 30.0).toInt().coerceIn(0, 30)
-                                autoSubStatus.value = AutoSubStatus.Processing(label, scaledPct)
-                            }
+                            val scaledPct = 68 + ((pct.coerceIn(0, 100) / 100.0) * 28.0).toInt()
+                            emitSmoothProgress(label, scaledPct, 97)
                         },
                         onPartialCues = { liveCues ->
                             if (liveCues.isNotEmpty() && !released && state.value.item?.uri == targetUri) {
@@ -3080,7 +3126,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     }
                     noteLabel = "${targetAfter.label} ${if (useAss) "ASS" else "SRT"}"
                 } else {
-                    autoSubStatus.value = AutoSubStatus.Processing("Syncing subtitle timestamps...", 94)
+                    emitSmoothProgress("Syncing subtitle timestamps...", 94, 98)
                     finalCues = baseCues
                     val langTag = if (useDirectWhisperEnglish) "en" else spokenLanguageHint
                     savedFile = if (useAss) {

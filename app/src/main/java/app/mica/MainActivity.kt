@@ -936,8 +936,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @Volatile private var enteringPip = false
+
     override fun onResume() {
         super.onResume()
+        enteringPip = false
         service?.setAppInForeground(true)
         applyRefreshRateSettings()
         if (showPlayer) service?.resumeVideoSurface()
@@ -979,7 +982,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) service?.setAppInForeground(false)
-        val inPipNow = inPip || isInPictureInPictureMode
+        val inPipNow = inPip || isInPictureInPictureMode || enteringPip
         if (!isChangingConfigurations && !inPipNow) service?.suspendVideoSurface()
         if (
             !isChangingConfigurations &&
@@ -1023,11 +1026,15 @@ class MainActivity : ComponentActivity() {
         isInPictureInPictureMode: Boolean,
         newConfig: Configuration,
     ) {
+        enteringPip = false
         service?.endTemporarySpeed()
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPip = isInPictureInPictureMode
         if (activeBrowserUrl != null && !showPlayer) {
             browserPipModeChanged?.invoke(isInPictureInPictureMode)
+        }
+        if (isInPictureInPictureMode && showPlayer) {
+            service?.resumeVideoSurface()
         }
         service?.refreshVideoLayoutAfterPip()
         service?.updateSubtitlePlacement(playerControlsVisible && !isInPictureInPictureMode, isInPictureInPictureMode)
@@ -1110,10 +1117,15 @@ class MainActivity : ComponentActivity() {
                 (playerEligible || browserEligible)
         ) {
             val autoEnter = Store.prefs(this).getBoolean("auto_pip", true)
+            enteringPip = true
             runCatching {
-                    enterPictureInPictureMode(buildPipParams(autoEnter = autoEnter))
+                    val ok = enterPictureInPictureMode(buildPipParams(autoEnter = autoEnter))
+                    if (!ok) enteringPip = false
                 }
-                .onFailure { toast("Picture-in-picture is unavailable.") }
+                .onFailure {
+                    enteringPip = false
+                    toast("Picture-in-picture is unavailable.")
+                }
         }
     }
 
