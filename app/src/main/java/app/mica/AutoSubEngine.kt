@@ -10,15 +10,34 @@ import kotlin.math.max
  */
 object AutoSubEngine {
 
-    const val MAX_CHARS_PER_LINE: Int = 38
+    const val MAX_CHARS_PER_LINE: Int = 36
+    const val MAX_CHARS_PER_LINE_TAMIL: Int = 34
+    const val MAX_CHARS_PER_LINE_CJK: Int = 18
     const val MAX_CPS: Double = 20.0
     const val CPS_EXTENSION_LIMIT: Double = 1.5
     const val MIN_DURATION: Double = 1.0
-    const val MAX_DURATION: Double = 7.0
+    const val MAX_DURATION: Double = 5.5
     const val FRAME_GAP: Double = 0.08      // 80ms gap between subtitle blocks
-    const val MAX_SILENCE_GAP: Double = 0.4  // 400ms gap triggers block break
+    const val MAX_SILENCE_GAP: Double = 0.55 // 550ms gap triggers block break
     const val SUBTITLE_OFFSET: Double = 0.0
     const val END_PADDING: Double = 0.15
+
+    private val HALLUCINATION_PATTERNS = listOf(
+        Regex("^(?:the end\\.?\\s*)+$", RegexOption.IGNORE_CASE),
+        Regex("^thank you for watching\\.?$", RegexOption.IGNORE_CASE),
+        Regex("^thanks for watching\\.?$", RegexOption.IGNORE_CASE),
+        Regex("^subscribe\\.?$", RegexOption.IGNORE_CASE),
+        Regex("ご視聴ありがとうございました"),
+        Regex("^[.,!?\\-\\s]+$"),
+    )
+    private val REPETITION_LOOP_REGEX = Regex("\\b(\\w+(?:\\s+\\w+){0,3})\\b(?:\\s+\\1){2,}", RegexOption.IGNORE_CASE)
+
+    fun isHallucinatedText(text: String): Boolean {
+        val cleaned = text.trim()
+        if (cleaned.isEmpty()) return true
+        if (REPETITION_LOOP_REGEX.containsMatchIn(cleaned)) return true
+        return HALLUCINATION_PATTERNS.any { it.containsMatchIn(cleaned) }
+    }
 
     data class WordInfo(
         val word: String,
@@ -156,7 +175,10 @@ object AutoSubEngine {
             // Silence gap: flush current block
             if (lastWordEnd > 0.0 && (wordInfo.start - lastWordEnd) > maxSilenceGap) {
                 if (currentWords.isNotEmpty() && startTime != null) {
-                    blocks.add(SubtitleBlock(startTime, lastWordEnd, currentWords.joinToString(" ")))
+                    val textOut = currentWords.joinToString(" ")
+                    if (!isHallucinatedText(textOut)) {
+                        blocks.add(SubtitleBlock(startTime, lastWordEnd, textOut))
+                    }
                     currentWords = mutableListOf()
                     currentLen = 0
                     startTime = null
@@ -190,18 +212,17 @@ object AutoSubEngine {
             }
 
             val wordLen = rawWord.length
-            if (currentWords.isNotEmpty() && (currentLen + wordLen + 1 > maxCharsPerLine)) {
+            val projectedLen = currentLen + wordLen + 1
+            val durationExceeded = startTime != null && (wordInfo.end - startTime) > MAX_DURATION
+            if (currentWords.isNotEmpty() && (projectedLen > maxCharsPerLine * 2 || durationExceeded)) {
                 val splitIdx = findBestSplit(currentWords, maxCharsPerLine)
                 val firstLine = currentWords.subList(0, splitIdx).joinToString(" ")
-                var secondLine = currentWords.subList(splitIdx, currentWords.size).joinToString(" ")
-
-                val firstWordSecond = secondLine.split(" ").firstOrNull()?.lowercase(Locale.ROOT) ?: ""
-                if (firstWordSecond.isNotEmpty() && firstWordSecond !in CONJUNCTIONS) {
-                    secondLine = secondLine.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
-                }
+                val secondLine = currentWords.subList(splitIdx, currentWords.size).joinToString(" ")
 
                 val finalText = if (secondLine.isNotEmpty()) "$firstLine\n$secondLine" else firstLine
-                blocks.add(SubtitleBlock(startTime, lastWordEnd, finalText))
+                if (!isHallucinatedText(finalText)) {
+                    blocks.add(SubtitleBlock(startTime!!, lastWordEnd, finalText))
+                }
 
                 currentWords = mutableListOf(rawWord)
                 currentLen = wordLen
@@ -213,8 +234,9 @@ object AutoSubEngine {
                 lastWordEnd = wordInfo.end
 
                 // Flush cleanly at sentence boundaries so dialogue cues stay locked to phrasing
-                val endsSentence = rawWord.endsWith('.') || rawWord.endsWith('?') || rawWord.endsWith('!')
-                if (endsSentence && currentLen >= 14 && startTime != null) {
+                val endsSentence = rawWord.endsWith('.') || rawWord.endsWith('?') || rawWord.endsWith('!') ||
+                    rawWord.endsWith('。') || rawWord.endsWith('？') || rawWord.endsWith('！')
+                if (endsSentence && currentLen >= 20 && startTime != null) {
                     val textOut = if (currentLen > maxCharsPerLine && currentWords.size > 2) {
                         val splitIdx = findBestSplit(currentWords, maxCharsPerLine)
                         val l1 = currentWords.subList(0, splitIdx).joinToString(" ")
@@ -223,7 +245,9 @@ object AutoSubEngine {
                     } else {
                         currentWords.joinToString(" ")
                     }
-                    blocks.add(SubtitleBlock(startTime, lastWordEnd, textOut))
+                    if (!isHallucinatedText(textOut)) {
+                        blocks.add(SubtitleBlock(startTime, lastWordEnd, textOut))
+                    }
                     currentWords = mutableListOf()
                     currentLen = 0
                     startTime = null
@@ -232,7 +256,17 @@ object AutoSubEngine {
         }
 
         if (currentWords.isNotEmpty() && startTime != null) {
-            blocks.add(SubtitleBlock(startTime, lastWordEnd, currentWords.joinToString(" ")))
+            val textOut = if (currentLen > maxCharsPerLine && currentWords.size > 2) {
+                val splitIdx = findBestSplit(currentWords, maxCharsPerLine)
+                val l1 = currentWords.subList(0, splitIdx).joinToString(" ")
+                val l2 = currentWords.subList(splitIdx, currentWords.size).joinToString(" ")
+                if (l2.isNotEmpty()) "$l1\n$l2" else l1
+            } else {
+                currentWords.joinToString(" ")
+            }
+            if (!isHallucinatedText(textOut)) {
+                blocks.add(SubtitleBlock(startTime, lastWordEnd, textOut))
+            }
         }
 
         return blocks
@@ -347,13 +381,13 @@ object AutoSubEngine {
 ; Generated by MICA AutoSub
 ScriptType: v4.00+
 Collisions: Normal
-PlayResX: 384
-PlayResY: 288
+PlayResX: 1920
+PlayResY: 1080
 Timer: 100.0000
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,Default,23,&H00FFFFFF,&H00FFCC88,&H33000000,&H73000000,-1,0,0,0,100,100,0,0,1,2,2,2,10,10,0,1
+Style: Default,Montserrat,68,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,3,1,2,40,40,45,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

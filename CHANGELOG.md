@@ -2,6 +2,11 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.30
+- **Upgraded ASR Subtitle Pipeline**: Added repetition-loop and outro hallucination filtering in `AutoSubEngine` and `SpeechToTextClient`, `0.55s` pause / `5.5s` max cue segmentation, `36`-char balanced wrapping (`34` Tamil / `18` CJK), natural line-2 casing, and `1920x1080` styled `.ass` output
+- **Unique Audio Feed Thumbnails**: Deduplicated `thumbUrl` across Audio Home feeds in `FeedCacheManager` so compilation covers don't repeat across rows
+- **Full-Bleed Music Player Artwork**: Automatically trims baked-in top/bottom letterbox black bars from loaded artwork in `MusicPlayer`
+
 ## v1.1.0.29
 - **Fixed Liked Songs Bulk-Wipe Bug**: Fixed `CloudLibrarySync` key-mismatch (`jiosaavn:` vs `meta:`) and added base-title + empty-local safeguards so syncing on Android never wipes liked songs to `0`
 

@@ -667,6 +667,58 @@ fun MusicPlayerScreen(
                     }
 
                     // Layer 2: Active Artwork Card with breathing scale (1.0x playing / 0.93x paused)
+                    val trimmedArtwork = remember(artwork) {
+                        artwork?.let { bmp ->
+                            val w = bmp.width
+                            val h = bmp.height
+                            if (w < 40 || h < 40) return@let bmp
+                            fun isDarkPixel(px: Int): Boolean {
+                                val r = (px shr 16) and 0xFF
+                                val g = (px shr 8) and 0xFF
+                                val b = px and 0xFF
+                                return r <= 24 && g <= 24 && b <= 24
+                            }
+                            fun rowIsBar(y: Int): Boolean {
+                                var dark = 0
+                                val step = (w / 24).coerceAtLeast(1)
+                                var samples = 0
+                                var x = 0
+                                while (x < w) {
+                                    samples++
+                                    if (isDarkPixel(bmp.getPixel(x, y))) dark++
+                                    x += step
+                                }
+                                return samples > 0 && dark * 10 >= samples * 9
+                            }
+                            fun colIsBar(x: Int, top: Int, bottom: Int): Boolean {
+                                var dark = 0
+                                val step = ((bottom - top) / 24).coerceAtLeast(1)
+                                var samples = 0
+                                var y = top
+                                while (y <= bottom) {
+                                    samples++
+                                    if (isDarkPixel(bmp.getPixel(x, y))) dark++
+                                    y += step
+                                }
+                                return samples > 0 && dark * 10 >= samples * 9
+                            }
+                            var top = 0
+                            var bottom = h - 1
+                            while (top < h / 3 && rowIsBar(top)) top++
+                            while (bottom > (h * 2) / 3 && rowIsBar(bottom)) bottom--
+                            var left = 0
+                            var right = w - 1
+                            while (left < w / 3 && colIsBar(left, top, bottom)) left++
+                            while (right > (w * 2) / 3 && colIsBar(right, top, bottom)) right--
+                            val cw = right - left + 1
+                            val ch = bottom - top + 1
+                            if ((top > 0 || bottom < h - 1 || left > 0 || right < w - 1) && cw >= w / 3 && ch >= h / 3) {
+                                runCatching { android.graphics.Bitmap.createBitmap(bmp, left, top, cw, ch) }.getOrDefault(bmp)
+                            } else {
+                                bmp
+                            }
+                        }
+                    }
                     val artBreathScale by animateFloatAsState(
                         targetValue = if (state.playing) 1f else 0.92f,
                         animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
@@ -692,7 +744,7 @@ fun MusicPlayerScreen(
                             .border(1.2.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.35f), Color.White.copy(alpha = 0.08f))), artShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        artwork?.let { bmp ->
+                        trimmedArtwork?.let { bmp ->
                             Image(
                                 bmp.asImageBitmap(),
                                 "Album Cover",

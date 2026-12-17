@@ -304,10 +304,13 @@ object FeedCacheManager {
     fun List<YtTrack>.deduplicated(): List<YtTrack> {
         val seenTitles = mutableSetOf<String>()
         val seenVids = mutableSetOf<String>()
+        val seenThumbs = mutableSetOf<String>()
         return filter { track ->
             if (isLikelyPodcastOrEpisode(track)) return@filter false
             val norm = normalizeTrackTitle(track.title)
-            val isUnique = (norm.isBlank() || seenTitles.add(norm)) && seenVids.add(track.videoId)
+            val thumbKey = track.thumbUrl.trim().lowercase()
+            val thumbUnique = thumbKey.isBlank() || seenThumbs.add(thumbKey)
+            val isUnique = (norm.isBlank() || seenTitles.add(norm)) && seenVids.add(track.videoId) && thumbUnique
             isUnique
         }
     }

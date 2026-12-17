@@ -1601,7 +1601,8 @@ object SpeechToTextClient {
     }
 
     fun buildSubtitleCues(words: List<AutoSubEngine.WordInfo>): List<PlaybackRules.SubtitleCue> {
-        val blocks = AutoSubEngine.createBalancedSrtBlocks(words)
+        val cleanedWords = words.filter { !AutoSubEngine.isHallucinatedText(it.word) }
+        val blocks = AutoSubEngine.createBalancedSrtBlocks(cleanedWords)
         val timedBlocks = AutoSubEngine.applyTimingRules(blocks)
         return AutoSubEngine.toSubtitleCues(timedBlocks)
     }
