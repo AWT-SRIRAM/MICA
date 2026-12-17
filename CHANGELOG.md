@@ -2,6 +2,16 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.27
+- **Synced Artwork & Playlists**: Cloud sync now includes track artwork URLs and artists from `TrackArtworkStore` and skips uploading empty playlists
+- **Styled `.ass` Subtitles**: Added styled `.ass` output format to the Transcribe audio-to-subtitles pipeline
+- **Cleaner Video Player Gestures**: Single-tap toggles the timeline bar instead of double-tap ±10s seek
+
+## v1.1.0.26
+- **Instant Liked Songs & Unlikes**: Immediately refreshes `YourLibraryScreen` Liked Songs on unlike and cloud sync
+- **Polished Cross-Device Sync Card**: Matches `Languages` and `Themes` smooth expand/collapse animation, toggles only on the arrow without touch-bar ripples, and removes stale Liked/Playlists counters from Settings
+- **Search Footer Fix**: Adjusted `SearchHubScreen` spacing and bottom padding so the `CREATED BY SRIRAM S` footer clears the dock cleanly
+
 ## v1.1.0.23
 - Cross-Device Library Sync: Link Liked Songs, Custom Playlists, and Recently Played tracks across Android, Web, and Windows PC with a single username
 - Pure-Black Launcher Icon: Regenerated all 16 launcher and app icon assets with zero grey haze in the V-notch
