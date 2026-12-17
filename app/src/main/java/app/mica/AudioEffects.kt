@@ -76,7 +76,7 @@ data class AudioEffectSettings(
     private fun gainsWithoutBassToCustom(): List<Float> =
         if (preset == "Custom") List(10) { bands.getOrElse(it) { 0f }.coerceIn(-12f, 12f) } else basePresetGains()
 
-    fun preamp(): Float = (-(gains().maxOrNull() ?: 0f).coerceAtLeast(0f) - 4f).coerceAtLeast(-20f)
+    fun preamp(): Float = -(gains().maxOrNull() ?: 0f).coerceAtLeast(0f)
 
     fun spatializerActive(): Boolean = enabled && (reverb != "None" || virtualizer > 0)
 
@@ -152,7 +152,7 @@ class AudioEffects {
             return player.setEqualizer(null)
         }
         val eq = equalizer ?: MediaPlayer.Equalizer.create().also { equalizer = it }
-        eq.setPreAmp(settings.preamp())
+        eq.setPreAmp((settings.preamp() - 4f).coerceAtLeast(-20f))
         val gains = settings.gains()
         repeat(MediaPlayer.Equalizer.getBandCount()) { eq.setAmp(it, gains.getOrElse(it) { 0f }) }
         return player.setEqualizer(eq)
