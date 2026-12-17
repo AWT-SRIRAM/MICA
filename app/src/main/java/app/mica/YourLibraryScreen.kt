@@ -124,6 +124,11 @@ fun YourLibraryScreen(
 
     // Load library content (refresh when returning from an imported/opened shared playlist or sync/like change)
     val syncRev by CloudLibrarySync.syncRevision.collectAsState()
+    LaunchedEffect(activity.playlistOpenTrigger) {
+        if (CloudLibrarySync.getUsername(activity).isNotBlank()) {
+            runCatching { CloudLibrarySync.pullIfChanged(activity) }
+        }
+    }
     LaunchedEffect(activity.playlistOpenTrigger, syncRev) {
         withContext(Dispatchers.IO) {
             val dao = Store.db(activity).dao()

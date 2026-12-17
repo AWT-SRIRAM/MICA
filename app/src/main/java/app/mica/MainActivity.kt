@@ -950,6 +950,9 @@ class MainActivity : ComponentActivity() {
         wasAllFilesGranted = nowAllFiles
         val isVideoPlaying = showPlayer && service?.state?.value?.item?.audio != true
         immersive(isVideoPlaying)
+        if (CloudLibrarySync.getUsername(this).isNotBlank()) {
+            lifecycleScope.launch { runCatching { CloudLibrarySync.syncNow(this@MainActivity) } }
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

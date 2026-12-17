@@ -74,7 +74,25 @@ object CloudLibrarySync {
         if (u.startsWith("content://") || u.startsWith("file://") || u.startsWith("/storage/") || u.startsWith("/data/")) {
             return false
         }
-        return u.startsWith("http://") || u.startsWith("https://") || u.startsWith("/api/") || u.startsWith("yt_")
+        return u.startsWith("http://") ||
+            u.startsWith("https://") ||
+            u.startsWith("/api/") ||
+            u.startsWith("yt_") ||
+            u.startsWith("yt:") ||
+            u.startsWith("ytmusic:") ||
+            u.startsWith("jiosaavn:")
+    }
+
+    private fun stripBaseTitle(title: String): String {
+        val raw = title.trim().lowercase().replace(Regex("\\s+"), " ")
+        if (raw.isBlank()) return ""
+        val bullet = raw.split(Regex("[•·|]")).firstOrNull()?.trim().orEmpty()
+        val stripped = bullet
+            .replace(Regex("\\s*\\([^)]*from\\s+[^)]*\\)", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s*\\[[^\\]]*\\]"), "")
+            .replace(Regex("\\s+-\\s+(?:from|ost|tamil|single|theme|version).*$", RegexOption.IGNORE_CASE), "")
+            .trim()
+        return if (stripped.length >= 3) stripped else raw
     }
 
     private fun resolvePlayableUri(tr: JSONObject): String {
@@ -83,21 +101,38 @@ object CloudLibrarySync {
         val provider = tr.optString("provider").trim().lowercase()
         val candidate = rawStream.ifBlank { rawId }
         if (candidate.startsWith("/api/")) return "$BASE_URL$candidate"
-        if (candidate.startsWith("http://") || candidate.startsWith("https://") || candidate.startsWith("yt_")) {
+        if (
+            candidate.startsWith("http://") ||
+            candidate.startsWith("https://") ||
+            candidate.startsWith("yt_") ||
+            candidate.startsWith("jiosaavn:")
+        ) {
             return candidate
         }
+        if (candidate.startsWith("yt:") || candidate.startsWith("ytmusic:")) {
+            return "yt_${candidate.substringAfter(':').trim()}"
+        }
         if (provider == "youtube" && rawId.isNotBlank()) {
-            return if (rawId.startsWith("yt_")) rawId else "yt_$rawId"
+            return if (rawId.startsWith("yt_")) rawId else "yt_${rawId.substringAfter(':').trim()}"
+        }
+        if (provider == "jiosaavn" && rawId.isNotBlank()) {
+            return if (rawId.startsWith("jiosaavn:")) rawId else "jiosaavn:$rawId"
         }
         return candidate
     }
 
     private fun trackKey(uri: String, title: String): String {
         val cleanUri = uri.trim()
-        if (cleanUri.startsWith("yt_") || !cleanUri.contains("/")) {
+        if (cleanUri.startsWith("jiosaavn:", ignoreCase = true)) {
+            return cleanUri.lowercase()
+        }
+        if (cleanUri.startsWith("yt_", ignoreCase = true) || cleanUri.startsWith("yt:", ignoreCase = true)) {
+            return "yt:${cleanUri.removePrefix("yt_").removePrefix("YT_").substringAfter(':').lowercase()}"
+        }
+        if (!cleanUri.contains("/") && cleanUri.isNotBlank()) {
             return "yt:${cleanUri.lowercase()}"
         }
-        return "meta:${title.trim().lowercase()}::"
+        return "meta:${stripBaseTitle(title)}::"
     }
 
     private fun slug(name: String): String =
@@ -239,7 +274,7 @@ object CloudLibrarySync {
             val nextLastLiked = JSONObject()
             val mLiked = merged.optJSONObject("liked")
             val existingFavs = dao.entries("Favorites")
-            val existingFavTitles = existingFavs.map { it.title.trim().lowercase() }.toMutableSet()
+            val existingFavTitles = existingFavs.map { stripBaseTitle(it.title) }.filter { it.isNotBlank() }.toMutableSet()
             var likedCount = existingFavs.count { isSyncableUri(it.uri) }
             if (mLiked != null) {
                 val keys = mLiked.keys()
@@ -251,13 +286,13 @@ object CloudLibrarySync {
                     val title = tr.optString("title").trim()
                     if (title.isBlank() || uri.isBlank() || !isSyncableUri(uri)) continue
                     val active = item.optBoolean("active", true)
-                    val titleLower = title.lowercase()
+                    val titleLower = stripBaseTitle(title)
                     if (active) {
                         nextLastLiked.put(k, JSONObject().apply {
                             put("track", tr)
                             put("updatedAt", item.optLong("updatedAt", now))
                         })
-                        if (!existingFavTitles.contains(titleLower)) {
+                        if (titleLower.isNotBlank() && !existingFavTitles.contains(titleLower)) {
                             dao.add(PlaylistEntry().apply {
                                 this.playlist = "Favorites"
                                 this.uri = uri
@@ -269,7 +304,7 @@ object CloudLibrarySync {
                         }
                     } else {
                         nextLastLiked.remove(k)
-                        existingFavs.filter { it.title.trim().lowercase() == titleLower && isSyncableUri(it.uri) }.forEach { rem ->
+                        existingFavs.filter { stripBaseTitle(it.title) == titleLower && isSyncableUri(it.uri) }.forEach { rem ->
                             runCatching { dao.remove("Favorites", rem.uri) }
                             existingFavTitles.remove(titleLower)
                             likedCount = (likedCount - 1).coerceAtLeast(0)
@@ -287,7 +322,13 @@ object CloudLibrarySync {
                     val k = keys.next()
                     val pl = mPls.optJSONObject(k) ?: continue
                     val plName = pl.optString("name").trim()
-                    if (plName.isBlank() || pl.optLong("deletedAt", 0L) > 0L) continue
+                    if (plName.isBlank()) continue
+                    if (pl.optLong("deletedAt", 0L) > 0L) {
+                        runCatching {
+                            dao.entries(plName).forEach { entry -> dao.remove(plName, entry.uri) }
+                        }
+                        continue
+                    }
                     val tracks = pl.optJSONArray("tracks") ?: continue
                     plCount++
                     for (i in 0 until tracks.length()) {
