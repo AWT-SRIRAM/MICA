@@ -1842,9 +1842,10 @@ object SpeechToTextClient {
                 append("You are a senior Netflix subtitle editor. ")
                 if (showContext.isNotBlank()) append("Media context: $showContext. ")
                 append("Fix ASR errors, proper nouns, punctuation, and capitalization in the cues below. ")
+                append("If two different speakers exchange rapid lines in a single cue, format as \"- Line 1\\n- Line 2\". ")
                 append("Remove pure ASR hallucination/loop lines by setting text to \"\". ")
                 append("If a cue is overly wordy (>20 CPS), lightly condense filler words without losing meaning. ")
-                append("Keep each cue <= 84 chars. Do NOT merge or reorder IDs. ")
+                append("Keep each cue <= 72 chars. Do NOT merge or reorder IDs. ")
                 append("Return ONLY a JSON array of {\"id\": number, \"text\": string} for the edit cues.\n")
                 if (contextArray.length() > 0) {
                     append("Read-only context:\n$contextArray\n")
@@ -1933,16 +1934,19 @@ object SpeechToTextClient {
             if (updatedMap != null) {
                 for (i in startIdx until endIdx) {
                     val newText = updatedMap[i] ?: continue
-                    if (newText.isBlank()) {
+                    if (newText.isBlank() || AutoSubEngine.isHallucinatedText(newText)) {
                         refined[i] = refined[i].copy(text = "")
+                    } else if (newText.contains("\n- ") || (newText.startsWith("- ") && newText.contains('\n'))) {
+                        refined[i] = refined[i].copy(text = newText)
                     } else {
-                        val words = newText.split(Regex("\\s+")).filter { it.isNotEmpty() }
-                        val wrapped = if (newText.length > AutoSubEngine.MAX_CHARS_PER_LINE && words.size > 1) {
+                        val singleLine = newText.replace("\n", " ").replace(Regex("\\s{2,}"), " ").trim()
+                        val words = singleLine.split(Regex("\\s+")).filter { it.isNotEmpty() }
+                        val wrapped = if (singleLine.length > AutoSubEngine.MAX_CHARS_PER_LINE && words.size > 1) {
                             val sp = AutoSubEngine.findBestSplit(words, AutoSubEngine.MAX_CHARS_PER_LINE)
                             val l1 = words.subList(0, sp).joinToString(" ")
                             val l2 = words.subList(sp, words.size).joinToString(" ")
                             if (l2.isNotEmpty()) "$l1\n$l2" else l1
-                        } else newText
+                        } else singleLine
                         refined[i] = refined[i].copy(text = wrapped)
                     }
                 }

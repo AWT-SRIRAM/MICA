@@ -1250,11 +1250,9 @@ class MainActivity : ComponentActivity() {
 
     fun exitPlayer() {
         service?.endTemporarySpeed()
-        if (
-            service?.state?.value?.item?.audio != true &&
-                !Store.prefs(this).getBoolean("background", true)
-        )
+        if (service?.state?.value?.item?.audio != true) {
             service?.pause()
+        }
         Library.videoPlaybackActive.value = false
         showPlayer = false
         immersive(false)
@@ -4470,7 +4468,10 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { expandedAppearance = !expandedAppearance },
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { expandedAppearance = !expandedAppearance },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -4478,7 +4479,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                             Text("Appearance", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
                             Text("Theme: ${currentThemeMode.label}", color = palette.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        IconButton(onClick = { expandedAppearance = !expandedAppearance }) {
+                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                             Icon(
                                 if (expandedAppearance) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                                 contentDescription = if (expandedAppearance) "Collapse" else "Expand",
@@ -4729,7 +4730,10 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { expandedLanguages = !expandedLanguages },
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { expandedLanguages = !expandedLanguages },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -4744,7 +4748,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                                 modifier = Modifier.padding(top = 2.dp),
                             )
                         }
-                        IconButton(onClick = { expandedLanguages = !expandedLanguages }) {
+                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                             Icon(
                                 if (expandedLanguages) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                                 contentDescription = if (expandedLanguages) "Collapse" else "Expand",
@@ -4920,7 +4924,10 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { expandedCloudAi = !expandedCloudAi },
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { expandedCloudAi = !expandedCloudAi },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -4938,7 +4945,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                                 modifier = Modifier.padding(top = 2.dp),
                             )
                         }
-                        IconButton(onClick = { expandedCloudAi = !expandedCloudAi }) {
+                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                             Icon(
                                 if (expandedCloudAi) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                                 contentDescription = if (expandedCloudAi) "Collapse" else "Expand",
@@ -5062,23 +5069,28 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                 }
                 SettingsGlassCard(palette) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { syncExpanded = !syncExpanded },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("Cross-Device Library Sync", color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Cross-Device Library Sync", color = palette.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                             Text(
                                 syncStatus,
-                                color = if (syncActiveUser.isNotBlank()) palette.accent else palette.textSecondary,
+                                color = if (syncActiveUser.isNotBlank()) palette.accentSecondary else palette.textSecondary,
                                 fontSize = 12.sp,
                                 maxLines = 1,
                             )
                         }
-                        IconButton(onClick = { syncExpanded = !syncExpanded }) {
+                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                             Icon(
                                 if (syncExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                                 contentDescription = if (syncExpanded) "Collapse" else "Expand",
-                                tint = palette.textSecondary,
+                                tint = palette.accent,
                             )
                         }
                     }

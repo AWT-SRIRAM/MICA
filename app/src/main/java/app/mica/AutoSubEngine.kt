@@ -17,6 +17,7 @@ object AutoSubEngine {
     const val CPS_EXTENSION_LIMIT: Double = 1.5
     const val MIN_DURATION: Double = 0.833
     const val MAX_DURATION: Double = 7.0
+    const val MAX_CONTINUOUS_DURATION: Double = 5.0 // cap unpunctuated continuous speech
     const val FRAME_GAP: Double = 0.083     // ~2-frame (83ms) Netflix TTSG min gap
     const val MAX_SILENCE_GAP: Double = 0.55 // 550ms gap triggers block break
     const val SUBTITLE_OFFSET: Double = 0.0
@@ -28,7 +29,8 @@ object AutoSubEngine {
         Regex("^thanks for watching\\.?$", RegexOption.IGNORE_CASE),
         Regex("^subscribe\\.?$", RegexOption.IGNORE_CASE),
         Regex("^[A-Za-z]*([A-Za-z])\\1{3,}[!?]*$"),
-        Regex("ご視聴ありがとうございました"),
+        Regex("ご\\s*視\\s*聴\\s*あ\\s*り\\s*が\\s*と\\s*う\\s*ご\\s*ざ\\s*い\\s*ま\\s*し\\s*た"),
+        Regex("^(?:ah|oh|ha|uh|eh|hm|gah|ugh|agh|nngh)[!?.…,\\s]*(?:\\b(?:ah|oh|ha|uh|eh|hm|gah|ugh|agh|nngh)[!?.…,\\s]*){2,}$", RegexOption.IGNORE_CASE),
         Regex("^[.,!?\\-\\s]+$"),
     )
     private val REPETITION_LOOP_REGEX = Regex("\\b(\\w+(?:\\s+\\w+){0,3})\\b(?:\\s+\\1){2,}", RegexOption.IGNORE_CASE)
@@ -232,8 +234,14 @@ object AutoSubEngine {
 
             val wordLen = rawWord.length
             val projectedLen = currentLen + wordLen + 1
-            val durationExceeded = startTime != null && (wordInfo.end - startTime) > MAX_DURATION
-            if (currentWords.isNotEmpty() && (projectedLen > maxCharsPerLine * 2 || durationExceeded)) {
+            val softCharLimit = minOf(72, maxCharsPerLine * 2)
+            val durationExceeded = startTime != null && (wordInfo.end - startTime) > MAX_CONTINUOUS_DURATION
+            val prevWord = currentWords.lastOrNull().orEmpty()
+            val softClauseSplit = currentLen >= 38 && (
+                prevWord.endsWith(',') || prevWord.endsWith(';') ||
+                    rawWord.lowercase(Locale.ROOT) in setOf("and", "but", "or", "so", "because", "when", "while", "if")
+                )
+            if (currentWords.isNotEmpty() && (projectedLen > softCharLimit || durationExceeded || softClauseSplit)) {
                 val splitIdx = findBestSplit(currentWords, maxCharsPerLine)
                 val firstLine = currentWords.subList(0, splitIdx).joinToString(" ")
                 val secondLine = currentWords.subList(splitIdx, currentWords.size).joinToString(" ")
