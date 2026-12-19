@@ -27,6 +27,10 @@ data class YtResolvedStream(
     val author: String = "",
     val thumbUrl: String = "",
     val subtitleUrl: String? = null,
+    val loudnessDb: Float? = null,
+    val itag: Int = 0,
+    val bitrateKbps: Int = 0,
+    val codec: String = "",
 )
 
 data class YtTrack(
@@ -1487,26 +1491,56 @@ object YtMusicClient {
                 val respText = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
                 val root = JSONObject(respText)
                 val streamingData = root.optJSONObject("streamingData") ?: return null
+                val loudnessDb = root.optJSONObject("playerConfig")
+                    ?.optJSONObject("audioConfig")
+                    ?.takeIf { it.has("loudnessDb") }
+                    ?.optDouble("loudnessDb")
+                    ?.takeIf { it.isFinite() }
+                    ?.toFloat()
 
-                // A. Prefer adaptive audio-only formats (highest bitrate Opus 251 / AAC 140) for fast audio-only streaming
+                // A. Prefer adaptive audio-only formats: itag 251 (Opus) > other Opus > itag 140 (AAC) > highest bitrate
                 val adaptive = streamingData.optJSONArray("adaptiveFormats")
                 if (adaptive != null) {
                     var bestAudioUrl: String? = null
+                    var bestScore = -1
                     var bestBitrate = 0
+                    var bestItag = 0
+                    var bestCodec = ""
 
                     for (i in 0 until adaptive.length()) {
                         val f = adaptive.optJSONObject(i) ?: continue
                         val mime = f.optString("mimeType", "")
-                        if (mime.contains("audio")) {
-                            val directUrl = f.optString("url", "")
-                            val bitrate = f.optInt("bitrate", 0)
-                            if (directUrl.isNotBlank() && bitrate > bestBitrate) {
-                                bestAudioUrl = directUrl
-                                bestBitrate = bitrate
-                            }
+                        if (!mime.contains("audio", ignoreCase = true)) continue
+                        val directUrl = f.optString("url", "")
+                        if (directUrl.isBlank()) continue
+                        val itag = f.optInt("itag", 0)
+                        val bitrate = f.optInt("bitrate", 0)
+                        val isOpus = itag == 251 || mime.contains("opus", ignoreCase = true)
+                        val tier = when {
+                            itag == 251 -> 3_000_000
+                            isOpus -> 2_000_000
+                            itag == 140 -> 1_000_000
+                            else -> 0
+                        }
+                        val score = tier + bitrate
+                        if (score > bestScore) {
+                            bestScore = score
+                            bestAudioUrl = directUrl
+                            bestBitrate = bitrate
+                            bestItag = itag
+                            bestCodec = if (isOpus) "opus" else "aac"
                         }
                     }
-                    if (bestAudioUrl != null) return YtResolvedStream(bestAudioUrl, ua)
+                    if (bestAudioUrl != null) {
+                        return YtResolvedStream(
+                            url = bestAudioUrl,
+                            userAgent = ua,
+                            loudnessDb = loudnessDb,
+                            itag = bestItag,
+                            bitrateKbps = bestBitrate / 1000,
+                            codec = bestCodec,
+                        )
+                    }
                 }
 
                 // B. Fallback to combined formats (Format 18: AAC audio 44.1kHz)
@@ -1515,7 +1549,16 @@ object YtMusicClient {
                     for (i in 0 until formats.length()) {
                         val f = formats.optJSONObject(i) ?: continue
                         val directUrl = f.optString("url", "")
-                        if (directUrl.isNotBlank()) return YtResolvedStream(directUrl, ua)
+                        if (directUrl.isNotBlank()) {
+                            return YtResolvedStream(
+                                url = directUrl,
+                                userAgent = ua,
+                                loudnessDb = loudnessDb,
+                                itag = f.optInt("itag", 18),
+                                bitrateKbps = f.optInt("bitrate", 0) / 1000,
+                                codec = "aac",
+                            )
+                        }
                     }
                 }
             }

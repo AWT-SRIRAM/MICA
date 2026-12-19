@@ -147,13 +147,21 @@ data class AudioEffectSettings(
 /** One reusable native EQ object; no native allocation on each slider event. */
 class AudioEffects {
     private var equalizer: MediaPlayer.Equalizer? = null
-    fun apply(player: MediaPlayer, settings: AudioEffectSettings): Boolean {
-        if (!settings.enabled || (settings.preset in setOf("Original", "Normal", "Flat") && settings.bassBoost == 0)) {
+    fun apply(
+        player: MediaPlayer,
+        settings: AudioEffectSettings,
+        loudnessOffsetDb: Float = 0f,
+    ): Boolean {
+        val hasPreset = settings.enabled && !(settings.preset in setOf("Original", "Normal", "Flat") && settings.bassBoost == 0)
+        val hasLoudness = loudnessOffsetDb != 0f
+        if (!hasPreset && !hasLoudness) {
             return player.setEqualizer(null)
         }
         val eq = equalizer ?: MediaPlayer.Equalizer.create().also { equalizer = it }
-        eq.setPreAmp((settings.preamp() - 4f).coerceAtLeast(-20f))
-        val gains = settings.gains()
+        val basePre = if (hasPreset) settings.preamp() - 4f else 0f
+        val safePre = (basePre + loudnessOffsetDb).coerceIn(-20f, 6f)
+        eq.setPreAmp(safePre)
+        val gains = if (hasPreset) settings.gains() else List(10) { 0f }
         repeat(MediaPlayer.Equalizer.getBandCount()) { eq.setAmp(it, gains.getOrElse(it) { 0f }) }
         return player.setEqualizer(eq)
     }

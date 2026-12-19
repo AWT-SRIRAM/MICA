@@ -1151,6 +1151,13 @@ class PlaybackService : MediaBrowserServiceCompat() {
             "--no-video-title-show",
             "--audio-time-stretch",
             "--aout=android_audiotrack",
+            "--audio-resampler=soxr",
+            "--soxr-hq",
+            "--audio-filter=compressor",
+            "--compressor-threshold=-1.5",
+            "--compressor-ratio=20.0",
+            "--compressor-attack=2.0",
+            "--compressor-release=150.0",
             "--file-caching=1000",
             "--network-caching=450",
             "--live-caching=450",
@@ -1997,8 +2004,13 @@ class PlaybackService : MediaBrowserServiceCompat() {
                             }
                             // Always set :start-time explicitly, including 0.0, so HLS never defaults to live edge
                             m.addOption(":start-time=${(start / 1000.0).coerceAtLeast(0.0)}")
+                            if (activeItem.audio) {
+                                m.addOption(":no-video")
+                                m.addOption(":clock-jitter=0")
+                            }
                             player.media = m
-                            player.rate = initialRate
+                            // Lock music playback rate to 1.0f so video speed preferences never leak scaletempo artifacts
+                            player.rate = if (activeItem.audio) 1.0f else initialRate
                             m.release()
                             if (hasFocus && autoPlay) {
                                 if (activeItem.audio || videoAttached) player.play() else pendingPlayback = true
@@ -3167,9 +3179,10 @@ class PlaybackService : MediaBrowserServiceCompat() {
                         note = noteLabel
                     )
                     loadAutoSubCues(finalCues, userTriggered = !shownPartial.get() || 9999 in selectedSubTracks)
+                    val polishTag = SpeechToTextClient.lastGeminiPolishStatus
                     android.widget.Toast.makeText(
                         context,
-                        "AI Subtitles ready (${finalCues.size} lines)",
+                        "AI Subtitles ready (${finalCues.size} lines • $polishTag)",
                         android.widget.Toast.LENGTH_LONG
                     ).show()
                 }

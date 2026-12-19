@@ -17,6 +17,9 @@ data class ResolvedAudio(
     val hdThumbUrl: String = "",
     val userAgent: String = "",
     val resolvedAtMs: Long = System.currentTimeMillis(),
+    val loudnessDb: Float? = null,
+    val codec: String = "",
+    val bitrateKbps: Int = 0,
 )
 
 object AudioStreamResolver {
@@ -161,9 +164,11 @@ object AudioStreamResolver {
                     hdThumbUrl = rawThumbUrl.takeIf { it.startsWith("http") }
                         ?: jio.thumbUrl.ifBlank { YtMusicClient.boostThumbResolution(rawThumbUrl, cleanYtId) },
                     userAgent = DEFAULT_WEB_UA,
+                    codec = "aac",
+                    bitrateKbps = 320,
                 )
                 resolutionCache.put(key, resolved)
-                Log.d(TAG, "Resolved via JioSaavn 320kbps: ${jio.title}")
+                Log.d(TAG, "Audio resolved: source=JioSaavn codec=aac bitrate=320kbps loudnessDb=null title=${jio.title}")
                 return@withContext resolved
             }
 
@@ -172,12 +177,15 @@ object AudioStreamResolver {
             if (ytStream != null && ytStream.url.isNotBlank()) {
                 val resolved = ResolvedAudio(
                     streamUrl = ytStream.url,
-                    sourceQuality = "YouTube Music 160kbps Opus",
+                    sourceQuality = if (ytStream.codec == "opus") "YouTube Music 160kbps Opus" else "YouTube Music ${ytStream.bitrateKbps.coerceAtLeast(128)}kbps AAC",
                     hdThumbUrl = YtMusicClient.boostThumbResolution(rawThumbUrl, cleanYtId),
                     userAgent = ytStream.userAgent,
+                    loudnessDb = ytStream.loudnessDb,
+                    codec = ytStream.codec,
+                    bitrateKbps = ytStream.bitrateKbps,
                 )
                 resolutionCache.put(key, resolved)
-                Log.d(TAG, "Resolved via YouTube Music (fallback): $title")
+                Log.d(TAG, "Audio resolved: source=YouTube itag=${ytStream.itag} codec=${ytStream.codec} bitrate=${ytStream.bitrateKbps}kbps loudnessDb=${ytStream.loudnessDb} title=$title")
                 return@withContext resolved
             }
 
