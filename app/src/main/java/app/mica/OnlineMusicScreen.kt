@@ -53,6 +53,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -644,6 +645,16 @@ fun OnlineMusicScreen(
 
                 var results = FeedCacheManager.run { combined.deduplicated() }
                 val desiredCount = if (activeCategory == "Top Hits" || activeCategory == "#trending") 50 else 25
+                // Show fast first batch immediately so chips never stall waiting for top-up pages
+                if (results.isNotEmpty()) {
+                    searchResults = results.take(desiredCount)
+                    if (!userInitiated) {
+                        SessionFeedStore.put(activeCategory, selectedLanguages, results.take(desiredCount))
+                        if (activeCategory == "Home") {
+                            homeQuickPicks = results.take(desiredCount)
+                        }
+                    }
+                }
                 if (!userInitiated && results.size < desiredCount) {
                     val topUpQueries = listOf(
                         "$primaryLang Top Hits 2026",
@@ -653,45 +664,55 @@ fun OnlineMusicScreen(
                         "$primaryLang Trending Viral Songs 2026",
                         "$primaryLang Blockbuster Hit Songs",
                     ).distinct()
+                    val jioPageDefs = (2..3).map { pageNum ->
+                        async {
+                            runCatching {
+                                JioSaavnClient.searchSongs(q, page = pageNum).map { s ->
+                                    YtTrack(
+                                        videoId = "saavn_${s.id}",
+                                        title = s.title,
+                                        artist = s.artist,
+                                        thumbUrl = s.thumbUrl,
+                                        directStreamUrl = s.streamUrl,
+                                        language = s.language,
+                                    )
+                                }
+                            }.getOrDefault(emptyList())
+                        }
+                    }
+                    val activeTopUps = if (desiredCount >= 50) topUpQueries else topUpQueries.take(2)
+                    val topUpDefs = activeTopUps.map { tq ->
+                        async {
+                            val jioMore = runCatching {
+                                JioSaavnClient.searchSongs(tq, page = 1).map { s ->
+                                    YtTrack(
+                                        videoId = "saavn_${s.id}",
+                                        title = s.title,
+                                        artist = s.artist,
+                                        thumbUrl = s.thumbUrl,
+                                        directStreamUrl = s.streamUrl,
+                                        language = s.language,
+                                    )
+                                }
+                            }.getOrDefault(emptyList())
+                            val ytMore = if (desiredCount >= 50) {
+                                runCatching {
+                                    YtMusicClient.searchSongs(tq)
+                                        .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
+                                }.getOrDefault(emptyList())
+                            } else emptyList()
+                            jioMore + ytMore
+                        }
+                    }
                     val extra = mutableListOf<YtTrack>()
                     extra += results
-                    for (pageNum in 1..3) {
-                        if (FeedCacheManager.run { extra.deduplicated() }.size >= desiredCount) break
-                        val pageJio = runCatching {
-                            JioSaavnClient.searchSongs(q, page = pageNum).map { s ->
-                                YtTrack(
-                                    videoId = "saavn_${s.id}",
-                                    title = s.title,
-                                    artist = s.artist,
-                                    thumbUrl = s.thumbUrl,
-                                    directStreamUrl = s.streamUrl,
-                                    language = s.language,
-                                )
-                            }
-                        }.getOrDefault(emptyList())
-                        extra += pageJio.filter { YtMusicClient.isPreferredLanguageTrack(it, primaryLang) }
+                    jioPageDefs.awaitAll().forEach { page ->
+                        extra += page.filter { YtMusicClient.isPreferredLanguageTrack(it, primaryLang) }
                     }
-                    for (tq in topUpQueries) {
-                        if (FeedCacheManager.run { extra.deduplicated() }.size >= desiredCount) break
-                        val jioMore = runCatching {
-                            JioSaavnClient.searchSongs(tq, page = 1).map { s ->
-                                YtTrack(
-                                    videoId = "saavn_${s.id}",
-                                    title = s.title,
-                                    artist = s.artist,
-                                    thumbUrl = s.thumbUrl,
-                                    directStreamUrl = s.streamUrl,
-                                    language = s.language,
-                                )
-                            }
-                        }.getOrDefault(emptyList())
-                        val ytMore = runCatching {
-                            YtMusicClient.searchSongs(tq)
-                                .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
-                        }.getOrDefault(emptyList())
-                        extra += (jioMore + ytMore).filter { YtMusicClient.isPreferredLanguageTrack(it, primaryLang) }
+                    topUpDefs.awaitAll().forEach { batch ->
+                        extra += batch.filter { YtMusicClient.isPreferredLanguageTrack(it, primaryLang) }
                     }
-                    results = FeedCacheManager.run { extra.deduplicated() }
+                    results = FeedCacheManager.run { extra.deduplicated() }.take(desiredCount)
                 }
                 if (results.isEmpty()) {
                     val altHits = runCatching { AltMusicEngineClient.searchTracks(q) }.getOrDefault(emptyList())

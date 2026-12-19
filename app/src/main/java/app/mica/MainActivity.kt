@@ -3101,13 +3101,14 @@ private fun LibraryHome(
                     animationSpec = if (dragSlot != null) {
                         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
                     } else {
-                        spring(dampingRatio = 0.86f, stiffness = 520f, visibilityThreshold = 0.001f)
+                        // Matches phone web cubic-bezier(0.22, 1.25, 0.36, 1) bouncy liquid spring overshoot
+                        spring(dampingRatio = 0.62f, stiffness = 420f, visibilityThreshold = 0.001f)
                     },
                     label = "crystalDockSlot",
                 )
                 val lensScale by animateFloatAsState(
-                    targetValue = if (dragSlot != null) 1.05f else 1f,
-                    animationSpec = spring(dampingRatio = 0.84f, stiffness = 520f),
+                    targetValue = if (dragSlot != null) 1.07f else 1f,
+                    animationSpec = spring(dampingRatio = 0.64f, stiffness = 440f),
                     label = "crystalLensScale",
                 )
                 Box(
@@ -3149,10 +3150,10 @@ private fun LibraryHome(
                             .width(tabWidth)
                             .fillMaxHeight()
                             .graphicsLayer {
-                                val velocityStretch = (animatedSlot - (dragSlot ?: visualIdx.toFloat())).absoluteValue.coerceAtMost(0.35f) * 0.12f
+                                val velocityStretch = (animatedSlot - (dragSlot ?: visualIdx.toFloat())).absoluteValue.coerceAtMost(0.45f) * 0.18f
                                 translationX = animatedSlot * tabWidthPx
                                 scaleX = lensScale + velocityStretch
-                                scaleY = lensScale - velocityStretch * 0.4f
+                                scaleY = lensScale - velocityStretch * 0.45f
                             }
                             .clip(dropletShape)
                             .background(
@@ -3201,17 +3202,17 @@ private fun LibraryHome(
                             }
                             val activeProgress = animateFloatAsState(
                                 targetValue = if (highlighted) 1f else 0f,
-                                animationSpec = spring(dampingRatio = 0.80f, stiffness = 420f),
+                                animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
                                 label = "dockTabActive",
                             )
                             val iconLiftScale = animateFloatAsState(
-                                targetValue = if (highlighted) 1.12f else 1f,
-                                animationSpec = spring(dampingRatio = 0.74f, stiffness = 340f),
+                                targetValue = if (highlighted) 1.14f else 1f,
+                                animationSpec = spring(dampingRatio = 0.56f, stiffness = 440f),
                                 label = "dockIconLiftScale",
                             )
                             val iconLiftOffset = animateFloatAsState(
-                                targetValue = if (highlighted) -1.5f else 0f,
-                                animationSpec = spring(dampingRatio = 0.74f, stiffness = 340f),
+                                targetValue = if (highlighted) -2.0f else 0f,
+                                animationSpec = spring(dampingRatio = 0.58f, stiffness = 440f),
                                 label = "dockIconLiftOffset",
                             )
                             Column(

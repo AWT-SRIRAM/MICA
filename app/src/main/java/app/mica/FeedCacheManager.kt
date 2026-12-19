@@ -3,6 +3,8 @@ package app.mica
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -83,22 +85,41 @@ object FeedCacheManager {
             val primaryLang = savedLangs.firstOrNull { it.equals("Tamil", true) } ?: savedLangs.firstOrNull() ?: "Tamil"
             val query = if (primaryLang.equals("Tamil", true)) "Latest Tamil Hit Songs 2026 Anirudh" else "$primaryLang Top Hit Songs 2026"
 
-            // Fetch top trending individual songs personalized for user's language preference (Tamil strictly by default)
+            // Fetch up to 50 trending individual songs in parallel (personalized for user's language)
             val freshHits = runCatching {
-                val saavnQuery = if (primaryLang.equals("Tamil", true)) "Tamil Top Hits 2026" else "$primaryLang Top Hits"
-                val saavnHits = JioSaavnClient.searchSongs(saavnQuery).map { s ->
-                    YtTrack(
-                        videoId = "saavn_${s.id}",
-                        title = s.title,
-                        artist = s.artist,
-                        durationText = "",
-                        thumbUrl = s.thumbUrl,
-                        directStreamUrl = s.streamUrl,
-                        language = s.language.ifBlank { primaryLang },
-                    )
+                val saavnQueries = listOf(
+                    if (primaryLang.equals("Tamil", true)) "Tamil Top Hits 2026" else "$primaryLang Top Hits",
+                    "Latest $primaryLang Hit Songs 2026",
+                    "$primaryLang Top 50 Chartbusters",
+                )
+                val saavnDefs = saavnQueries.flatMapIndexed { qIdx, sq ->
+                    val pages = if (qIdx == 0) 1..3 else 1..1
+                    pages.map { p ->
+                        async {
+                            runCatching {
+                                JioSaavnClient.searchSongs(sq, page = p).map { s ->
+                                    YtTrack(
+                                        videoId = "saavn_${s.id}",
+                                        title = s.title,
+                                        artist = s.artist,
+                                        durationText = "",
+                                        thumbUrl = s.thumbUrl,
+                                        directStreamUrl = s.streamUrl,
+                                        language = s.language.ifBlank { primaryLang },
+                                    )
+                                }
+                            }.getOrDefault(emptyList())
+                        }
+                    }
                 }
-                val ytHits = YtMusicClient.searchSongs(query)
-                    .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
+                val ytDef = async {
+                    runCatching {
+                        YtMusicClient.searchSongs(query)
+                            .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
+                    }.getOrDefault(emptyList())
+                }
+                val saavnHits = saavnDefs.awaitAll().flatten()
+                val ytHits = ytDef.await()
                 val merged = (saavnHits + ytHits)
                     .filter { YtMusicClient.isPreferredLanguageTrack(it, primaryLang) }
                     .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
@@ -108,7 +129,7 @@ object FeedCacheManager {
             }.getOrDefault(emptyList())
 
             if (freshHits.isNotEmpty()) {
-                val deduped = freshHits.deduplicated()
+                val deduped = freshHits.deduplicated().take(50)
                 _cachedTopHits.value = deduped
                 saveListToDisk(context, "feed_top_hits.json", deduped) { it.toJson() }
             }

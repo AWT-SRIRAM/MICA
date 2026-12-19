@@ -40,8 +40,8 @@ android {
         applicationId = "app.mica"
         minSdk = 26
         targetSdk = 36
-        versionCode = (project.findProperty("VERSION_CODE")?.toString()?.toIntOrNull()) ?: 117
-        versionName = (project.findProperty("VERSION_NAME")?.toString()?.takeIf { it.isNotBlank() }) ?: "1.1.0.39"
+        versionCode = (project.findProperty("VERSION_CODE")?.toString()?.toIntOrNull()) ?: 118
+        versionName = (project.findProperty("VERSION_NAME")?.toString()?.takeIf { it.isNotBlank() }) ?: "1.1.0.40"
         ndk { abiFilters += (project.findProperty("testAbi")?.toString() ?: "arm64-v8a") }
         testInstrumentationRunner = "app.mica.SafeTestRunner"
         manifestPlaceholders["appLabel"] = "MICA"
@@ -54,6 +54,8 @@ android {
         buildConfigField("String", "DEFAULT_SUBSOURCE_KEY", "\"${localSecret("MICA_SUBSOURCE_KEY")}\"")
         buildConfigField("String", "DEFAULT_WYZIE_KEY", "\"${localSecret("MICA_WYZIE_KEY")}\"")
         buildConfigField("String", "DEFAULT_TMDB_KEY", "\"${localSecret("MICA_TMDB_KEY")}\"")
+        buildConfigField("String", "DEFAULT_HF_TOKEN", "\"${localSecretAny("MICA_HF_TOKEN", "HF_TOKEN")}\"")
+        buildConfigField("String", "DEFAULT_MICA_API_TOKEN", "\"${localSecretAny("MICA_API_TOKEN", "MSPLAYER_MICA_API_TOKEN")}\"")
         buildConfigField("String", "AI_TOTP_SECRET", "\"${localSecretAny("MICA_AI_TOTP_SECRET", "MSPLAYER_AI_TOTP_SECRET", "AI_TOTP_SECRET")}\"")
         val pasteBaseUrl = (localProps.getProperty("MICA_PASTE_BASE_URL") ?: System.getenv("MICA_PASTE_BASE_URL") ?: "https://mica-paste.tgbsri2006.workers.dev").trim().ifBlank { "https://mica-paste.tgbsri2006.workers.dev" }.replace("\"", "\\\"")
         buildConfigField("String", "MICA_PASTE_BASE_URL", "\"$pasteBaseUrl\"")
@@ -85,7 +87,16 @@ android {
     }
     buildTypes {
         debug { manifestPlaceholders["appLabel"] = "MICA" }
-        release { isMinifyEnabled = false; if(signingConfigs.findByName("localTest") != null) signingConfig=signingConfigs.getByName("localTest") } }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            if (signingConfigs.findByName("localTest") != null) signingConfig = signingConfigs.getByName("localTest")
+        }
+    }
     lint { abortOnError = true }
 }
 dependencies {

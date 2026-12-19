@@ -30,10 +30,16 @@ object CloudSubtitleClient {
             ?: DEFAULT_BASE_URL
 
     fun activeHfToken(context: Context): String =
-        Store.prefs(context).getString(PREF_HF_TOKEN, null)?.trim().orEmpty()
+        Store.prefs(context).getString(PREF_HF_TOKEN, null)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: BuildConfig.DEFAULT_HF_TOKEN.trim()
 
     fun activeApiToken(context: Context): String =
-        Store.prefs(context).getString(PREF_API_TOKEN, null)?.trim().orEmpty()
+        Store.prefs(context).getString(PREF_API_TOKEN, null)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: BuildConfig.DEFAULT_MICA_API_TOKEN.trim()
 
     fun saveConfig(context: Context, baseUrl: String, hfToken: String, apiToken: String) {
         Store.prefs(context).edit()

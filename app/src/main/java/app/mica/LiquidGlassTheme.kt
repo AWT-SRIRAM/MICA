@@ -573,6 +573,11 @@ fun LiquidGlassBackdropBackground(
     }
 }
 
+private val CachedDarkGlassBorderBrush: Brush by lazy { liquidSpecularBrush(isLight = false) }
+private val CachedLightGlassBorderBrush: Brush by lazy { liquidSpecularBrush(isLight = true) }
+private val DefaultGlassShadow = Shadow(radius = 18.dp, color = Color(0x6B000000))
+private val DefaultLightGlassShadow = Shadow(radius = 16.dp, color = Color(0x1A0F172A))
+
 fun Modifier.liquidGlassSurface(
     backdrop: LayerBackdrop?,
     enabled: Boolean,
@@ -583,16 +588,12 @@ fun Modifier.liquidGlassSurface(
     refractionAmount: Dp = 24.dp,
     depthEffect: Boolean = true,
     chromaticAberration: Boolean = true,
-    shadow: Shadow? = Shadow(radius = 18.dp, color = Color.Black.copy(alpha = 0.42f)),
+    shadow: Shadow? = DefaultGlassShadow,
     fallbackColor: Color = Color(0xFF101216),
     fallbackBorderColor: Color = Color.White.copy(alpha = 0.14f),
     isLight: Boolean = false,
 ): Modifier {
-    val resolvedShadow = if (isLight && shadow != null) {
-        Shadow(radius = 16.dp, color = Color(0xFF0F172A).copy(alpha = 0.10f))
-    } else {
-        shadow
-    }
+    val resolvedShadow = if (isLight && shadow != null) DefaultLightGlassShadow else shadow
     if (enabled && backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         return this.drawBackdrop(
             backdrop = backdrop,
@@ -621,14 +622,19 @@ fun Modifier.liquidGlassSurface(
             onDrawSurface = { drawRect(tint) },
         )
     }
-    return this
-        .clip(shape)
-        .background(if (enabled) tint else fallbackColor, shape)
-        .border(
-            width = if (isLight) 1.dp else 0.9.dp,
-            brush = if (enabled) liquidSpecularBrush(isLight = isLight) else Brush.linearGradient(listOf(fallbackBorderColor, fallbackBorderColor)),
-            shape = shape,
-        )
+    return if (enabled) {
+        this
+            .background(tint, shape)
+            .border(
+                width = if (isLight) 1.dp else 0.9.dp,
+                brush = if (isLight) CachedLightGlassBorderBrush else CachedDarkGlassBorderBrush,
+                shape = shape,
+            )
+    } else {
+        this
+            .background(fallbackColor, shape)
+            .border(width = 0.9.dp, color = fallbackBorderColor, shape = shape)
+    }
 }
 
 fun Modifier.frostedGlassChrome(

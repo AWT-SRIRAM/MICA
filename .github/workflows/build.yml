@@ -84,6 +84,8 @@ jobs:
           MSPLAYER_SUBSOURCE_KEY: ${{ secrets.MSPLAYER_SUBSOURCE_KEY }}
           MSPLAYER_WYZIE_KEY: ${{ secrets.MSPLAYER_WYZIE_KEY }}
           MSPLAYER_TMDB_KEY: ${{ secrets.MSPLAYER_TMDB_KEY }}
+          MICA_HF_TOKEN: ${{ secrets.MICA_HF_TOKEN }}
+          MICA_API_TOKEN: ${{ secrets.MICA_API_TOKEN }}
           MICA_AI_TOTP_SECRET: ${{ secrets.MICA_AI_TOTP_SECRET }}
           MSPLAYER_AI_TOTP_SECRET: ${{ secrets.MSPLAYER_AI_TOTP_SECRET }}
           AI_TOTP_SECRET: ${{ secrets.AI_TOTP_SECRET }}
@@ -112,6 +114,8 @@ jobs:
           MSPLAYER_SUBSOURCE_KEY: ${{ secrets.MSPLAYER_SUBSOURCE_KEY }}
           MSPLAYER_WYZIE_KEY: ${{ secrets.MSPLAYER_WYZIE_KEY }}
           MSPLAYER_TMDB_KEY: ${{ secrets.MSPLAYER_TMDB_KEY }}
+          MICA_HF_TOKEN: ${{ secrets.MICA_HF_TOKEN }}
+          MICA_API_TOKEN: ${{ secrets.MICA_API_TOKEN }}
           MICA_AI_TOTP_SECRET: ${{ secrets.MICA_AI_TOTP_SECRET }}
           MSPLAYER_AI_TOTP_SECRET: ${{ secrets.MSPLAYER_AI_TOTP_SECRET }}
           AI_TOTP_SECRET: ${{ secrets.AI_TOTP_SECRET }}
