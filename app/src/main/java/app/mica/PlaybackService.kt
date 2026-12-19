@@ -1079,6 +1079,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
         )
         session.setPlaybackToLocal(AudioManager.STREAM_MUSIC)
         setSessionToken(session.sessionToken)
+        // Ensure the Media3 MediaLibraryService is active so OriginOS 7 / Android 17
+        // binds to Mica's modern resumable session on cold-start Control Center Play.
+        runCatching { startService(Intent(this, MicaMediaLibraryService::class.java)) }
         val openActivityIntent = PendingIntent.getActivity(
             this,
             0,

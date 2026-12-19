@@ -98,14 +98,7 @@
         <meta-data android:name="com.vivo.gamewatch.video_enhance" android:value="true" />
         <meta-data android:name="com.miui.video_enhance" android:value="true" />
         <meta-data android:name="com.coloros.video_enhance" android:value="true" />
-        <service android:name=".PlaybackService" android:exported="true" android:foregroundServiceType="mediaPlayback">
-            <intent-filter>
-                <action android:name="android.media.browse.MediaBrowserService" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.MEDIA_BUTTON" />
-            </intent-filter>
-        </service>
+        <service android:name=".PlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service
             android:name=".MicaMediaLibraryService"
             android:exported="true"
