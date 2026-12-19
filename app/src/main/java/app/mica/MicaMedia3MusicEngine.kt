@@ -55,7 +55,7 @@ class MicaMedia3MusicEngine(private val context: Context) {
                 .setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                 .build(),
-            true,
+            /* handleAudioFocus = */ false, // PlaybackService centralizes AudioFocusRequest
         )
         .setHandleAudioBecomingNoisy(true)
         .build()
