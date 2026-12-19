@@ -15,6 +15,7 @@ import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.media.MediaBrowserServiceCompat
 import androidx.media.app.NotificationCompat.MediaStyle as CompatMediaStyle
 import kotlinx.coroutines.*
@@ -60,6 +61,80 @@ data class PlayerState(
     val hasPrimaryHwSubtitle: Boolean = false,
 )
 
+data class SavedLastPlayback(
+    val uri: String,
+    val title: String,
+    val artist: String,
+    val thumbUri: String?,
+    val sourceVideoId: String,
+    val streamUserAgent: String,
+    val folder: String,
+    val audio: Boolean,
+    val positionMs: Long,
+    val updatedAt: Long,
+)
+
+object LastPlaybackStore {
+    private const val PREFS_NAME = "mica_last_playback"
+    private const val KEY_URI = "uri"
+    private const val KEY_TITLE = "title"
+    private const val KEY_ARTIST = "artist"
+    private const val KEY_THUMB_URI = "thumb_uri"
+    private const val KEY_SOURCE_VIDEO_ID = "source_video_id"
+    private const val KEY_STREAM_UA = "stream_ua"
+    private const val KEY_FOLDER = "folder"
+    private const val KEY_AUDIO = "audio"
+    private const val KEY_POSITION_MS = "position_ms"
+    private const val KEY_UPDATED_AT = "updated_at"
+
+    fun save(context: Context, item: MediaItem, positionMs: Long) {
+        if (!item.audio || item.uri.isBlank()) return
+        val safePos = positionMs.coerceAtLeast(0L)
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_URI, item.uri)
+            .putString(KEY_TITLE, item.title)
+            .putString(KEY_ARTIST, item.artist)
+            .putString(KEY_THUMB_URI, item.thumbUri.orEmpty())
+            .putString(KEY_SOURCE_VIDEO_ID, item.sourceVideoId)
+            .putString(KEY_STREAM_UA, item.streamUserAgent)
+            .putString(KEY_FOLDER, item.folder)
+            .putBoolean(KEY_AUDIO, item.audio)
+            .putLong(KEY_POSITION_MS, safePos)
+            .putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+            .apply()
+    }
+
+    fun load(context: Context): SavedLastPlayback? {
+        val prefs = context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val uri = prefs.getString(KEY_URI, null)?.takeIf { it.isNotBlank() } ?: return null
+        val title = prefs.getString(KEY_TITLE, null).orEmpty()
+        val artist = prefs.getString(KEY_ARTIST, null).orEmpty()
+        val thumbUri = prefs.getString(KEY_THUMB_URI, null)?.takeIf { it.isNotBlank() }
+        val sourceVideoId = prefs.getString(KEY_SOURCE_VIDEO_ID, null).orEmpty()
+        val streamUserAgent = prefs.getString(KEY_STREAM_UA, null).orEmpty()
+        val folder = prefs.getString(KEY_FOLDER, null)?.takeIf { it.isNotBlank() } ?: "MICA"
+        val audio = prefs.getBoolean(KEY_AUDIO, true)
+        val positionMs = prefs.getLong(KEY_POSITION_MS, 0L).coerceAtLeast(0L)
+        val updatedAt = prefs.getLong(KEY_UPDATED_AT, 0L)
+        if (!audio) return null
+        return SavedLastPlayback(
+            uri = uri,
+            title = title,
+            artist = artist,
+            thumbUri = thumbUri,
+            sourceVideoId = sourceVideoId,
+            streamUserAgent = streamUserAgent,
+            folder = folder,
+            audio = audio,
+            positionMs = positionMs,
+            updatedAt = updatedAt,
+        )
+    }
+}
+
 class MediaButtonReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MEDIA_BUTTON) return
@@ -79,8 +154,13 @@ class MediaButtonReceiver : BroadcastReceiver() {
             KeyEvent.KEYCODE_MEDIA_STOP -> "stop"
             else -> return
         }
+        val serviceIntent = Intent(context, PlaybackService::class.java).setAction(cmd)
         runCatching {
-            context.startService(Intent(context, PlaybackService::class.java).setAction(cmd))
+            if (cmd == "play" || cmd == "toggle") {
+                ContextCompat.startForegroundService(context, serviceIntent)
+            } else {
+                context.startService(serviceIntent)
+            }
         }
     }
 }
@@ -1480,9 +1560,15 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            "play" -> play()
+            "play" -> {
+                if (state.value.item == null) ensureForegroundForColdStart()
+                play()
+            }
             "pause" -> pause()
-            "toggle" -> toggle()
+            "toggle" -> {
+                if (state.value.item == null) ensureForegroundForColdStart()
+                toggle()
+            }
             "next" -> next()
             "previous" -> previous()
             "stop" -> stopPlayback()
@@ -1549,6 +1635,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
         if (::player.isInitialized && !released) player.volume = effectiveVolume()
         repeatA = null; repeatB = null; abPoints.value = null to null
         val item = queue.getOrNull(index) ?: return
+        if (item.audio) {
+            LastPlaybackStore.save(applicationContext, item, position?.coerceAtLeast(0L) ?: 0L)
+        }
         opening?.cancel()
         dimensionProbe?.cancel()
         demuxJob?.cancel()
@@ -2113,33 +2202,57 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 openCurrent(null, autoPlay = true)
                 return
             }
-            val hits = FeedCacheManager.cachedTopHits.value.ifEmpty { FeedCacheManager.defaultCuratedHits() }
-            val firstHit = hits.firstOrNull()
-            if (firstHit != null) {
+            val savedLast = LastPlaybackStore.load(this)
+            if (savedLast != null) {
+                ensureForegroundForColdStart()
                 scope.launch {
-                    val resolved = AudioStreamResolver.resolveBestStream(
-                        title = firstHit.title,
-                        artist = firstHit.artist,
-                        ytVideoId = firstHit.videoId,
-                        rawThumbUrl = firstHit.thumbUrl,
-                        directStreamUrl = firstHit.directStreamUrl
-                    )
-                    val sUrl = resolved?.streamUrl ?: firstHit.directStreamUrl
-                    if (sUrl.isNotBlank()) {
-                        val item = MediaItem(
-                            uri = sUrl,
-                            title = firstHit.title,
-                            artist = firstHit.artist,
-                            thumbUri = resolved?.hdThumbUrl?.ifBlank { firstHit.thumbUrl } ?: firstHit.thumbUrl,
-                            sourceVideoId = firstHit.videoId,
-                            streamUserAgent = resolved?.userAgent.orEmpty(),
-                            audio = true,
-                            folder = "Top Trending Hits"
-                        )
-                        open(listOf(item), item, autoPlay = true)
+                    val isOnlineStream = savedLast.sourceVideoId.isNotBlank() ||
+                        savedLast.uri.startsWith("http://") ||
+                        savedLast.uri.startsWith("https://") ||
+                        isLazyOnlineUri(savedLast.uri)
+                    var resolvedUrl = savedLast.uri
+                    var resolvedThumb = savedLast.thumbUri
+                    var resolvedUa = savedLast.streamUserAgent
+                    if (isOnlineStream) {
+                        val refreshed = runCatching {
+                            AudioStreamResolver.resolveBestStream(
+                                title = savedLast.title,
+                                artist = savedLast.artist,
+                                ytVideoId = savedLast.sourceVideoId,
+                                rawThumbUrl = savedLast.thumbUri.orEmpty(),
+                                directStreamUrl = if (savedLast.uri.startsWith("http")) savedLast.uri else ""
+                            )
+                        }.getOrNull()
+                        if (refreshed != null && refreshed.streamUrl.isNotBlank()) {
+                            resolvedUrl = refreshed.streamUrl
+                            resolvedThumb = refreshed.hdThumbUrl.ifBlank { savedLast.thumbUri.orEmpty() }
+                            resolvedUa = refreshed.userAgent.ifBlank { savedLast.streamUserAgent }
+                        }
                     }
+                    if (resolvedUrl.isNotBlank() && !isLazyOnlineUri(resolvedUrl)) {
+                        val resumedItem = MediaItem(
+                            uri = resolvedUrl,
+                            title = savedLast.title,
+                            artist = savedLast.artist,
+                            thumbUri = resolvedThumb,
+                            sourceVideoId = savedLast.sourceVideoId,
+                            streamUserAgent = resolvedUa,
+                            audio = true,
+                            folder = savedLast.folder
+                        )
+                        open(
+                            listOf(resumedItem),
+                            resumedItem,
+                            autoPlay = true,
+                            startPosition = savedLast.positionMs.takeIf { it > 0L }
+                        )
+                        return@launch
+                    }
+                    playColdStartFallbackHit()
                 }
+                return
             }
+            playColdStartFallbackHit()
             return
         }
         if (::dynamicIsland.isInitialized) dynamicIsland.resetDismiss()
@@ -2149,6 +2262,34 @@ class PlaybackService : MediaBrowserServiceCompat() {
         }
         foreground()
         if (requestFocus()) player.play()
+    }
+
+    private fun playColdStartFallbackHit() {
+        val hits = FeedCacheManager.cachedTopHits.value.ifEmpty { FeedCacheManager.defaultCuratedHits() }
+        val firstHit = hits.firstOrNull() ?: return
+        scope.launch {
+            val resolved = AudioStreamResolver.resolveBestStream(
+                title = firstHit.title,
+                artist = firstHit.artist,
+                ytVideoId = firstHit.videoId,
+                rawThumbUrl = firstHit.thumbUrl,
+                directStreamUrl = firstHit.directStreamUrl
+            )
+            val sUrl = resolved?.streamUrl ?: firstHit.directStreamUrl
+            if (sUrl.isNotBlank()) {
+                val item = MediaItem(
+                    uri = sUrl,
+                    title = firstHit.title,
+                    artist = firstHit.artist,
+                    thumbUri = resolved?.hdThumbUrl?.ifBlank { firstHit.thumbUrl } ?: firstHit.thumbUrl,
+                    sourceVideoId = firstHit.videoId,
+                    streamUserAgent = resolved?.userAgent.orEmpty(),
+                    audio = true,
+                    folder = "Top Trending Hits"
+                )
+                open(listOf(item), item, autoPlay = true)
+            }
+        }
     }
 
     fun pause(abandon: Boolean = true) {
@@ -3456,8 +3597,13 @@ class PlaybackService : MediaBrowserServiceCompat() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        val isAudio = state.value.item?.audio == true
+        val currentItem = state.value.item
+        val isAudio = currentItem?.audio == true
         val isPlaying = state.value.playing
+        if (isAudio && currentItem != null) {
+            val pos = state.value.position.coerceAtLeast(timeline.value.position)
+            LastPlaybackStore.save(applicationContext, currentItem, pos)
+        }
         if (isAudio && isPlaying) {
             // Keep music playing in background foreground service just like Spotify
             updateNotification()
@@ -3521,6 +3667,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
         val value = state.value
         val item = value.item ?: return
         val done = finished || PlaybackRules.completed(value.position, value.duration)
+        if (item.audio) {
+            LastPlaybackStore.save(applicationContext, item, if (done) 0L else value.position)
+        }
         Thread {
             Store.db(applicationContext).dao().save(SavedMedia().apply {
                 uri = item.uri; title = item.title; watched = done
@@ -3585,6 +3734,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
         val isStream = PlaybackRules.isStreamUrl(item.uri)
         val effectivePosition = if (isStream && (complete || current.duration <= 0L || current.position >= current.duration - 5000L)) 0L
             else if (complete) 0 else current.position
+        if (item.audio) {
+            LastPlaybackStore.save(applicationContext, item, effectivePosition)
+        }
         val row =
             SavedMedia().apply {
                 uri = item.uri
@@ -3789,6 +3941,22 @@ class PlaybackService : MediaBrowserServiceCompat() {
         val itm = state.value.item ?: return false
         // Only show notification for audio playback; video stays inside the app with no notification
         return itm.audio
+    }
+
+    private fun ensureForegroundForColdStart() {
+        if (released || !::session.isInitialized) return
+        session.isActive = true
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(
+                    10,
+                    notification(),
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                )
+            } else {
+                startForeground(10, notification())
+            }
+        }
     }
 
     private fun foreground() {
