@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.*
 import android.provider.MediaStore
 import android.support.v4.media.MediaBrowserCompat
+import android.support.v4.media.MediaDescriptionCompat
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
@@ -474,6 +475,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         }
 
     companion object {
+        private const val RECENT_MEDIA_ROOT_ID = "mica_recent_root"
         @Volatile var isServiceRunning = false
 
         fun normalizeSongTitle(title: String): String {
@@ -1086,7 +1088,15 @@ class PlaybackService : MediaBrowserServiceCompat() {
         session.setSessionActivity(openActivityIntent)
         session.setCallback(
             object : MediaSessionCompat.Callback() {
-                override fun onPlay() = play()
+                override fun onPlay() {
+                    if (state.value.item == null) ensureForegroundForColdStart()
+                    play()
+                }
+
+                override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
+                    if (state.value.item == null) ensureForegroundForColdStart()
+                    play()
+                }
 
                 override fun onPause() = pause()
 
@@ -1557,12 +1567,42 @@ class PlaybackService : MediaBrowserServiceCompat() {
         clientPackageName: String,
         clientUid: Int,
         rootHints: Bundle?,
-    ): BrowserRoot = BrowserRoot("msplayer_root", null)
+    ): BrowserRoot {
+        val isRecentRequest = rootHints?.getBoolean(BrowserRoot.EXTRA_RECENT) == true
+        return if (isRecentRequest) {
+            BrowserRoot(
+                RECENT_MEDIA_ROOT_ID,
+                Bundle().apply { putBoolean(BrowserRoot.EXTRA_RECENT, true) }
+            )
+        } else {
+            BrowserRoot("msplayer_root", null)
+        }
+    }
 
     override fun onLoadChildren(
         parentId: String,
         result: Result<MutableList<MediaBrowserCompat.MediaItem>>,
     ) {
+        if (parentId == RECENT_MEDIA_ROOT_ID) {
+            val saved = LastPlaybackStore.load(this)
+            if (saved != null) {
+                val descBuilder = MediaDescriptionCompat.Builder()
+                    .setMediaId(saved.sourceVideoId.ifBlank { saved.uri })
+                    .setTitle(saved.title.ifBlank { "MICA" })
+                    .setSubtitle(saved.artist.ifBlank { saved.folder })
+                if (!saved.thumbUri.isNullOrBlank()) {
+                    runCatching { Uri.parse(saved.thumbUri) }.getOrNull()?.let {
+                        descBuilder.setIconUri(it)
+                    }
+                }
+                val item = MediaBrowserCompat.MediaItem(
+                    descBuilder.build(),
+                    MediaBrowserCompat.MediaItem.FLAG_PLAYABLE
+                )
+                result.sendResult(mutableListOf(item))
+                return
+            }
+        }
         result.sendResult(mutableListOf())
     }
 
