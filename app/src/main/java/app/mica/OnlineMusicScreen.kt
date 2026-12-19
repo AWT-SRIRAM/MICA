@@ -585,7 +585,7 @@ fun OnlineMusicScreen(
                                     videoId = "saavn_${s.id}",
                                     title = s.title,
                                     artist = s.artist,
-                                    thumbUrl = s.thumbUrl,
+                                    thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}"),
                                     directStreamUrl = s.streamUrl,
                                     language = s.language
                                 )
@@ -672,7 +672,7 @@ fun OnlineMusicScreen(
                                         videoId = "saavn_${s.id}",
                                         title = s.title,
                                         artist = s.artist,
-                                        thumbUrl = s.thumbUrl,
+                                        thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}"),
                                         directStreamUrl = s.streamUrl,
                                         language = s.language,
                                     )
@@ -689,7 +689,7 @@ fun OnlineMusicScreen(
                                         videoId = "saavn_${s.id}",
                                         title = s.title,
                                         artist = s.artist,
-                                        thumbUrl = s.thumbUrl,
+                                        thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}"),
                                         directStreamUrl = s.streamUrl,
                                         language = s.language,
                                     )
@@ -2296,7 +2296,10 @@ private fun OnlineTrackRow(
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val bmp = rememberRemoteBitmap(track.thumbUrl)
+        val safeThumb = remember(track.videoId, track.thumbUrl) {
+            ArtworkSanitizer.resolveUniqueTrackThumb(track.thumbUrl, track.videoId)
+        }
+        val bmp = rememberRemoteBitmap(safeThumb)
         Box(
             Modifier
                 .size(54.dp)

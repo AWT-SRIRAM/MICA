@@ -1211,10 +1211,10 @@ object YtMusicClient {
         if (q.isBlank()) return@withContext emptyList()
         runCatching {
             val enc = java.net.URLEncoder.encode(q, "UTF-8")
-            val url = URL("https://suggestqueries.google.com/complete/search?client=youtube&ds=yt&client=firefox&q=$enc")
+            val url = URL("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=$enc")
             val conn = (url.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 2500
-                readTimeout = 2500
+                connectTimeout = 1500
+                readTimeout = 1500
                 setRequestProperty("User-Agent", "Mozilla/5.0")
             }
             if (conn.responseCode in 200..299) {

@@ -159,11 +159,40 @@ fun SearchHubScreen(
 
     LaunchedEffect(searchQuery) {
         val trimmed = searchQuery.trim()
-        searchSuggestions = emptyList()
-        showSuggestions = false
         if (trimmed.isEmpty()) {
+            searchSuggestions = emptyList()
+            showSuggestions = false
             searchResults = emptyList()
             isSearching = false
+            return@LaunchedEffect
+        }
+        if (trimmed.length < 2) {
+            searchSuggestions = emptyList()
+            showSuggestions = false
+            return@LaunchedEffect
+        }
+        // Instant local matches from cached Top Hits (0 ms) while fetching live suggestions
+        val localMatches = cachedTopHits
+            .asSequence()
+            .filter {
+                it.title.contains(trimmed, ignoreCase = true) ||
+                    it.artist.contains(trimmed, ignoreCase = true)
+            }
+            .map { it.title }
+            .distinctBy { it.lowercase() }
+            .take(4)
+            .toList()
+        if (localMatches.isNotEmpty() && !isLoadingResults) {
+            searchSuggestions = localMatches
+            showSuggestions = true
+        }
+        kotlinx.coroutines.delay(140L)
+        val live = runCatching { YtMusicClient.getSearchSuggestions(trimmed) }
+            .getOrDefault(emptyList())
+        val merged = (localMatches + live).distinctBy { it.lowercase() }.take(6)
+        if (merged.isNotEmpty() && searchQuery.trim() == trimmed && !isLoadingResults) {
+            searchSuggestions = merged
+            showSuggestions = true
         }
     }
 
@@ -194,7 +223,7 @@ fun SearchHubScreen(
                                     videoId = "saavn_${s.id}",
                                     title = s.title,
                                     artist = s.artist,
-                                    thumbUrl = s.thumbUrl,
+                                    thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}"),
                                     directStreamUrl = s.streamUrl,
                                     language = s.language
                                 )
@@ -211,7 +240,7 @@ fun SearchHubScreen(
                                     videoId = "saavn_${s.id}",
                                     title = s.title,
                                     artist = s.artist,
-                                    thumbUrl = s.thumbUrl,
+                                    thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}"),
                                     directStreamUrl = s.streamUrl,
                                     language = s.language
                                 )

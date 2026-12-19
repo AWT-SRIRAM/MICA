@@ -594,8 +594,8 @@ fun MusicPlayerScreen(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .aspectRatio(1f)
                         .padding(vertical = 10.dp)
+                        .aspectRatio(1f)
                         .pointerInput(item.uri) {
                             detectHorizontalDragGestures(
                                 onDragEnd = {
@@ -672,47 +672,51 @@ fun MusicPlayerScreen(
                             val w = bmp.width
                             val h = bmp.height
                             if (w < 40 || h < 40) return@let bmp
-                            fun isDarkPixel(px: Int): Boolean {
-                                val r = (px shr 16) and 0xFF
-                                val g = (px shr 8) and 0xFF
-                                val b = px and 0xFF
-                                return r <= 24 && g <= 24 && b <= 24
+                            fun colorDist(p1: Int, p2: Int): Int {
+                                val dr = kotlin.math.abs(((p1 shr 16) and 0xFF) - ((p2 shr 16) and 0xFF))
+                                val dg = kotlin.math.abs(((p1 shr 8) and 0xFF) - ((p2 shr 8) and 0xFF))
+                                val db = kotlin.math.abs((p1 and 0xFF) - (p2 and 0xFF))
+                                return dr + dg + db
                             }
                             fun rowIsBar(y: Int): Boolean {
-                                var dark = 0
                                 val step = (w / 24).coerceAtLeast(1)
+                                val ref = bmp.getPixel(w / 2, y)
+                                var uniform = 0
                                 var samples = 0
                                 var x = 0
                                 while (x < w) {
                                     samples++
-                                    if (isDarkPixel(bmp.getPixel(x, y))) dark++
+                                    if (colorDist(bmp.getPixel(x, y), ref) <= 38) uniform++
                                     x += step
                                 }
-                                return samples > 0 && dark * 10 >= samples * 9
+                                return samples > 0 && uniform * 10 >= samples * 9
                             }
                             fun colIsBar(x: Int, top: Int, bottom: Int): Boolean {
-                                var dark = 0
                                 val step = ((bottom - top) / 24).coerceAtLeast(1)
+                                val ref = bmp.getPixel(x, (top + bottom) / 2)
+                                var uniform = 0
                                 var samples = 0
                                 var y = top
                                 while (y <= bottom) {
                                     samples++
-                                    if (isDarkPixel(bmp.getPixel(x, y))) dark++
+                                    if (colorDist(bmp.getPixel(x, y), ref) <= 38) uniform++
                                     y += step
                                 }
-                                return samples > 0 && dark * 10 >= samples * 9
+                                return samples > 0 && uniform * 10 >= samples * 9
                             }
+                            val maxTrimY = (h * 22) / 100
+                            val maxTrimX = (w * 22) / 100
                             var top = 0
                             var bottom = h - 1
-                            while (top < h / 3 && rowIsBar(top)) top++
-                            while (bottom > (h * 2) / 3 && rowIsBar(bottom)) bottom--
+                            while (top < maxTrimY && rowIsBar(top)) top++
+                            while (bottom > h - 1 - maxTrimY && rowIsBar(bottom)) bottom--
                             var left = 0
                             var right = w - 1
-                            while (left < w / 3 && colIsBar(left, top, bottom)) left++
-                            while (right > (w * 2) / 3 && colIsBar(right, top, bottom)) right--
+                            while (left < maxTrimX && colIsBar(left, top, bottom)) left++
+                            while (right > w - 1 - maxTrimX && colIsBar(right, top, bottom)) right--
                             val cw = right - left + 1
                             val ch = bottom - top + 1
-                            if ((top > 0 || bottom < h - 1 || left > 0 || right < w - 1) && cw >= w / 3 && ch >= h / 3) {
+                            if ((top > 0 || bottom < h - 1 || left > 0 || right < w - 1) && cw >= (w * 55) / 100 && ch >= (h * 55) / 100) {
                                 runCatching { android.graphics.Bitmap.createBitmap(bmp, left, top, cw, ch) }.getOrDefault(bmp)
                             } else {
                                 bmp
@@ -720,7 +724,7 @@ fun MusicPlayerScreen(
                         }
                     }
                     val artBreathScale by animateFloatAsState(
-                        targetValue = if (state.playing) 1f else 0.92f,
+                        targetValue = 1f,
                         animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
                         label = "artBreath",
                     )
