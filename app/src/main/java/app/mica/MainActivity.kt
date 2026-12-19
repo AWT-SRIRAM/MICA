@@ -3071,14 +3071,12 @@ private fun LibraryHome(
             exit = fadeOut(tween(140)),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
-            val isHighRefreshDock = Store.prefs(activity).getBoolean("enable_high_refresh_rate", false)
             BoxWithConstraints(
                 modifier = Modifier
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .fillMaxWidth()
                     .height(62.dp)
-                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .liquidGlassSurface(
                         backdrop = null,
                         enabled = glassEnabled,
@@ -3192,25 +3190,26 @@ private fun LibraryHome(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         dockTabs.forEachIndexed { idx, (name, icon, label) ->
-                            // Use discrete visualIdx so Compose does NOT recompose every dock tab at 120Hz while animatedSlot animates.
+                            // Read animated State<Float> objects inside graphicsLayer only so 0 recompositions happen during 120 FPS tab switches.
                             val highlighted = (idx == visualIdx)
                             val tabSrc = remember { MutableInteractionSource() }
-                            val itemTint by animateColorAsState(
-                                targetValue = when {
-                                    highlighted && palette.isLight -> palette.accent
-                                    highlighted -> Color(0xFF5FB0FF)
-                                    palette.isLight -> Color(0xFF475569)
-                                    else -> Color.White.copy(alpha = 0.84f)
-                                },
-                                animationSpec = MotionSpec.ColorSpring,
-                                label = "dockTabTint",
+                            val itemTint = when {
+                                highlighted && palette.isLight -> palette.accent
+                                highlighted -> Color(0xFF5FB0FF)
+                                palette.isLight -> Color(0xFF475569)
+                                else -> Color.White.copy(alpha = 0.84f)
+                            }
+                            val activeProgress = animateFloatAsState(
+                                targetValue = if (highlighted) 1f else 0f,
+                                animationSpec = spring(dampingRatio = 0.80f, stiffness = 420f),
+                                label = "dockTabActive",
                             )
-                            val iconLiftScale by animateFloatAsState(
+                            val iconLiftScale = animateFloatAsState(
                                 targetValue = if (highlighted) 1.12f else 1f,
                                 animationSpec = spring(dampingRatio = 0.74f, stiffness = 340f),
                                 label = "dockIconLiftScale",
                             )
-                            val iconLiftOffset by animateFloatAsState(
+                            val iconLiftOffset = animateFloatAsState(
                                 targetValue = if (highlighted) -1.5f else 0f,
                                 animationSpec = spring(dampingRatio = 0.74f, stiffness = 340f),
                                 label = "dockIconLiftOffset",
@@ -3239,6 +3238,9 @@ private fun LibraryHome(
                                             }
                                         }
                                     }
+                                    .graphicsLayer {
+                                        alpha = 0.68f + (activeProgress.value * 0.32f)
+                                    }
                                     .padding(vertical = 3.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
@@ -3250,9 +3252,10 @@ private fun LibraryHome(
                                     modifier = Modifier
                                         .size(19.dp)
                                         .graphicsLayer {
-                                            scaleX = iconLiftScale
-                                            scaleY = iconLiftScale
-                                            translationY = iconLiftOffset * this.density
+                                            val s = iconLiftScale.value
+                                            scaleX = s
+                                            scaleY = s
+                                            translationY = iconLiftOffset.value * this.density
                                         },
                                 )
                                 Text(
