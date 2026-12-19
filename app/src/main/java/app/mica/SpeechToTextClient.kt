@@ -372,8 +372,8 @@ object SpeechToTextClient {
         maxChunkBytes: Long = MAX_GROQ_CHUNK_BYTES,
         preferredAudioOrdinal: Int = -1,
         preferEnglishFirst: Boolean = true,
+        onProgress: ((Int) -> Unit)? = null,
         singleFileFullDuration: Boolean = false,
-        onProgress: ((Int) -> Unit)? = null
     ): List<ExtractedChunk> = extractAudioChunksInternal(
         context = context,
         uri = uri,
@@ -605,6 +605,7 @@ object SpeechToTextClient {
                 onChunkReady = onChunkReady,
                 isCancelled = isCancelled,
                 vadAccumulator = vadAccumulator,
+                singleFileFullDuration = singleFileFullDuration,
             )
             Log.i(
                 "MSPlayer",
@@ -634,6 +635,7 @@ object SpeechToTextClient {
         onChunkReady: ((Int, ExtractedChunk) -> Unit)? = null,
         isCancelled: (() -> Boolean)? = null,
         vadAccumulator: SpeechVadAccumulator? = null,
+        singleFileFullDuration: Boolean = false,
     ): List<ExtractedChunk> {
         val mime = inputFormat.getString(MediaFormat.KEY_MIME) ?: return emptyList()
         var decodedChannels = if (inputFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
