@@ -3259,6 +3259,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                             maxChunkBytes = Long.MAX_VALUE,
                             preferredAudioOrdinal = preferredOrdinal,
                             preferEnglishFirst = true,
+                            singleFileFullDuration = true,
                             onProgress = { pct ->
                                 val mapped = (8 + (pct.coerceIn(0, 100) * 0.28)).toInt().coerceIn(8, 36)
                                 emitSmoothProgress("Extracting audio for SRM Cloud...", mapped, 38)

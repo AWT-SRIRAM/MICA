@@ -372,6 +372,7 @@ object SpeechToTextClient {
         maxChunkBytes: Long = MAX_GROQ_CHUNK_BYTES,
         preferredAudioOrdinal: Int = -1,
         preferEnglishFirst: Boolean = true,
+        singleFileFullDuration: Boolean = false,
         onProgress: ((Int) -> Unit)? = null
     ): List<ExtractedChunk> = extractAudioChunksInternal(
         context = context,
@@ -380,6 +381,7 @@ object SpeechToTextClient {
         maxChunkBytes = maxChunkBytes,
         preferredAudioOrdinal = preferredAudioOrdinal,
         preferEnglishFirst = preferEnglishFirst,
+        singleFileFullDuration = singleFileFullDuration,
         onProgress = onProgress,
         onChunkReady = null,
         isCancelled = null,
@@ -392,6 +394,7 @@ object SpeechToTextClient {
         maxChunkBytes: Long = MAX_GROQ_CHUNK_BYTES,
         preferredAudioOrdinal: Int = -1,
         preferEnglishFirst: Boolean = true,
+        singleFileFullDuration: Boolean = false,
         onProgress: ((Int) -> Unit)? = null,
         onChunkReady: ((Int, ExtractedChunk) -> Unit)? = null,
         isCancelled: (() -> Boolean)? = null,
@@ -567,7 +570,7 @@ object SpeechToTextClient {
 
                             extractor.advance()
 
-                            val limitUs = chunkLimitDurationUs(chunks.size, totalDurationUs)
+                            val limitUs = if (singleFileFullDuration) Long.MAX_VALUE else chunkLimitDurationUs(chunks.size, totalDurationUs)
                             if (chunkBytes >= maxChunkBytes || (sampleUs - chunkStartUs) >= limitUs) {
                                 closeCurrentChunk()
                             }
@@ -894,7 +897,7 @@ object SpeechToTextClient {
                         val outBuf = enc.getOutputBuffer(encOutIdx)!!
                         if ((encInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && encInfo.size > 0) {
                             val samplePts = encInfo.presentationTimeUs.coerceAtLeast(0L)
-                            val limitUs = chunkLimitDurationUs(chunks.size, totalDurationUs)
+                            val limitUs = if (singleFileFullDuration) Long.MAX_VALUE else chunkLimitDurationUs(chunks.size, totalDurationUs)
                             if (muxer != null && (chunkBytes >= maxChunkBytes || (samplePts - chunkStartUs) >= limitUs)) {
                                 closeChunk()
                             }
