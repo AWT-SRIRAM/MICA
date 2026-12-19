@@ -4557,7 +4557,10 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { expandedNotifs = !expandedNotifs },
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { expandedNotifs = !expandedNotifs },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -4576,7 +4579,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        IconButton(onClick = { expandedNotifs = !expandedNotifs }) {
+                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                             Icon(
                                 if (expandedNotifs) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                                 contentDescription = if (expandedNotifs) "Collapse" else "Expand",
@@ -4808,7 +4811,10 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { expandedWebStreaming = !expandedWebStreaming },
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { expandedWebStreaming = !expandedWebStreaming },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -4816,7 +4822,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                             Text("Web, Streaming", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
                             Text("Shorts quality, custom streaming links", color = palette.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        IconButton(onClick = { expandedWebStreaming = !expandedWebStreaming }) {
+                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                             Icon(
                                 if (expandedWebStreaming) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                                 contentDescription = if (expandedWebStreaming) "Collapse" else "Expand",

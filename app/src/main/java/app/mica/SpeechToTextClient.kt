@@ -1072,7 +1072,7 @@ object SpeechToTextClient {
         apiKey: String = DEFAULT_DEEPGRAM_KEY,
         onProgress: ((Int) -> Unit)? = null
     ): List<AutoSubEngine.WordInfo> {
-        val url = URL("$DEEPGRAM_ENDPOINT&punctuate=true&utterances=true")
+        val url = URL("$DEEPGRAM_ENDPOINT&punctuate=true&utterances=true&diarize_model=latest")
         val fileBytes = audioFile.length().coerceAtLeast(0L)
         val conn = url.openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
@@ -1627,6 +1627,9 @@ object SpeechToTextClient {
         return sb.toString()
     }
 
+    @Volatile var lastGeminiPolishStatus: String = "Gemini: not run"
+        private set
+
     fun toAss(cues: List<PlaybackRules.SubtitleCue>): String {
         val blocks = cues.map {
             AutoSubEngine.SubtitleBlock(
@@ -1635,7 +1638,7 @@ object SpeechToTextClient {
                 text = it.text,
             )
         }
-        return AutoSubEngine.formatAss(blocks)
+        return AutoSubEngine.formatAss(blocks, statusComment = lastGeminiPolishStatus)
     }
 
     fun formatSrtTime(timeMs: Long): String {
@@ -1805,22 +1808,58 @@ object SpeechToTextClient {
         return words
     }
 
+    private fun normalizeDualSpeaker(text: String, cpl: Int = AutoSubEngine.MAX_CHARS_PER_LINE): String? {
+        val norm = text.replace("\\N", "\n").trim()
+        if (norm.contains("\n- ")) {
+            val parts = norm.split('\n', limit = 2).map { it.trim() }
+            if (parts.size == 2 && parts[0].isNotEmpty() && parts[1].isNotEmpty()) {
+                val l1 = if (parts[0].startsWith("- ")) parts[0] else "- ${parts[0].removePrefix("- ")}"
+                val l2 = if (parts[1].startsWith("- ")) parts[1] else "- ${parts[1].removePrefix("- ")}"
+                if (l1.length <= cpl && l2.length <= cpl) return "$l1\n$l2"
+            }
+        }
+        val m = Regex("""([.!?…"'])\s+-\s*(.+)$""").find(norm)
+        if (m != null) {
+            val splitAt = m.range.first + 1
+            val p1 = norm.substring(0, splitAt).trim()
+            val p2 = m.groupValues[2].trim()
+            if (p1.isNotEmpty() && p2.isNotEmpty()) {
+                val l1 = if (p1.startsWith("- ")) p1 else "- ${p1.removePrefix("- ")}"
+                val l2 = if (p2.startsWith("- ")) p2 else "- ${p2.removePrefix("- ")}"
+                if (l1.length <= cpl && l2.length <= cpl) return "$l1\n$l2"
+            }
+        }
+        return null
+    }
+
     fun refineSubtitleCuesWithGemini(
         cues: List<PlaybackRules.SubtitleCue>,
         geminiKey: String = DEFAULT_GEMINI_KEY,
         showContext: String = "",
         onProgress: ((Int) -> Unit)? = null,
     ): List<PlaybackRules.SubtitleCue> {
-        if (cues.isEmpty() || geminiKey.isBlank()) return cues
+        if (cues.isEmpty()) return cues
+        if (geminiKey.isBlank()) {
+            lastGeminiPolishStatus = "Gemini: SKIPPED (no API key)"
+            return cues
+        }
         val keys = parseApiKeys(geminiKey)
-        if (keys.isEmpty()) return cues
+        if (keys.isEmpty()) {
+            lastGeminiPolishStatus = "Gemini: SKIPPED (empty key list)"
+            return cues
+        }
 
         val refined = cues.toMutableList()
         val batchSize = 70
         val overlap = 5
         var startIdx = 0
+        var appliedBatches = 0
+        var totalBatches = 0
+        var usedModel = ""
+        var lastErrNote = ""
 
         while (startIdx < refined.size) {
+            totalBatches++
             val endIdx = minOf(startIdx + batchSize, refined.size)
             val contextStart = maxOf(0, startIdx - overlap)
             val contextArray = JSONArray()
@@ -1832,9 +1871,12 @@ object SpeechToTextClient {
             }
             val editArray = JSONArray()
             for (i in startIdx until endIdx) {
+                val cueText = refined[i].text.replace("\n", " ")
+                val durSec = ((refined[i].endMs - refined[i].startMs) / 1000.0).coerceAtLeast(0.1)
                 editArray.put(JSONObject().apply {
                     put("id", i)
-                    put("text", refined[i].text.replace("\n", " "))
+                    put("text", cueText)
+                    if ((cueText.length / durSec) > 20.0) put("condense", true)
                 })
             }
 
@@ -1842,9 +1884,14 @@ object SpeechToTextClient {
                 append("You are a senior Netflix subtitle editor. ")
                 if (showContext.isNotBlank()) append("Media context: $showContext. ")
                 append("Fix ASR errors, proper nouns, punctuation, and capitalization in the cues below. ")
+                append("PHONETIC RULE: Only replace a misspelled proper noun/lore word with one that sounds phonetically similar to the ASR word ")
+                append("(e.g. Lumi->Illumi, Kewa->Killua, Kinoa->Killua, God->Gon, Home->Palm, hand->ant, Phaeton->Feitan, Finks->Phinks); ")
+                append("NEVER replace a word that is already a valid character name (e.g. Gon, Killua, Kite, Palm, Knov) with a different character's name, and never map Kinoa->Gon. ")
+                append("STRICTLY 1-to-1 per ID: NEVER fold words from cue N+1 into cue N and clear N+1. ")
+                append("Never delete a separate speaker's reaction/question inside a cue (e.g. preserve 'Did he say precious?') and never drop a sentence subject like 'I'. ")
                 append("If two different speakers exchange rapid lines in a single cue, format as \"- Line 1\\n- Line 2\". ")
-                append("Remove pure ASR hallucination/loop lines by setting text to \"\". ")
-                append("If a cue is overly wordy (>20 CPS), lightly condense filler words without losing meaning. ")
+                append("Set text to \"\" ONLY for pure ASR hallucinations/loops or repeated screams. ")
+                append("Keep normal cues verbatim; for cues marked condense:true, MUST trim filler/redundant words to stay <=20 CPS, but NEVER delete trailing words that connect grammatically to the next ID. ")
                 append("Keep each cue <= 72 chars. Do NOT merge or reorder IDs. ")
                 append("Return ONLY a JSON array of {\"id\": number, \"text\": string} for the edit cues.\n")
                 if (contextArray.length() > 0) {
@@ -1854,7 +1901,12 @@ object SpeechToTextClient {
             }
 
             var updatedMap: Map<Int, String>? = null
-            val polishModels = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite")
+            val polishModels = listOf(
+                "gemini-3.5-flash-lite",
+                "gemini-flash-lite-latest",
+                "gemini-flash-latest",
+                "gemini-2.5-flash",
+            )
             outerLoop@ for (key in keys) {
                 for (modelName in polishModels) {
                     val resp = runCatching {
@@ -1863,7 +1915,6 @@ object SpeechToTextClient {
                                 put("parts", JSONArray().put(JSONObject().put("text", prompt)))
                             }))
                             put("generationConfig", JSONObject().apply {
-                                put("temperature", 0.1)
                                 put("responseMimeType", "application/json")
                                 if (modelName.startsWith("gemini-2.5")) {
                                     put("thinkingConfig", JSONObject().apply {
@@ -1917,27 +1968,32 @@ object SpeechToTextClient {
                             Log.i("MSPlayer", "Gemini polish ($modelName) batch $startIdx..$endIdx -> ${map.size} cues")
                             map
                         } else {
-                            val errBody = conn.errorStream?.bufferedReader()?.use { it.readText() }?.take(180).orEmpty()
+                            val errBody = conn.errorStream?.bufferedReader()?.use { it.readText() }?.take(120).orEmpty()
+                            lastErrNote = "HTTP $code ($modelName)"
                             Log.w("MSPlayer", "Gemini polish ($modelName) HTTP $code: $errBody")
                             null
                         }
                     }.onFailure { ex ->
+                        lastErrNote = ex.message?.take(80) ?: ex::class.java.simpleName
                         Log.w("MSPlayer", "Gemini polish ($modelName) failed: ${ex.message}")
                     }.getOrNull()
                     if (resp != null && resp.isNotEmpty()) {
                         updatedMap = resp
+                        usedModel = modelName
                         break@outerLoop
                     }
                 }
             }
 
             if (updatedMap != null) {
+                appliedBatches++
                 for (i in startIdx until endIdx) {
                     val newText = updatedMap[i] ?: continue
+                    val dual = normalizeDualSpeaker(newText, AutoSubEngine.MAX_CHARS_PER_LINE)
                     if (newText.isBlank() || AutoSubEngine.isHallucinatedText(newText)) {
                         refined[i] = refined[i].copy(text = "")
-                    } else if (newText.contains("\n- ") || (newText.startsWith("- ") && newText.contains('\n'))) {
-                        refined[i] = refined[i].copy(text = newText)
+                    } else if (dual != null) {
+                        refined[i] = refined[i].copy(text = dual)
                     } else {
                         val singleLine = newText.replace("\n", " ").replace(Regex("\\s{2,}"), " ").trim()
                         val words = singleLine.split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -1950,10 +2006,25 @@ object SpeechToTextClient {
                         refined[i] = refined[i].copy(text = wrapped)
                     }
                 }
+                for (i in startIdx until endIdx - 1) {
+                    if (
+                        refined[i].text.isNotBlank() &&
+                        refined[i + 1].text.isBlank() &&
+                        (refined[i + 1].startMs - refined[i].endMs) <= 1500L &&
+                        refined[i].text.length > cues[i].text.length + 8
+                    ) {
+                        refined[i] = refined[i].copy(endMs = maxOf(refined[i].endMs, refined[i + 1].endMs))
+                    }
+                }
             }
             startIdx = endIdx
             val batchPct = ((startIdx.toDouble() / refined.size.coerceAtLeast(1)) * 100.0).toInt().coerceIn(5, 100)
             onProgress?.invoke(batchPct)
+        }
+        lastGeminiPolishStatus = if (appliedBatches > 0) {
+            "Gemini: OK ($usedModel, $appliedBatches/$totalBatches batches)"
+        } else {
+            "Gemini: SKIPPED (${lastErrNote.ifBlank { "no response" }})"
         }
         return refined.filter { it.text.isNotBlank() }
     }
@@ -1971,6 +2042,7 @@ object SpeechToTextClient {
         return if (geminiKey.isNotBlank()) {
             refineSubtitleCuesWithGemini(cues, geminiKey, showContext, onPolishProgress)
         } else {
+            lastGeminiPolishStatus = "Gemini: SKIPPED (no API key)"
             cues
         }
     }
