@@ -3173,16 +3173,31 @@ class PlaybackService : MediaBrowserServiceCompat() {
             (translateAfterTo?.code == "en" && spokenLanguageHint.isNullOrBlank())
         val targetAfter = if (useDirectWhisperEnglish) null else translateAfterTo
 
+        val useSrmCloud = !useDirectWhisperEnglish && targetAfter == null
+        val cloudBaseUrl = CloudSubtitleClient.activeBaseUrl(context)
+        val cloudHfToken = CloudSubtitleClient.activeHfToken(context)
+        val cloudApiToken = CloudSubtitleClient.activeApiToken(context)
+        if (useSrmCloud) {
+            if (cloudHfToken.isBlank() || cloudApiToken.isBlank()) {
+                val msg = "Configure HF Token & MICA API Key in AI Subtitles to use SRM Cloud v1.0"
+                autoSubStatus.value = AutoSubStatus.Error(msg)
+                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+                return
+            }
+        } else {
+            val groqKey = SpeechToTextClient.activeGroqKey(context)
+            val deepgramKey = SpeechToTextClient.activeDeepgramKey(context)
+            if (useDirectWhisperEnglish && groqKey.isBlank()) {
+                autoSubStatus.value = AutoSubStatus.Error("Add AI Primary key for Direct English mode")
+                return
+            }
+            if (groqKey.isBlank() && deepgramKey.isBlank()) {
+                autoSubStatus.value = AutoSubStatus.Error("Configure an AI Subtitles API key in Settings or AI Subtitles")
+                return
+            }
+        }
         val groqKey = SpeechToTextClient.activeGroqKey(context)
         val deepgramKey = SpeechToTextClient.activeDeepgramKey(context)
-        if (useDirectWhisperEnglish && groqKey.isBlank()) {
-            autoSubStatus.value = AutoSubStatus.Error("Add AI Primary key for Direct English mode")
-            return
-        }
-        if (groqKey.isBlank() && deepgramKey.isBlank()) {
-            autoSubStatus.value = AutoSubStatus.Error("Configure an AI Subtitles API key in Settings or AI Subtitles")
-            return
-        }
 
         val validAudioTracks = state.value.audioTracks.filter { it.first >= 0 }
         val englishOrdinal = validAudioTracks.indexOfFirst { (_, label) ->
@@ -3228,6 +3243,82 @@ class PlaybackService : MediaBrowserServiceCompat() {
             val shownPartial = java.util.concurrent.atomic.AtomicBoolean(false)
             try {
                 val uri = Uri.parse(targetUri)
+                if (useSrmCloud) {
+                    val useAss = outputFormat.equals("ass", ignoreCase = true)
+                    val ext = if (useAss) "ass" else "vtt"
+                    val tempAudio = java.io.File(context.cacheDir, "mica_cloud_${System.currentTimeMillis()}.m4a")
+                    try {
+                        emitSmoothProgress("Extracting audio for SRM Cloud...", 8, 28)
+                        val extractedChunks = SpeechToTextClient.extractAudioChunks(
+                            context = context,
+                            uri = uri,
+                            cacheDir = context.cacheDir,
+                            maxChunkBytes = Long.MAX_VALUE,
+                            preferredAudioOrdinal = preferredOrdinal,
+                            preferEnglishFirst = true,
+                            onProgress = { pct ->
+                                val mapped = (8 + (pct.coerceIn(0, 100) * 0.28)).toInt().coerceIn(8, 36)
+                                emitSmoothProgress("Extracting audio for SRM Cloud...", mapped, 38)
+                            },
+                        )
+                        val firstChunk = extractedChunks.firstOrNull()
+                            ?: throw RuntimeException("Failed to extract audio from media.")
+                        try {
+                            firstChunk.file.copyTo(tempAudio, overwrite = true)
+                        } finally {
+                            extractedChunks.forEach { runCatching { it.file.delete() } }
+                        }
+
+                        if (released || state.value.item?.uri != targetUri) return@launch
+                        val subtitleText = CloudSubtitleClient.transcribeAudioFile(
+                            audioFile = tempAudio,
+                            filename = targetTitle.ifBlank { "episode.mp4" },
+                            outputFormat = ext,
+                            baseUrl = cloudBaseUrl,
+                            hfToken = cloudHfToken,
+                            apiToken = cloudApiToken,
+                            onStatus = { st ->
+                                when (st) {
+                                    "checking-cache" -> emitSmoothProgress("Checking SRM Cloud cache...", 40, 48)
+                                    "uploading" -> emitSmoothProgress("Uploading audio to SRM Cloud...", 50, 68)
+                                    "processing" -> emitSmoothProgress("Transcribing (Deepgram + Gemini + QC)...", 70, 94)
+                                    "done" -> emitSmoothProgress("Loading verified subtitles...", 96, 99)
+                                }
+                            },
+                        )
+                        if (released || state.value.item?.uri != targetUri) return@launch
+
+                        val finalCues = PlaybackRules.parseSubtitleCues(subtitleText)
+                        if (finalCues.isEmpty()) {
+                            throw RuntimeException("SRM Cloud returned no readable subtitle cues.")
+                        }
+                        val safeName = targetTitle.replace(Regex("[^a-zA-Z0-9._\\- ]"), "_").trim().ifBlank { "episode" }
+                        val videoFile = resolveLocalFile(uri)
+                        val outDir = videoFile?.parentFile?.takeIf { it.canWrite() } ?: context.getExternalFilesDir(null) ?: context.filesDir
+                        val savedFile = java.io.File(outDir, "$safeName.srm.$ext")
+                        savedFile.writeText(subtitleText, Charsets.UTF_8)
+                        Store.prefs(this@PlaybackService).edit().putString("custom_sub_$targetUri", savedFile.absolutePath).apply()
+
+                        withContext(Dispatchers.Main) {
+                            if (released || state.value.item?.uri != targetUri) return@withContext
+                            autoSubStatus.value = AutoSubStatus.Success(
+                                file = savedFile,
+                                count = finalCues.size,
+                                provider = "SRM Cloud v1.0",
+                                note = if (useAss) "Verified (.ass)" else "Verified (.vtt)"
+                            )
+                            loadAutoSubCues(finalCues, userTriggered = true)
+                            android.widget.Toast.makeText(
+                                context,
+                                "SRM Cloud ready (${finalCues.size} lines)",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                        return@launch
+                    } finally {
+                        runCatching { if (tempAudio.exists()) tempAudio.delete() }
+                    }
+                }
                 val result = SpeechToTextClient.extractAndTranscribeCascade(
                     context = context,
                     uri = uri,

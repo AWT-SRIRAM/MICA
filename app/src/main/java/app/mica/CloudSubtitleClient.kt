@@ -1,5 +1,6 @@
 package app.mica
 
+import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedOutputStream
@@ -17,7 +18,30 @@ import java.security.MessageDigest
  */
 object CloudSubtitleClient {
     const val DEFAULT_BASE_URL = "https://sriiiii7777-srm-online-bot.hf.space"
+    private const val PREF_BASE_URL = "mica_cloud_url"
+    private const val PREF_HF_TOKEN = "mica_hf_token"
+    private const val PREF_API_TOKEN = "mica_api_token"
     private const val SSE_TIMEOUT_MS = 120_000
+
+    fun activeBaseUrl(context: Context): String =
+        Store.prefs(context).getString(PREF_BASE_URL, null)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: DEFAULT_BASE_URL
+
+    fun activeHfToken(context: Context): String =
+        Store.prefs(context).getString(PREF_HF_TOKEN, null)?.trim().orEmpty()
+
+    fun activeApiToken(context: Context): String =
+        Store.prefs(context).getString(PREF_API_TOKEN, null)?.trim().orEmpty()
+
+    fun saveConfig(context: Context, baseUrl: String, hfToken: String, apiToken: String) {
+        Store.prefs(context).edit()
+            .putString(PREF_BASE_URL, baseUrl.trim().ifBlank { DEFAULT_BASE_URL })
+            .putString(PREF_HF_TOKEN, hfToken.trim())
+            .putString(PREF_API_TOKEN, apiToken.trim())
+            .apply()
+    }
 
     fun sha256OfFile(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -132,7 +156,14 @@ object CloudSubtitleClient {
             )
             val json = JSONObject(raw)
             if (json.optBoolean("hit", false)) json.optString("subtitle").ifBlank { null } else null
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            val msg = e.message.orEmpty()
+            if (msg.contains("Unauthorized", ignoreCase = true) ||
+                msg.contains("HTTP 401") ||
+                msg.contains("HTTP 403")
+            ) {
+                throw e
+            }
             null
         }
     }
@@ -223,6 +254,9 @@ object CloudSubtitleClient {
             hfToken = hfToken,
             apiToken = apiToken,
         )
+        if (subtitle.isBlank()) {
+            throw RuntimeException("SRM Cloud returned an empty subtitle payload.")
+        }
         onStatus?.invoke("done")
         return subtitle
     }

@@ -7721,7 +7721,16 @@ fun AutoSubDialog(
     }
     val primaryActive = remember { SpeechToTextClient.activeGroqKey(context).isNotBlank() }
     val backupActive = remember { SpeechToTextClient.activeDeepgramKey(context).isNotBlank() }
-    val ready = primaryActive || backupActive
+    var hfTokenInput by remember { mutableStateOf(CloudSubtitleClient.activeHfToken(context)) }
+    var micaApiTokenInput by remember { mutableStateOf(CloudSubtitleClient.activeApiToken(context)) }
+    var showCloudConfig by remember {
+        mutableStateOf(
+            CloudSubtitleClient.activeHfToken(context).isBlank() ||
+                CloudSubtitleClient.activeApiToken(context).isBlank()
+        )
+    }
+    val cloudReady = hfTokenInput.isNotBlank() && micaApiTokenInput.isNotBlank()
+    val ready = cloudReady || primaryActive || backupActive
     val isProcessing = subStatus is AutoSubStatus.Processing
     val progressPercent = (subStatus as? AutoSubStatus.Processing)?.percent ?: 0
     val progressStage = (subStatus as? AutoSubStatus.Processing)?.stage ?: "Ready"
@@ -7973,6 +7982,55 @@ fun AutoSubDialog(
                                 color = Accent,
                                 trackColor = Color.White.copy(alpha = 0.15f),
                             )
+                        }
+                    }
+                }
+                if (!isProcessing && mode != "en" && mode != "translate_own") {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            if (showCloudConfig) "SRM Cloud v1.0 Tokens (Hide)"
+                            else if (cloudReady) "SRM Cloud v1.0 Tokens: Configured (Edit)"
+                            else "SRM Cloud v1.0 Tokens: Missing (Tap to set)",
+                            color = if (cloudReady) Color(0xFF7CE8A6) else Color(0xFFFFB74D),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.clickable { showCloudConfig = !showCloudConfig },
+                        )
+                        if (showCloudConfig) {
+                            OutlinedTextField(
+                                value = hfTokenInput,
+                                onValueChange = { hfTokenInput = it },
+                                label = { Text("HF Token (hf_...)", fontSize = 11.sp) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            )
+                            OutlinedTextField(
+                                value = micaApiTokenInput,
+                                onValueChange = { micaApiTokenInput = it },
+                                label = { Text("MICA API Key (X-Mica-Key)", fontSize = 11.sp) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            )
+                            TextButton(
+                                onClick = {
+                                    CloudSubtitleClient.saveConfig(
+                                        context = context,
+                                        baseUrl = CloudSubtitleClient.activeBaseUrl(context),
+                                        hfToken = hfTokenInput,
+                                        apiToken = micaApiTokenInput,
+                                    )
+                                    showCloudConfig = false
+                                    Toast.makeText(activity, "SRM Cloud tokens saved", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.align(Alignment.End),
+                            ) {
+                                Text("Save Tokens", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }
