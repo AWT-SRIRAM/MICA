@@ -1225,19 +1225,11 @@ class PlaybackService : MediaBrowserServiceCompat() {
             }
     }
 
-    private fun createVlc(eff: AudioEffectSettings = effectSettings.value): LibVLC = LibVLC(
-        this,
-        arrayListOf(
+    private fun createVlc(eff: AudioEffectSettings = effectSettings.value): LibVLC {
+        val baseOptions = arrayListOf(
             "--no-video-title-show",
             "--audio-time-stretch",
             "--aout=android_audiotrack",
-            "--audio-resampler=soxr",
-            "--soxr-hq",
-            "--audio-filter=compressor",
-            "--compressor-threshold=-1.5",
-            "--compressor-ratio=20.0",
-            "--compressor-attack=2.0",
-            "--compressor-release=150.0",
             "--file-caching=1000",
             "--network-caching=450",
             "--live-caching=450",
@@ -1257,8 +1249,24 @@ class PlaybackService : MediaBrowserServiceCompat() {
             addAll(SubtitleStyle.load(this@PlaybackService).options())
             addAll(eff.spatializerOptions())
             if (BuildConfig.DEBUG && Store.prefs(this@PlaybackService).getBoolean("native_verbose", false)) add("--verbose=2")
-        },
-    )
+        }
+        val dspOptions = ArrayList(baseOptions).apply {
+            // Optional HQ audio DSP flags (only valid if compiled into libvlc-all)
+            add("--audio-resampler=soxr")
+            add("--soxr-resampler-quality=3")
+            add("--audio-filter=compressor")
+            add("--compressor-threshold=-1.5")
+            add("--compressor-ratio=20.0")
+            add("--compressor-attack=2.0")
+            add("--compressor-release=150.0")
+        }
+        return try {
+            LibVLC(this, dspOptions)
+        } catch (t: Throwable) {
+            android.util.Log.w("PlaybackService", "DSP LibVLC flags rejected, falling back to safe baseline", t)
+            LibVLC(this, baseOptions)
+        }
+    }
 
     private fun bindPlayerEvents() {
         player.setEventListener { event ->
@@ -3600,7 +3608,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         val currentItem = state.value.item
         val isAudio = currentItem?.audio == true
         val isPlaying = state.value.playing
-        if (isAudio && currentItem != null) {
+        if (currentItem != null && currentItem.audio) {
             val pos = state.value.position.coerceAtLeast(timeline.value.position)
             LastPlaybackStore.save(applicationContext, currentItem, pos)
         }
