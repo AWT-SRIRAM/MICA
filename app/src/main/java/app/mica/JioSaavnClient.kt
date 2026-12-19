@@ -187,14 +187,103 @@ object JioSaavnClient {
     /**
      * Resolves direct 320kbps stream URL for a given title and artist.
      */
+    private val blockedKeywords = listOf(
+        "karaoke", "tribute", "originally performed", "instrumental",
+        "cover version", "8d audio", "slowed", "reverb", "ringtone",
+    )
+
+    private fun normalizeTokens(text: String): Set<String> =
+        text.lowercase(Locale.ROOT)
+            .replace(Regex("""\(.*?\)|\[.*?\]"""), " ")
+            .replace(Regex("""[^a-z0-9\s]"""), " ")
+            .split(Regex("""\s+"""))
+            .filter { it.length > 1 }
+            .toSet()
+
+    private fun parseDurationSec(durationText: String): Int? {
+        val clean = durationText.trim()
+        if (clean.isEmpty()) return null
+        clean.toIntOrNull()?.let { return it.takeIf { d -> d > 0 } }
+        val parts = clean.split(":").mapNotNull { it.toIntOrNull() }
+        return when (parts.size) {
+            2 -> (parts[0] * 60 + parts[1]).takeIf { it > 0 }
+            3 -> (parts[0] * 3600 + parts[1] * 60 + parts[2]).takeIf { it > 0 }
+            else -> null
+        }
+    }
+
+    /**
+     * Validates that a JioSaavn candidate actually matches the requested track
+     * before accepting its 320kbps stream; otherwise forces fallback to YT Music itag 251.
+     */
+    fun isValidJioSaavnMatch(
+        expectedTitle: String,
+        expectedArtist: String,
+        expectedDurationSec: Int? = null,
+        candidateTitle: String,
+        candidateArtist: String,
+        candidateDurationSec: Int? = null,
+    ): Boolean {
+        val combined = "${candidateTitle.lowercase(Locale.ROOT)} ${candidateArtist.lowercase(Locale.ROOT)}"
+        val queryCombined = "${expectedTitle.lowercase(Locale.ROOT)} ${expectedArtist.lowercase(Locale.ROOT)}"
+
+        // 1. Reject karaoke / tribute / cover spam unless explicitly requested
+        if (blockedKeywords.any { kw -> combined.contains(kw) && !queryCombined.contains(kw) }) {
+            return false
+        }
+
+        // 2. Require >= 60% title token overlap (blocks "Get Lucky" -> "Daftar Ki Girl")
+        val expectedTitleTokens = normalizeTokens(expectedTitle)
+        val candidateTitleTokens = normalizeTokens(candidateTitle)
+        if (expectedTitleTokens.isNotEmpty()) {
+            val overlap = expectedTitleTokens.intersect(candidateTitleTokens).size.toFloat() / expectedTitleTokens.size
+            if (overlap < 0.6f) return false
+        }
+
+        // 3. Require at least one matching artist token when artist is known
+        val expectedArtistTokens = normalizeTokens(expectedArtist)
+        val candidateArtistTokens = normalizeTokens(candidateArtist)
+        if (expectedArtistTokens.isNotEmpty() && expectedArtistTokens.intersect(candidateArtistTokens).isEmpty()) {
+            return false
+        }
+
+        // 4. Reject major duration mismatches (> 12 seconds apart)
+        if (expectedDurationSec != null && candidateDurationSec != null && expectedDurationSec > 0 && candidateDurationSec > 0) {
+            if (kotlin.math.abs(expectedDurationSec - candidateDurationSec) > 12) return false
+        }
+
+        return true
+    }
+
     suspend fun resolve320kbps(
         title: String,
         artist: String,
         preferredLanguages: Set<String> = setOf("tamil"),
+        expectedDurationSec: Int? = null,
     ): JioTrack? = withContext(Dispatchers.IO) {
         val cleanTitle = title.replace(Regex("""\(.*?\)|\[.*?\]"""), "").trim()
-        val songs = searchSongs("$cleanTitle $artist")
+        val songs = searchSongs("$cleanTitle $artist").take(5)
         if (songs.isEmpty()) return@withContext null
+
+        val validated = songs.filter { candidate ->
+            val ok = candidate.streamUrl.isNotBlank() && isValidJioSaavnMatch(
+                expectedTitle = title,
+                expectedArtist = artist,
+                expectedDurationSec = expectedDurationSec,
+                candidateTitle = candidate.title,
+                candidateArtist = candidate.artist,
+                candidateDurationSec = parseDurationSec(candidate.durationText),
+            )
+            if (!ok) {
+                Log.d(TAG, "Rejected JioSaavn candidate '${candidate.title}' by '${candidate.artist}' for '$title' by '$artist'")
+            }
+            ok
+        }
+
+        if (validated.isEmpty()) {
+            Log.d(TAG, "No valid JioSaavn 320kbps match for '$title' by '$artist' — falling back to YT Music itag 251")
+            return@withContext null
+        }
 
         val lowerFull = "$title $artist".lowercase(Locale.ROOT)
         val explicitOtherLang = listOf("hindi", "kannada", "telugu", "malayalam", "punjabi", "bengali", "marathi")
@@ -205,28 +294,14 @@ object JioSaavnClient {
             preferredLanguages.map { it.lowercase(Locale.ROOT) }.toSet().ifEmpty { setOf("tamil") }
         }
 
-        // 1. Prefer a playable track matching the target language (e.g. Tamil)
-        val langMatch = songs.firstOrNull {
-            it.streamUrl.isNotBlank() && it.language.lowercase(Locale.ROOT) in targetLangs
-        }
-        if (langMatch != null) return@withContext langMatch
+        val selected = validated.firstOrNull { it.language.lowercase(Locale.ROOT) in targetLangs }
+            ?: validated.firstOrNull { it.language.isBlank() || it.language.lowercase(Locale.ROOT) == "english" }
+            ?: validated.firstOrNull()
 
-        // 2. If none matched and user didn't explicitly ask for another language, try a language-qualified search
-        if (explicitOtherLang == null && targetLangs.isNotEmpty()) {
-            val primaryLang = targetLangs.first()
-            if (!lowerFull.contains(primaryLang)) {
-                val langSongs = searchSongs("$cleanTitle $primaryLang")
-                val strictMatch = langSongs.firstOrNull {
-                    it.streamUrl.isNotBlank() && it.language.lowercase(Locale.ROOT) in targetLangs
-                }
-                if (strictMatch != null) return@withContext strictMatch
-            }
+        if (selected != null) {
+            Log.d(TAG, "Selected JioSaavn 320kbps match '${selected.title}' by '${selected.artist}' for '$title'")
         }
-
-        // 3. Only fall back to non-matching language if it's neutral/english/unknown, or no strict filter needed
-        songs.firstOrNull {
-            it.streamUrl.isNotBlank() && (it.language.isBlank() || it.language.lowercase(Locale.ROOT) == "english")
-        } ?: songs.firstOrNull { it.streamUrl.isNotBlank() } ?: songs.firstOrNull()
+        selected
     }
 
     /**
