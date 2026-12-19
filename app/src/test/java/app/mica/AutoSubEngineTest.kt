@@ -66,14 +66,15 @@ class AutoSubEngineTest {
 
     @Test
     fun testCpsExtensionLimit() {
-        // Very fast text exceeding MAX_CPS (20 chars/sec)
-        val denseText = "A".repeat(80)
+        // Very fast text exceeding MAX_CPS (20 chars/sec), non-repetitive so it isn't dropped as a hallucination loop
+        val denseText = "The quick brown fox jumps over the lazy dog while running down the quiet avenue."
+        assertEquals(80, denseText.length)
         val blocks = listOf(AutoSubEngine.SubtitleBlock(0.0, 1.0, denseText))
         val timed = AutoSubEngine.applyTimingRules(blocks)
 
-        // Raw duration is 1.0s. Ideal duration = 80 / 20 = 4.0s. Extension = 3.0s, capped at CPS_EXTENSION_LIMIT (1.5s) + END_PADDING (0.15s) = 2.65s
+        // Raw 1.0s + CPS_EXTENSION_LIMIT (1.5s) + END_PADDING (0.15s) + trailing-silence CPS extender (0.50s) = 3.15s
         assertEquals(1, timed.size)
-        assertEquals(2.65, timed[0].end - timed[0].start, 0.01)
+        assertEquals(3.15, timed[0].end - timed[0].start, 0.01)
     }
 
     @Test
