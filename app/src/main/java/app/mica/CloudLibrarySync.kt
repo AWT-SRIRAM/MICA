@@ -139,12 +139,51 @@ object CloudLibrarySync {
         name.trim().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "playlist" }
 
     suspend fun syncNow(context: Context, rawUsername: String? = null): CloudSyncResult = withContext(Dispatchers.IO) {
-        val targetUser = normalizeUsername(rawUsername ?: getUsername(context))
+        val previousUser = normalizeUsername(getUsername(context))
+        val targetUser = normalizeUsername(rawUsername ?: previousUser.orEmpty())
             ?: return@withContext CloudSyncResult(false, "", message = "Username must be 3-32 chars (a-z, A-Z, 0-9, ., _, -)")
-        if (rawUsername != null) setUsername(context, targetUser)
+        val isSwitchingUser = previousUser != null && rawUsername != null && !previousUser.equals(targetUser, ignoreCase = true)
 
         runCatching {
             val dao = Store.db(context).dao()
+            if (isSwitchingUser) {
+                // Isolate accounts: never merge previousUser's local tracks into targetUser's cloud library.
+                lastEtag = null
+                Store.prefs(context).edit().remove(PREF_LAST_LIKED).apply()
+                for (plName in dao.playlists()) {
+                    dao.entries(plName).filter { isSyncableUri(it.uri) }.forEach { entry ->
+                        runCatching { dao.remove(plName, entry.uri) }
+                    }
+                }
+                setUsername(context, targetUser)
+                val encodedUser = URLEncoder.encode(targetUser, "UTF-8")
+                val conn = (URL("$BASE_URL/sync/$encodedUser").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                }
+                val code = conn.responseCode
+                val body = (if (code in 200..299) conn.inputStream else null)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val newEtag = conn.getHeaderField("ETag")
+                conn.disconnect()
+                if (code == 404 || (code in 200..299 && body.isBlank())) {
+                    notifyLibraryChanged()
+                    return@withContext CloudSyncResult(
+                        ok = true,
+                        username = targetUser,
+                        likedCount = 0,
+                        playlistCount = 0,
+                        message = "Switched to @$targetUser",
+                    )
+                }
+                if (code !in 200..299) {
+                    return@withContext CloudSyncResult(false, targetUser, message = "Switch failed ($code)")
+                }
+                lastEtag = newEtag
+                return@withContext applyMergedSnapshot(context, targetUser, JSONObject(body))
+            }
+
+            if (rawUsername != null) setUsername(context, targetUser)
             val now = System.currentTimeMillis()
             val likedJson = JSONObject()
             val playlistsJson = JSONObject()
