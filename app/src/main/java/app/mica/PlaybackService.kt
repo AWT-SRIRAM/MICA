@@ -4012,9 +4012,12 @@ class PlaybackService : MediaBrowserServiceCompat() {
         artworkJob?.cancel()
         sessionArtKey = targetKey
 
-        // 0ms instant RAM cache check (already loaded by Search / MusicPlayer / Library)
-        val instantBmp = targetItem.thumbUri?.takeIf { it.isNotBlank() }?.let { OnlineImageCache.get(it) }
-            ?: OnlineImageCache.get("libart::${targetItem.uri}::${targetItem.title}".lowercase())
+        // 0ms instant RAM cache check (skip if current thumb is a compilation collage so we upgrade it)
+        val needsOstUpgrade = targetItem.audio && ArtworkSanitizer.isCompilationArtworkUrl(targetItem.thumbUri)
+        val instantBmp = if (needsOstUpgrade) null else {
+            targetItem.thumbUri?.takeIf { it.isNotBlank() }?.let { OnlineImageCache.get(it) }
+                ?: OnlineImageCache.get("libart::${targetItem.uri}::${targetItem.title}".lowercase())
+        }
         if (instantBmp != null) {
             val scaled = scaleForNotification(instantBmp)
             sessionArtworkBitmap = scaled
@@ -4033,13 +4036,29 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
         artworkJob = scope.launch(Dispatchers.IO) {
             try {
+                val effectiveThumbUri = if (needsOstUpgrade) {
+                    ArtworkSanitizer.fetchOfficialOstThumb(
+                        trackTitle = targetItem.title,
+                        artist = targetItem.artist,
+                        currentThumbUrl = targetItem.thumbUri.orEmpty(),
+                    )?.also { upgraded ->
+                        withContext(Dispatchers.Main) {
+                            val active = state.value.item
+                            if (!released && active != null && "${active.uri}::${active.title}" == targetKey) {
+                                state.value = state.value.copy(item = active.copy(thumbUri = upgraded))
+                            }
+                        }
+                    } ?: targetItem.thumbUri
+                } else {
+                    targetItem.thumbUri
+                }
                 val loaded: Bitmap? = if (targetItem.audio) {
                     TrackArtworkStore.resolveAndCacheCover(
                         context = this@PlaybackService,
                         uri = targetItem.uri,
                         title = targetItem.title,
                         artist = targetItem.artist,
-                        existingThumbUri = targetItem.thumbUri,
+                        existingThumbUri = effectiveThumbUri,
                     )
                 } else {
                     runCatching { Library.thumbnail(this@PlaybackService, targetItem) }.getOrNull()

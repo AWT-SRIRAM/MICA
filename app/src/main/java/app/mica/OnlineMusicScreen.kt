@@ -2337,8 +2337,8 @@ private fun OnlineTrackRow(
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val baseThumb = remember(track.videoId, track.thumbUrl, track.title) {
-            ArtworkSanitizer.resolveUniqueTrackThumb(track.thumbUrl, track.videoId, trackTitle = track.title)
+        val baseThumb = remember(track.videoId, track.thumbUrl, track.title, track.artist) {
+            ArtworkSanitizer.resolveUniqueTrackThumb(track.thumbUrl, track.videoId, trackTitle = track.title, artist = track.artist)
         }
         var upgradedThumb by remember(track.videoId, track.title) { mutableStateOf<String?>(null) }
         LaunchedEffect(baseThumb, track.title, track.artist) {

@@ -1,5 +1,8 @@
 package app.mica
 
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
 /**
  * Central artwork isolation guard preventing artist/channel portraits from
  * leaking onto song rows, Quick Picks, Top 50 entries, or cached feeds.
@@ -27,6 +30,15 @@ object ArtworkSanitizer {
     }
 
     private val canonicalThumbByTitle = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val attemptedOstLookups = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val ostLookupSemaphore = Semaphore(permits = 3)
+    private val compilationYearSlugRegex = Regex("""-(songs|hits)-202\d""")
+
+    private fun trackCacheKey(title: String, artist: String = ""): String {
+        val t = cleanTrackTitleForDisplay(title).lowercase().replace(Regex("""[^a-z0-9]"""), "")
+        val a = artist.split(",").firstOrNull()?.trim()?.lowercase()?.replace(Regex("""[^a-z0-9]"""), "").orEmpty()
+        return if (a.isNotBlank() && a != "unknown") "$t::$a" else t
+    }
 
     internal fun artworkQualityScore(url: String): Int {
         val lower = url.lowercase()
@@ -48,6 +60,7 @@ object ArtworkSanitizer {
             lower.contains("party-hits") ||
             lower.contains("mass-hits") ||
             lower.contains("patriotic") ||
+            lower.contains("kollywood-patriotic") ||
             lower.contains("on-repeat") ||
             lower.contains("repeat-20") ||
             lower.contains("think-indie") ||
@@ -81,14 +94,13 @@ object ArtworkSanitizer {
             lower.contains("jukebox") ||
             lower.contains("nonstop") ||
             lower.contains("non-stop") ||
-            lower.contains("mashup")
+            lower.contains("mashup") ||
+            compilationYearSlugRegex.containsMatchIn(lower)
         ) {
             score -= 45
         }
         return score
     }
-
-    private val attemptedOstLookups = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     fun isCompilationArtworkUrl(url: String?): Boolean {
         val clean = url?.trim().orEmpty()
@@ -102,39 +114,50 @@ object ArtworkSanitizer {
     ): String? {
         val cleanTitle = cleanTrackTitleForDisplay(trackTitle).trim()
         if (cleanTitle.length < 3) return null
-        val key = cleanTitle.lowercase().replace(Regex("""[^a-z0-9]"""), "")
+        val key = trackCacheKey(cleanTitle, artist)
         canonicalThumbByTitle[key]?.let { existing ->
             if (!isCompilationArtworkUrl(existing)) return existing
         }
         attemptedOstLookups[key]?.let { cached ->
             return cached.takeIf { it.isNotBlank() }
         }
-        val primaryArtist = artist.split(",").firstOrNull()?.trim().orEmpty()
-        val query = if (primaryArtist.isNotBlank() && !primaryArtist.equals("Unknown", true)) {
-            "$cleanTitle $primaryArtist"
-        } else {
-            cleanTitle
+        return ostLookupSemaphore.withPermit {
+            // Re-check after acquiring permit to deduplicate concurrent requests
+            canonicalThumbByTitle[key]?.let { existing ->
+                if (!isCompilationArtworkUrl(existing)) return@withPermit existing
+            }
+            attemptedOstLookups[key]?.let { cached ->
+                return@withPermit cached.takeIf { it.isNotBlank() }
+            }
+            val primaryArtist = artist.split(",").firstOrNull()?.trim().orEmpty()
+            val query = if (primaryArtist.isNotBlank() && !primaryArtist.equals("Unknown", true)) {
+                "$cleanTitle $primaryArtist"
+            } else {
+                cleanTitle
+            }
+            val candidates = runCatching { JioSaavnClient.searchSongs(query, page = 1) }
+                .getOrDefault(emptyList())
+            val titleNorm = cleanTitle.lowercase().replace(Regex("""[^a-z0-9]"""), "")
+            val matching = candidates.filter { s ->
+                val candNorm = cleanTrackTitleForDisplay(s.title).lowercase().replace(Regex("""[^a-z0-9]"""), "")
+                s.thumbUrl.isNotBlank() && (candNorm == titleNorm || candNorm.startsWith(titleNorm) || titleNorm.startsWith(candNorm))
+            }
+            val currentScore = artworkQualityScore(currentThumbUrl)
+            val best = matching.maxByOrNull { artworkQualityScore(it.thumbUrl) }
+            val chosen = if (best != null && artworkQualityScore(best.thumbUrl) > currentScore && !isCompilationArtworkUrl(best.thumbUrl)) {
+                best.thumbUrl.trim()
+            } else {
+                ""
+            }
+            // Cache positive AND negative results so scrolling never retries a track in the same session
+            attemptedOstLookups[key] = chosen
+            if (chosen.isNotBlank()) {
+                canonicalThumbByTitle[key] = chosen
+                chosen
+            } else {
+                null
+            }
         }
-        val candidates = runCatching { JioSaavnClient.searchSongs(query, page = 1) }
-            .getOrDefault(emptyList())
-        val titleNorm = cleanTitle.lowercase().replace(Regex("""[^a-z0-9]"""), "")
-        val matching = candidates.filter { s ->
-            val candNorm = cleanTrackTitleForDisplay(s.title).lowercase().replace(Regex("""[^a-z0-9]"""), "")
-            s.thumbUrl.isNotBlank() && (candNorm == titleNorm || candNorm.startsWith(titleNorm) || titleNorm.startsWith(candNorm))
-        }
-        val currentScore = artworkQualityScore(currentThumbUrl)
-        val best = matching.maxByOrNull { artworkQualityScore(it.thumbUrl) }
-        val chosen = if (best != null && artworkQualityScore(best.thumbUrl) > currentScore && !isCompilationArtworkUrl(best.thumbUrl)) {
-            best.thumbUrl.trim()
-        } else {
-            ""
-        }
-        attemptedOstLookups[key] = chosen
-        if (chosen.isNotBlank()) {
-            canonicalThumbByTitle[key] = chosen
-            return chosen
-        }
-        return null
     }
 
     fun cleanTrackTitleForDisplay(title: String): String =
@@ -149,13 +172,15 @@ object ArtworkSanitizer {
         videoId: String,
         knownArtistUrls: Set<String> = emptySet(),
         trackTitle: String = "",
+        artist: String = "",
     ): String {
         val clean = rawUrl?.trim().orEmpty()
-        val key = cleanTrackTitleForDisplay(trackTitle).lowercase().replace(Regex("""[^a-z0-9]"""), "")
+        val titleOnly = cleanTrackTitleForDisplay(trackTitle).lowercase().replace(Regex("""[^a-z0-9]"""), "")
+        val key = trackCacheKey(trackTitle, artist)
         if (clean.isNotEmpty() && !isArtistPortraitUrl(clean, knownArtistUrls)) {
-            if (key.length >= 4) {
-                // Keep one canonical cover per song, but always let a higher-quality
-                // official movie OST cover replace a compilation/lower-quality thumb.
+            if (titleOnly.length >= 4) {
+                // Keep one canonical cover per (title, primaryArtist), always letting a
+                // higher-quality official movie OST cover replace a compilation thumb.
                 val resolved = canonicalThumbByTitle.compute(key) { _, existing ->
                     if (existing == null || artworkQualityScore(clean) > artworkQualityScore(existing)) {
                         clean
@@ -167,7 +192,7 @@ object ArtworkSanitizer {
             }
             return clean
         }
-        if (key.length >= 4) {
+        if (titleOnly.length >= 4) {
             canonicalThumbByTitle[key]?.let { return it }
         }
         val cleanVid = videoId.trim()
