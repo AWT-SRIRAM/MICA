@@ -49,6 +49,7 @@ object ArtworkSanitizer {
             lower.contains("mass-hits") ||
             lower.contains("patriotic") ||
             lower.contains("on-repeat") ||
+            lower.contains("think-indie") ||
             lower.contains("kollywood-") ||
             lower.contains("tollywood-") ||
             lower.contains("bollywood-") ||

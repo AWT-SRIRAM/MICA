@@ -336,11 +336,8 @@ object FeedCacheManager {
             }
         }
         val seenVids = mutableSetOf<String>()
-        val seenThumbs = mutableSetOf<String>()
         return bestByTitle.values.filter { track ->
-            val thumbKey = track.thumbUrl.trim().lowercase()
-            val thumbUnique = thumbKey.isBlank() || seenThumbs.add(thumbKey)
-            seenVids.add(track.videoId) && thumbUnique
+            seenVids.add(track.videoId)
         }
     }
 }
