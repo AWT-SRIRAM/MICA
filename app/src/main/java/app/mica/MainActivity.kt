@@ -1744,11 +1744,11 @@ fun App(activity: MainActivity) {
                     targetState = screenMode == AppScreenMode.VIDEO,
                     transitionSpec = {
                         if (targetState) {
-                            (fadeIn(tween(150)) + scaleIn(initialScale = 0.96f, animationSpec = MotionSpec.MorphSpring)) togetherWith
-                                fadeOut(tween(130))
+                            (fadeIn(tween(180)) + scaleIn(initialScale = 0.94f, animationSpec = MicaMotion.MorphSpring)) togetherWith
+                                (fadeOut(tween(150)) + scaleOut(targetScale = 0.96f, animationSpec = MicaMotion.MorphSpring))
                         } else {
-                            fadeIn(tween(150)) togetherWith
-                                (fadeOut(tween(130)) + scaleOut(targetScale = 0.96f))
+                            (fadeIn(tween(180)) + scaleIn(initialScale = 0.96f, animationSpec = MicaMotion.MorphSpring)) togetherWith
+                                (fadeOut(tween(150)) + scaleOut(targetScale = 0.94f, animationSpec = MicaMotion.MorphSpring))
                         }
                     },
                     label = "appScreenTransition",
@@ -2481,8 +2481,17 @@ private fun LibraryHome(
                                 AnimatedContent(
                                     targetState = curTab,
                                     transitionSpec = {
-                                        (fadeIn(tween(170)) + scaleIn(initialScale = 0.97f, animationSpec = spring(dampingRatio = 0.80f, stiffness = 420f))) togetherWith
-                                            fadeOut(tween(110))
+                                        val tabOrder = listOf("Video", "Audio", "Online", "Library")
+                                        val fromIdx = tabOrder.indexOf(initialState).takeIf { it >= 0 } ?: 0
+                                        val toIdx = tabOrder.indexOf(targetState).takeIf { it >= 0 } ?: 0
+                                        val dir = if (toIdx >= fromIdx) 1 else -1
+                                        val enter = fadeIn(tween(180)) +
+                                            scaleIn(initialScale = 0.97f, animationSpec = MicaMotion.TabSpring) +
+                                            slideInHorizontally(animationSpec = spring(dampingRatio = 0.86f, stiffness = 460f)) { w -> dir * (w / 14) }
+                                        val exit = fadeOut(tween(120)) +
+                                            scaleOut(targetScale = 0.985f) +
+                                            slideOutHorizontally(animationSpec = spring(dampingRatio = 0.86f, stiffness = 460f)) { w -> -dir * (w / 18) }
+                                        enter togetherWith exit
                                     },
                                     label = "dockTabContent",
                                 ) { animatedTab ->

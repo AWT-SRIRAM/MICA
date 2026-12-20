@@ -710,10 +710,11 @@ fun LiquidGlassPopupMenu(
             .graphicsLayer {
                 val p = morphProgress.value
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f)
-                val s = 0.86f + (0.14f * p)
+                val s = 0.58f + (0.42f * p)
                 scaleX = s
                 scaleY = s
-                alpha = ((p - 0.15f) / 0.85f).coerceIn(0f, 1f)
+                translationY = (1f - p) * -12f
+                alpha = ((p - 0.22f) / 0.78f).coerceIn(0f, 1f)
             }
             .frostedGlassChrome(
                 enabled = glassEnabled,

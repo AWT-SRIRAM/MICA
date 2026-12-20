@@ -287,7 +287,9 @@ fun YourLibraryScreen(
                         item { EmptyNotice("No local audio files found on device.", palette) }
                     } else {
                         items(localAudios, key = { it.uri }) { song ->
-                            MediaRow(song, palette, glassEnabled, onLongClick = { addToPlaylistTarget = song }) { onOpenMedia(localAudios, song) }
+                            Box(Modifier.animateItem(placementSpec = MotionSpec.ItemPlacementSpring)) {
+                                MediaRow(song, palette, glassEnabled, onLongClick = { addToPlaylistTarget = song }) { onOpenMedia(localAudios, song) }
+                            }
                         }
                     }
                 }
@@ -322,7 +324,9 @@ fun YourLibraryScreen(
                         item { EmptyNotice("No liked songs yet. Tap ♡ on any song to add it here.", palette) }
                     } else {
                         items(likedTracks, key = { it.uri }) { song ->
-                            MediaRow(song, palette, glassEnabled, onLongClick = { addToPlaylistTarget = song }) { onOpenMedia(likedTracks, song) }
+                            Box(Modifier.animateItem(placementSpec = MotionSpec.ItemPlacementSpring)) {
+                                MediaRow(song, palette, glassEnabled, onLongClick = { addToPlaylistTarget = song }) { onOpenMedia(likedTracks, song) }
+                            }
                         }
                     }
                 }
@@ -332,7 +336,9 @@ fun YourLibraryScreen(
                         item { EmptyNotice("No downloaded tracks found in Music/MSPlayer.", palette) }
                     } else {
                         items(downloadedTracks, key = { it.uri }) { song ->
-                            MediaRow(song, palette, glassEnabled, onLongClick = { addToPlaylistTarget = song }) { onOpenMedia(downloadedTracks, song) }
+                            Box(Modifier.animateItem(placementSpec = MotionSpec.ItemPlacementSpring)) {
+                                MediaRow(song, palette, glassEnabled, onLongClick = { addToPlaylistTarget = song }) { onOpenMedia(downloadedTracks, song) }
+                            }
                         }
                     }
                 }
@@ -342,7 +348,9 @@ fun YourLibraryScreen(
                         item { EmptyNotice("No listening history yet.", palette) }
                     } else {
                         items(top50Tracks, key = { it.uri }) { song ->
-                            MediaRow(song, palette, glassEnabled, onLongClick = { addToPlaylistTarget = song }) { onOpenMedia(top50Tracks, song) }
+                            Box(Modifier.animateItem(placementSpec = MotionSpec.ItemPlacementSpring)) {
+                                MediaRow(song, palette, glassEnabled, onLongClick = { addToPlaylistTarget = song }) { onOpenMedia(top50Tracks, song) }
+                            }
                         }
                     }
                 }

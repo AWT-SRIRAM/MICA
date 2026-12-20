@@ -12,11 +12,17 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.res.painterResource
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -304,12 +310,13 @@ fun MusicPlayerScreen(
     val minFlingPx = with(density) { 15.dp.toPx() }
     var isDismissing by remember { mutableStateOf(false) }
 
-    suspend fun dismissWithSlide() {
+    suspend fun dismissWithSlide(initialVelocity: Float = 0f) {
         if (isDismissing) return
         isDismissing = true
         dragY.animateTo(
             targetValue = screenHeightPx,
-            animationSpec = tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            animationSpec = MicaMotion.adaptiveSpring(initialVelocity),
+            initialVelocity = initialVelocity,
         )
         activity.exitPlayer()
     }
@@ -344,10 +351,14 @@ fun MusicPlayerScreen(
             override suspend fun onPreFling(available: Velocity): Velocity {
                 if (isDismissing) return Velocity.Zero
                 if (dragY.value > dismissThresholdPx || (available.y > 900f && dragY.value > minFlingPx)) {
-                    dismissWithSlide()
+                    dismissWithSlide(available.y)
                     return available
                 } else if (dragY.value > 0f) {
-                    dragY.animateTo(0f, MotionSpec.PressSpring)
+                    dragY.animateTo(
+                        targetValue = 0f,
+                        animationSpec = MicaMotion.adaptiveSpring(available.y),
+                        initialVelocity = available.y,
+                    )
                     return available
                 }
                 return Velocity.Zero
@@ -356,9 +367,13 @@ fun MusicPlayerScreen(
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                 if (isDismissing) return Velocity.Zero
                 if (dragY.value > dismissThresholdPx || (available.y > 900f && dragY.value > minFlingPx)) {
-                    dismissWithSlide()
+                    dismissWithSlide(available.y)
                 } else if (dragY.value > 0f) {
-                    dragY.animateTo(0f, MotionSpec.PressSpring)
+                    dragY.animateTo(
+                        targetValue = 0f,
+                        animationSpec = MicaMotion.adaptiveSpring(available.y),
+                        initialVelocity = available.y,
+                    )
                 }
                 return Velocity.Zero
             }
@@ -965,24 +980,34 @@ fun MusicPlayerScreen(
                 Box(
                     Modifier
                         .size(64.dp)
+                        .micaJelly(maxOffsetPx = 14f)
                         .clip(CircleShape)
                         .background(Color.White)
-                        .iosLiquidPress(playPauseSrc, scaleDown = 0.90f)
+                        .iosLiquidPress(playPauseSrc, scaleDown = 0.91f)
                         .clickable(
                             interactionSource = playPauseSrc,
-                            indication = ripple(color = Color.Black.copy(alpha = 0.2f))
+                            indication = null
                         ) {
                             optimisticPlaying = !optimisticPlaying
                             service.toggle()
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        if (optimisticPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (optimisticPlaying) "Pause" else "Play",
-                        tint = Color.Black,
-                        modifier = Modifier.size(36.dp)
-                    )
+                    AnimatedContent(
+                        targetState = optimisticPlaying,
+                        transitionSpec = {
+                            (fadeIn(tween(110)) + scaleIn(initialScale = 0.65f, animationSpec = MicaMotion.Snappy)) togetherWith
+                                (fadeOut(tween(90)) + scaleOut(targetScale = 0.72f))
+                        },
+                        label = "playPauseIconMorph",
+                    ) { isPlaying ->
+                        Icon(
+                            if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = Color.Black,
+                            modifier = Modifier.size(36.dp)
+                        )
+                    }
                 }
 
                 // Skip Next (Standard crisp default icon)
