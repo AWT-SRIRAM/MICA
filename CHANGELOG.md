@@ -2,6 +2,11 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.45
+- **Framed App Icon**: Added the `#7DD3FC → #818CF8 → #F43F5E` intro gradient border ring around the launcher icon
+- **Light Mode Dock Fix**: Fixed the bottom dock turning dark in Light mode (now crisp white with `#E2E8F0` border)
+- **Media3 Cold-Start Fix**: Removed the legacy manifest `MediaButtonReceiver` so Media3 owns playback resumption
+
 ## v1.1.0.44
 - **Liquid Glass (iOS) Theme**: Replaced White Liquid Glass with a cleaner Apple-style `#F2F2F7` Liquid Glass theme, soft shadows, hairline borders, and `#007AFF` accent
 - **Smoother Motion Everywhere**: Added spring press feedback, jelly Play/Pause button bounce, velocity-based player swipe dismiss, directional tab slides, blooming 3-dot menus, and smooth list reordering
