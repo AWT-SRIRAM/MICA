@@ -2,6 +2,12 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.51
+- **Separate Libraries per Username**: Switching sync usernames now loads only that account's songs instead of merging the previous username's library into it
+- **Redesigned MICA Tile**: New rounded squircle Play icon with live **Playing / Tap to play** subtitle in Control Center
+- **Fixed Missing Tracks & Covers**: Penalized `Think Indie` label releases so movie OST covers (like *Aeroplane*) win cleanly, and stopped hiding distinct songs that share a movie cover
+- **Language-Locked Playback**: Locked Auto-Queue, Recommend, and Personalized mixes to the language(s) selected on your music bar
+
 ## v1.1.0.50
 - **Fresh Movie OST Covers**: Reset stale cached thumbnails (`online_music_cache_v5`), invalidated cached feeds with compilation covers, ranked duplicate tracks by official OST quality score, and matched canonical artwork across Home, Search, and YouTube Music
 - **MICA Quick Settings Tile**: Renamed the Control Center cold-start tile label to **MICA**
