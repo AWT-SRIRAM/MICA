@@ -2337,9 +2337,17 @@ private fun OnlineTrackRow(
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val safeThumb = remember(track.videoId, track.thumbUrl, track.title) {
+        val baseThumb = remember(track.videoId, track.thumbUrl, track.title) {
             ArtworkSanitizer.resolveUniqueTrackThumb(track.thumbUrl, track.videoId, trackTitle = track.title)
         }
+        var upgradedThumb by remember(track.videoId, track.title) { mutableStateOf<String?>(null) }
+        LaunchedEffect(baseThumb, track.title, track.artist) {
+            if (ArtworkSanitizer.isCompilationArtworkUrl(baseThumb)) {
+                val better = ArtworkSanitizer.fetchOfficialOstThumb(track.title, track.artist, baseThumb)
+                if (better != null) upgradedThumb = better
+            }
+        }
+        val safeThumb = upgradedThumb ?: baseThumb
         val bmp = rememberRemoteBitmap(safeThumb)
         Box(
             Modifier

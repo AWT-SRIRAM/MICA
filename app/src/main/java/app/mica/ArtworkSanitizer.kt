@@ -49,7 +49,11 @@ object ArtworkSanitizer {
             lower.contains("mass-hits") ||
             lower.contains("patriotic") ||
             lower.contains("on-repeat") ||
+            lower.contains("repeat-20") ||
             lower.contains("think-indie") ||
+            lower.contains("indie-isai") ||
+            lower.contains("love-notes") ||
+            lower.contains("superhits") ||
             lower.contains("kollywood-") ||
             lower.contains("tollywood-") ||
             lower.contains("bollywood-") ||
@@ -82,6 +86,55 @@ object ArtworkSanitizer {
             score -= 45
         }
         return score
+    }
+
+    private val attemptedOstLookups = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun isCompilationArtworkUrl(url: String?): Boolean {
+        val clean = url?.trim().orEmpty()
+        return clean.isNotEmpty() && artworkQualityScore(clean) < 0
+    }
+
+    suspend fun fetchOfficialOstThumb(
+        trackTitle: String,
+        artist: String,
+        currentThumbUrl: String,
+    ): String? {
+        val cleanTitle = cleanTrackTitleForDisplay(trackTitle).trim()
+        if (cleanTitle.length < 3) return null
+        val key = cleanTitle.lowercase().replace(Regex("""[^a-z0-9]"""), "")
+        canonicalThumbByTitle[key]?.let { existing ->
+            if (!isCompilationArtworkUrl(existing)) return existing
+        }
+        attemptedOstLookups[key]?.let { cached ->
+            return cached.takeIf { it.isNotBlank() }
+        }
+        val primaryArtist = artist.split(",").firstOrNull()?.trim().orEmpty()
+        val query = if (primaryArtist.isNotBlank() && !primaryArtist.equals("Unknown", true)) {
+            "$cleanTitle $primaryArtist"
+        } else {
+            cleanTitle
+        }
+        val candidates = runCatching { JioSaavnClient.searchSongs(query, page = 1) }
+            .getOrDefault(emptyList())
+        val titleNorm = cleanTitle.lowercase().replace(Regex("""[^a-z0-9]"""), "")
+        val matching = candidates.filter { s ->
+            val candNorm = cleanTrackTitleForDisplay(s.title).lowercase().replace(Regex("""[^a-z0-9]"""), "")
+            s.thumbUrl.isNotBlank() && (candNorm == titleNorm || candNorm.startsWith(titleNorm) || titleNorm.startsWith(candNorm))
+        }
+        val currentScore = artworkQualityScore(currentThumbUrl)
+        val best = matching.maxByOrNull { artworkQualityScore(it.thumbUrl) }
+        val chosen = if (best != null && artworkQualityScore(best.thumbUrl) > currentScore && !isCompilationArtworkUrl(best.thumbUrl)) {
+            best.thumbUrl.trim()
+        } else {
+            ""
+        }
+        attemptedOstLookups[key] = chosen
+        if (chosen.isNotBlank()) {
+            canonicalThumbByTitle[key] = chosen
+            return chosen
+        }
+        return null
     }
 
     fun cleanTrackTitleForDisplay(title: String): String =
