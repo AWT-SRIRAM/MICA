@@ -47,13 +47,32 @@ object ArtworkSanitizer {
             lower.contains("super-hits") ||
             lower.contains("party-hits") ||
             lower.contains("mass-hits") ||
+            lower.contains("patriotic") ||
+            lower.contains("kollywood-") ||
+            lower.contains("tollywood-") ||
+            lower.contains("bollywood-") ||
+            lower.contains("mollywood-") ||
+            lower.contains("sandalwood-") ||
+            lower.contains("-songs-20") ||
+            lower.contains("-hits-20") ||
+            lower.contains("love-songs") ||
+            lower.contains("sad-songs") ||
+            lower.contains("dance-songs") ||
+            lower.contains("party-songs") ||
+            lower.contains("mass-songs") ||
+            lower.contains("romantic-") ||
+            lower.contains("melody-") ||
+            lower.contains("trending-") ||
+            lower.contains("feel-good") ||
+            lower.contains("workout-") ||
             lower.contains("collection") ||
             lower.contains("playlist") ||
             lower.contains("jukebox") ||
             lower.contains("nonstop") ||
+            lower.contains("non-stop") ||
             lower.contains("mashup")
         ) {
-            score -= 35
+            score -= 45
         }
         return score
     }
