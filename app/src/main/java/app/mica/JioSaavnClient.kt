@@ -22,6 +22,7 @@ data class JioTrack(
     val thumbUrl: String = "",
     val streamUrl: String = "",
     val language: String = "",
+    val album: String = "",
 )
 
 object JioSaavnClient {
@@ -162,6 +163,11 @@ object JioSaavnClient {
                             }
                         }
 
+                        val album = cleanHtml(
+                            moreInfo?.optString("album", "").orEmpty()
+                                .ifBlank { item.optString("album", "") }
+                                .ifBlank { item.optString("subtitle", "") }
+                        )
                         if (id.isNotBlank() && title.isNotBlank()) {
                             results.add(
                                 JioTrack(
@@ -172,6 +178,7 @@ object JioSaavnClient {
                                     thumbUrl = img,
                                     streamUrl = directStream,
                                     language = language,
+                                    album = album,
                                 )
                             )
                         }
@@ -255,6 +262,33 @@ object JioSaavnClient {
         return true
     }
 
+    private val compilationAlbumKeywords = listOf(
+        "hits", "best of", "top ", "melody", "patriotic", "non-stop", "nonstop",
+        "collection", "evergreen", "playlist", "vol.", "essentials", "romantic ",
+        "konjam paatu", "party mix", "super hits", "golden ", "classics", "mix ",
+        "chartbusters", "trending", "love songs", "sad songs", "dance ", "songs 20",
+    )
+
+    private fun albumPreferenceScore(candidate: JioTrack, expectedTitle: String): Int {
+        val albumLower = candidate.album.lowercase(Locale.ROOT)
+        val thumbLower = candidate.thumbUrl.lowercase(Locale.ROOT)
+        val combined = "$albumLower $thumbLower"
+        var score = 0
+        val fromMatch = Regex("""from\s+["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+            .find(expectedTitle)?.groupValues?.getOrNull(1)?.lowercase(Locale.ROOT)?.trim()
+        if (!fromMatch.isNullOrBlank() && (albumLower.contains(fromMatch) || thumbLower.contains(fromMatch.replace(" ", "-")))) {
+            score += 100
+        }
+        if (compilationAlbumKeywords.any { combined.contains(it) }) {
+            score -= 80
+        }
+        val cleanTitle = expectedTitle.replace(Regex("""\(.*?\)|\[.*?\]"""), "").lowercase(Locale.ROOT).trim()
+        if (cleanTitle.length >= 4 && albumLower.contains(cleanTitle)) {
+            score += 40
+        }
+        return score
+    }
+
     suspend fun resolve320kbps(
         title: String,
         artist: String,
@@ -294,9 +328,12 @@ object JioSaavnClient {
             preferredLanguages.map { it.lowercase(Locale.ROOT) }.toSet().ifEmpty { setOf("tamil") }
         }
 
-        val selected = validated.firstOrNull { it.language.lowercase(Locale.ROOT) in targetLangs }
-            ?: validated.firstOrNull { it.language.isBlank() || it.language.lowercase(Locale.ROOT) == "english" }
-            ?: validated.firstOrNull()
+        val langFiltered = validated.filter { it.language.lowercase(Locale.ROOT) in targetLangs }
+            .ifEmpty { validated.filter { it.language.isBlank() || it.language.lowercase(Locale.ROOT) == "english" } }
+            .ifEmpty { validated }
+
+        // Prefer official movie OST / single covers over compilation albums ("Kollywood Patriotic Songs 2026", "Romantic Melody", etc.)
+        val selected = langFiltered.maxByOrNull { albumPreferenceScore(it, title) }
 
         if (selected != null) {
             Log.d(TAG, "Selected JioSaavn 320kbps match '${selected.title}' by '${selected.artist}' for '$title'")
