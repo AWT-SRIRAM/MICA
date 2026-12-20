@@ -1072,9 +1072,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
             MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS
         )
         session.setPlaybackToLocal(AudioManager.STREAM_MUSIC)
-        setSessionToken(session.sessionToken)
-        // Ensure the Media3 MediaLibraryService is active so OriginOS 7 / Android 17
-        // binds to Mica's modern resumable session on cold-start Control Center Play.
+        // Single-session Media3 consolidation: do NOT publish legacy MediaSessionCompat token
+        // or activate it — MicaMediaLibraryService is the sole active session owner.
         runCatching { startService(Intent(this, MicaMediaLibraryService::class.java)) }
         val openActivityIntent = PendingIntent.getActivity(
             this,
@@ -1145,7 +1144,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 }
             }
         )
-        session.isActive = true
+        // Keep legacy MediaSessionCompat inactive so only Media3's MicaMediaLibraryService is registered.
+        session.isActive = false
         if (Build.VERSION.SDK_INT >= 33)
             registerReceiver(
                 noisy,
@@ -4083,7 +4083,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
             )
             .setStyle(
                 CompatMediaStyle()
-                    .setMediaSession(session.sessionToken)
+                    .setMediaSession(MicaMediaLibraryService.activeCompatToken() ?: session.sessionToken)
                     .setShowActionsInCompactView(1, 2, 3)
             )
         sessionArtworkBitmap?.let { builder.setLargeIcon(it) }
@@ -4098,7 +4098,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
     private fun ensureForegroundForColdStart() {
         if (released || !::session.isInitialized) return
-        session.isActive = true
+        session.isActive = false
         runCatching {
             if (Build.VERSION.SDK_INT >= 29) {
                 startForeground(
@@ -4127,7 +4127,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
             if (::dynamicIsland.isInitialized) dynamicIsland.hide()
             return
         }
-        session.isActive = true
+        session.isActive = false
         if (Build.VERSION.SDK_INT >= 29)
             startForeground(
                 10,
@@ -4399,6 +4399,18 @@ class PlaybackService : MediaBrowserServiceCompat() {
         sessionRate = value.rate
         sessionSentAt = now
         sessionPosition = value.position
+        MicaMediaLibraryService.syncFromPlaybackService(
+            title = title,
+            artist = artist,
+            album = album,
+            uri = curItem?.uri.orEmpty(),
+            mediaId = curItem?.let { "${it.uri.hashCode()}_${title.hashCode()}" }.orEmpty(),
+            thumbUri = curItem?.thumbUri?.takeIf { it.startsWith("http") },
+            positionMs = value.position.coerceAtLeast(0L),
+            durationMs = dur,
+            playing = value.playing,
+            buffering = value.buffering,
+        )
     }
 
     override fun onDestroy() {
