@@ -3071,16 +3071,19 @@ private fun LibraryHome(
             exit = fadeOut(tween(140)),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
+            val dockShape = remember { RoundedCornerShape(24.dp) }
+            val innerDockShape = remember { RoundedCornerShape(20.dp) }
             BoxWithConstraints(
                 modifier = Modifier
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .fillMaxWidth()
                     .height(62.dp)
+                    .clip(dockShape)
                     .liquidGlassSurface(
                         backdrop = null,
                         enabled = glassEnabled,
-                        shape = CircleShape,
+                        shape = dockShape,
                         tint = if (palette.isLight) Color(0xEBFFFFFF) else Color(0xDF0C1524),
                         blurRadius = 8.dp,
                         refractionHeight = 3.dp,
@@ -3101,19 +3104,19 @@ private fun LibraryHome(
                     animationSpec = if (dragSlot != null) {
                         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
                     } else {
-                        // Matches phone web cubic-bezier(0.22, 1.25, 0.36, 1) bouncy liquid spring overshoot
-                        spring(dampingRatio = 0.62f, stiffness = 420f, visibilityThreshold = 0.001f)
+                        MicaMotion.LiquidSpring
                     },
                     label = "crystalDockSlot",
                 )
                 val lensScale by animateFloatAsState(
-                    targetValue = if (dragSlot != null) 1.07f else 1f,
-                    animationSpec = spring(dampingRatio = 0.64f, stiffness = 440f),
+                    targetValue = if (dragSlot != null) 1.03f else 1f,
+                    animationSpec = MicaMotion.LiquidSpring,
                     label = "crystalLensScale",
                 )
                 Box(
                     Modifier
                         .fillMaxSize()
+                        .clip(innerDockShape)
                         .pointerInput(tabWidthPx) {
                             var lastHapticSlot = -1
                             detectHorizontalDragGestures(
@@ -3144,16 +3147,17 @@ private fun LibraryHome(
                             )
                         }
                 ) {
-                    val dropletShape = CircleShape
+                    val dropletShape = innerDockShape
                     Box(
                         Modifier
                             .width(tabWidth)
                             .fillMaxHeight()
                             .graphicsLayer {
-                                val velocityStretch = (animatedSlot - (dragSlot ?: visualIdx.toFloat())).absoluteValue.coerceAtMost(0.45f) * 0.18f
-                                translationX = animatedSlot * tabWidthPx
-                                scaleX = lensScale + velocityStretch
-                                scaleY = lensScale - velocityStretch * 0.45f
+                                val clampedSlot = animatedSlot.coerceIn(0f, (dockTabs.size - 1).toFloat())
+                                val velocityStretch = (animatedSlot - (dragSlot ?: visualIdx.toFloat())).absoluteValue.coerceAtMost(0.32f) * 0.14f
+                                translationX = clampedSlot * tabWidthPx
+                                scaleX = (lensScale + velocityStretch).coerceAtMost(1.04f)
+                                scaleY = (lensScale - velocityStretch * 0.35f).coerceAtLeast(0.95f)
                             }
                             .clip(dropletShape)
                             .background(
@@ -3791,10 +3795,24 @@ fun QuickAction(label: String, icon: ImageVector, action: () -> Unit) {
     val palette = LocalAppPalette.current
     val glassEnabled = palette.isGlass
     val pressSrc = remember { MutableInteractionSource() }
+    val isSettings = label.equals("Settings", ignoreCase = true)
+    var gearTurns by remember { mutableIntStateOf(0) }
+    val gearRotation = animateFloatAsState(
+        targetValue = gearTurns * 90f,
+        animationSpec = MicaMotion.GearSpring,
+        label = "settingsGearSpin",
+    )
     Column(
         Modifier.width(58.dp)
             .iosLiquidPress(pressSrc, scaleDown = 0.89f, sheenAlpha = 0.18f)
-            .clickable(interactionSource = pressSrc, indication = null, onClick = action),
+            .clickable(
+                interactionSource = pressSrc,
+                indication = null,
+                onClick = {
+                    if (isSettings) gearTurns++
+                    action()
+                },
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -3809,7 +3827,16 @@ fun QuickAction(label: String, icon: ImageVector, action: () -> Unit) {
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, null, tint = palette.accent, modifier = Modifier.size(21.dp))
+            Icon(
+                icon,
+                null,
+                tint = palette.accent,
+                modifier = Modifier
+                    .size(21.dp)
+                    .graphicsLayer {
+                        if (isSettings) rotationZ = gearRotation.value
+                    },
+            )
         }
         Text(
             label,

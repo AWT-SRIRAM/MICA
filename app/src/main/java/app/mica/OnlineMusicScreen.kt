@@ -81,10 +81,16 @@ fun rememberRemoteBitmap(url: String?): Bitmap? {
     LaunchedEffect(url) {
         if (bitmap == null) {
             withContext(Dispatchers.IO) {
-                val realUrl = if (url.startsWith("spotify_track://")) {
+                val rawUrl = if (url.startsWith("spotify_track://")) {
                     val trId = url.removePrefix("spotify_track://")
                     SpotifyClient.resolveTrackThumbnail(trId)
                 } else url
+                // Always prefer HD artwork variants (falls back cleanly to 150x150 / hqdefault on 404)
+                val realUrl = rawUrl
+                    ?.replace("_50x50.jpg", "_500x500.jpg")
+                    ?.replace("_150x150.jpg", "_500x500.jpg")
+                    ?.replace("/default.jpg", "/hqdefault.jpg")
+                    ?.replace("/mqdefault.jpg", "/hqdefault.jpg")
 
                 val localFilePath = when {
                     realUrl?.startsWith("file://") == true -> realUrl.removePrefix("file://")
@@ -873,7 +879,7 @@ fun OnlineMusicScreen(
                             if (FeedCacheManager.run { collected.deduplicated() }.size >= 25) break
                             collected += runCatching {
                                 JioSaavnClient.searchSongs(fq).map { s ->
-                                    YtTrack(videoId = "saavn_${s.id}", title = s.title, artist = s.artist, thumbUrl = s.thumbUrl, directStreamUrl = s.streamUrl, language = s.language)
+                                    YtTrack(videoId = "saavn_${s.id}", title = s.title, artist = s.artist, thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}"), directStreamUrl = s.streamUrl, language = s.language)
                                 }
                             }.getOrDefault(emptyList())
                             collected += runCatching {
@@ -896,7 +902,9 @@ fun OnlineMusicScreen(
             }
             return
         }
-        val cached = OnlineMusicCache.get(context, cat)
+        val primaryLang = selectedLanguages.firstOrNull() ?: "Tamil"
+        val cacheKey = "${cat}_${primaryLang.lowercase()}"
+        val cached = OnlineMusicCache.get(context, cacheKey)
         if (cached != null && cached.isNotEmpty()) {
             val deduped = FeedCacheManager.run { cached.deduplicated() }
             searchResults = deduped
@@ -910,15 +918,15 @@ fun OnlineMusicScreen(
             "Home" -> {
                 if ("Tamil" in selectedLanguages && "English" in selectedLanguages) "Top Tamil English Hits 2026 Anirudh"
                 else if ("Tamil" in selectedLanguages) "Latest Tamil Hit Songs 2026"
-                else "${selectedLanguages.firstOrNull() ?: "Tamil"} Top Hit Songs 2026"
+                else "$primaryLang Top Hit Songs 2026"
             }
-            "Top Hits" -> "Top Tamil Hit Songs 2026 Anirudh"
-            "Playlists" -> "Tamil Hit Playlists 2026"
-            "🎬 Videos" -> "Tamil HD Video Songs 2026 Anirudh"
+            "Top Hits" -> "$primaryLang Top Hit Songs 2026"
+            "Playlists" -> "$primaryLang Hit Playlists 2026"
+            "🎬 Videos" -> "$primaryLang HD Video Songs 2026"
             "#tamil dance", "Tamil Dance" -> "Tamil Dance Hit Songs 2026"
             "#tamil pop", "Tamil Pop" -> "Tamil Indie Pop Songs 2026"
-            "#feel good", "Feel Good", "🎵 Feel Good" -> "Tamil Feel Good Melody Songs 2026"
-            "#trending", "Trending" -> "Tamil Trending Viral Songs 2026"
+            "#feel good", "Feel Good", "🎵 Feel Good" -> "$primaryLang Feel Good Melody Songs 2026"
+            "#trending", "Trending" -> "$primaryLang Trending Viral Songs 2026"
             "Popular Artists" -> "Anirudh AR Rahman Harris Jayaraj Best Hits"
             "Kollywood" -> "Kollywood Hitlist Anirudh AR Rahman Yuvan"
             "Spotify" -> "Spotify Global Top Hits 2026 Viral"

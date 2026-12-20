@@ -7,6 +7,14 @@ import android.util.Base64
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -200,13 +208,26 @@ fun YourLibraryScreen(
     Column(
         Modifier.fillMaxSize()
     ) {
+        AnimatedContent(
+            targetState = selectedSection,
+            transitionSpec = {
+                val forward = targetState != null
+                val enter = fadeIn(tween(190)) +
+                    scaleIn(initialScale = 0.96f, animationSpec = MicaMotion.TabSpring) +
+                    slideInHorizontally { fullWidth -> if (forward) fullWidth / 10 else -fullWidth / 10 }
+                val exit = fadeOut(tween(130)) +
+                    slideOutHorizontally { fullWidth -> if (forward) -fullWidth / 12 else fullWidth / 12 }
+                enter togetherWith exit
+            },
+            label = "librarySectionLiquidFlow",
+        ) { activeSection ->
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = bottomPadding + 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // 4 Quick Navigation Tiles
-            if (selectedSection == null) {
+            if (activeSection == null) {
                 item(key = "quick_tiles") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -259,7 +280,7 @@ fun YourLibraryScreen(
             }
 
             // Display Tracks depending on Selected Section or Filter
-            when (selectedSection) {
+            when (activeSection) {
                 "Songs", "LocalAudio" -> {
                     item { SectionHeader("All Device Songs (${localAudios.size})", palette) { selectedSection = null } }
                     if (localAudios.isEmpty()) {
@@ -331,7 +352,7 @@ fun YourLibraryScreen(
                 }
                 else -> {
                     // Playlists View
-                    if (selectedSection == null) {
+                    if (activeSection == null) {
                         item {
                             Row(
                                 Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
@@ -505,6 +526,7 @@ fun YourLibraryScreen(
             item(key = "mica_creator_footer_library") {
                 MicaCreatorFooter(palette)
             }
+        }
         }
     }
 
@@ -1261,10 +1283,9 @@ fun PlaylistRow(
             Icon(Icons.Rounded.ChevronRight, null, tint = palette.textSecondary.copy(alpha = 0.6f))
         }
         if (hasOptions) {
-            DropdownMenu(
+            LiquidGlassPopupMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
-                containerColor = palette.surface,
             ) {
                 if (onRename != null) {
                     DropdownMenuItem(

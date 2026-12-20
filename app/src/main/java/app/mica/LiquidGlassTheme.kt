@@ -698,13 +698,26 @@ fun LiquidGlassPopupMenu(
     val palette = LocalAppPalette.current
     val useLight = palette.isLight && !forceDark
     val glassEnabled = palette.isGlass && !forceDark
+    val morphProgress = animateFloatAsState(
+        targetValue = if (expanded) 1f else 0f,
+        animationSpec = MicaMotion.MorphSpring,
+        label = "liquidMenuMorph",
+    )
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         modifier = modifier
+            .graphicsLayer {
+                val p = morphProgress.value
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f)
+                val s = 0.86f + (0.14f * p)
+                scaleX = s
+                scaleY = s
+                alpha = ((p - 0.15f) / 0.85f).coerceIn(0f, 1f)
+            }
             .frostedGlassChrome(
                 enabled = glassEnabled,
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
                 tint = if (useLight) Color(0xE8FFFFFF) else Color(0xEB070D17),
                 fallbackColor = if (useLight) Color(0xFFFFFFFF) else Color(0xFF131922),
                 fallbackBorderColor = if (useLight) Color(0xFFDCE3EE) else Color.White.copy(alpha = 0.18f),

@@ -1622,6 +1622,19 @@ class PlaybackService : MediaBrowserServiceCompat() {
             }
             "next" -> next()
             "previous" -> previous()
+            "dismiss_notif" -> {
+                // Keep PlaybackService, LastPlaybackStore & Media3 session alive when user swipes the notification away
+                if (!state.value.playing) {
+                    if (Build.VERSION.SDK_INT >= 24) {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        stopForeground(true)
+                    }
+                    getSystemService(NotificationManager::class.java).cancel(10)
+                    if (::dynamicIsland.isInitialized) dynamicIsland.hide()
+                }
+            }
             "stop" -> stopPlayback()
             "shuffle", "toggle_shuffle" -> toggleShuffle()
             "repeat", "toggle_repeat" -> toggleRepeat()
@@ -4047,7 +4060,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
             .setColor(sessionArtworkColor)
             .setColorized(true)
             .setContentIntent(open)
-            .setDeleteIntent(action("stop"))
+            .setDeleteIntent(action("dismiss_notif"))
             .setOnlyAlertOnce(true)
             .setWhen(System.currentTimeMillis())
             .setShowWhen(false)
