@@ -1065,17 +1065,11 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 .setAudioAttributes(mediaAudioAttributes)
                 .setOnAudioFocusChangeListener(focusListener)
                 .build()
-        val mbrComponent = ComponentName(this, MediaButtonReceiver::class.java)
-        val mediaButtonPendingIntent = PendingIntent.getBroadcast(
-            this,
-            99,
-            Intent(Intent.ACTION_MEDIA_BUTTON).setComponent(mbrComponent),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        session = MediaSessionCompat(this, "MICA", mbrComponent, mediaButtonPendingIntent)
+        // Do NOT register the legacy MediaButtonReceiver PendingIntent here —
+        // let Media3's MicaMediaLibraryService own Last MediaButtonReceiver / resumption on Android 17 / OriginOS 7.
+        session = MediaSessionCompat(this, "MICA")
         session.setFlags(
-            MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or
-                MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS
+            MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS
         )
         session.setPlaybackToLocal(AudioManager.STREAM_MUSIC)
         setSessionToken(session.sessionToken)
