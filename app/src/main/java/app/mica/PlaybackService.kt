@@ -578,7 +578,13 @@ class PlaybackService : MediaBrowserServiceCompat() {
         autoQueueJob = scope.launch(Dispatchers.IO) {
             try {
                 val vid = extractVideoId(seed)
-                val similarTracks = if (vid.startsWith("saavn_")) {
+                val savedLangs = Store.prefs(this@PlaybackService)
+                    .getStringSet("online_languages_v1", setOf("Tamil"))
+                    ?.filter { it.isNotBlank() }
+                    ?.toSet()
+                    ?.ifEmpty { setOf("Tamil") }
+                    ?: setOf("Tamil")
+                val rawSimilar = if (vid.startsWith("saavn_")) {
                     val jioRecs = JioSaavnClient.fetchSimilarSongs(vid, seed.title, seed.artist)
                     if (jioRecs.size >= 5) jioRecs
                     else (jioRecs + YtMusicClient.fetchUpNextRadio("", seed.title, seed.artist))
@@ -589,6 +595,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     else (ytRecs + JioSaavnClient.fetchSimilarSongs("", seed.title, seed.artist))
                         .distinctBy { it.title.lowercase().trim() }
                 }
+                val similarTracks = rawSimilar.filter { tr ->
+                    savedLangs.any { lang -> YtMusicClient.isPreferredLanguageTrack(tr, lang) }
+                }.ifEmpty { rawSimilar }
 
                 val mediaItems = similarTracks.mapNotNull { t ->
                     if (isDuplicateTrack(seed.title, seed.artist, t.title, t.artist)) return@mapNotNull null

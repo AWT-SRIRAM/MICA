@@ -744,12 +744,22 @@ fun OnlineMusicScreen(
                     val geminiQueries = GeminiRecommender.recommendMusicQueries(context, topPersonalArtists, preferredLanguage = primaryLang, mood = q)
                     val topRec = geminiQueries.firstOrNull()
                     if (!topRec.isNullOrBlank()) {
-                        val recYt = runCatching { YtMusicClient.searchSongs(topRec) }.getOrDefault(emptyList())
+                        val recYt = runCatching { YtMusicClient.searchSongs(topRec) }
+                            .getOrDefault(emptyList())
+                            .filter { tr -> selectedLanguages.any { lang -> YtMusicClient.isPreferredLanguageTrack(tr, lang) } }
                         val recJio = runCatching {
                             JioSaavnClient.searchSongs(topRec).map { s ->
-                                YtTrack(videoId = "saavn_${s.id}", title = s.title, artist = s.artist, thumbUrl = s.thumbUrl, directStreamUrl = s.streamUrl, language = s.language)
+                                YtTrack(
+                                    videoId = "saavn_${s.id}",
+                                    title = s.title,
+                                    artist = s.artist,
+                                    thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}", trackTitle = s.title),
+                                    directStreamUrl = s.streamUrl,
+                                    language = s.language,
+                                )
                             }
                         }.getOrDefault(emptyList())
+                            .filter { tr -> selectedLanguages.any { lang -> YtMusicClient.isPreferredLanguageTrack(tr, lang) } }
                         results = FeedCacheManager.run { (recJio + recYt).deduplicated() }
                     }
                 }
@@ -878,12 +888,20 @@ fun OnlineMusicScreen(
                         if (FeedCacheManager.run { collected.deduplicated() }.size >= 30) break
                         collected += runCatching {
                             JioSaavnClient.searchSongs(qSeed).map { s ->
-                                YtTrack(videoId = "saavn_${s.id}", title = s.title, artist = s.artist, thumbUrl = s.thumbUrl, directStreamUrl = s.streamUrl, language = s.language)
+                                YtTrack(
+                                    videoId = "saavn_${s.id}",
+                                    title = s.title,
+                                    artist = s.artist,
+                                    thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}", trackTitle = s.title),
+                                    directStreamUrl = s.streamUrl,
+                                    language = s.language,
+                                )
                             }
                         }.getOrDefault(emptyList())
+                            .filter { tr -> selectedLanguages.any { lang -> YtMusicClient.isPreferredLanguageTrack(tr, lang) } }
                         collected += runCatching {
                             YtMusicClient.searchSongs(qSeed)
-                                .filter { YtMusicClient.isPreferredLanguageTrack(it, userLang) }
+                                .filter { tr -> selectedLanguages.any { lang -> YtMusicClient.isPreferredLanguageTrack(tr, lang) } }
                                 .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
                         }.getOrDefault(emptyList())
                     }
@@ -896,9 +914,10 @@ fun OnlineMusicScreen(
                                     YtTrack(videoId = "saavn_${s.id}", title = s.title, artist = s.artist, thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}", trackTitle = s.title), directStreamUrl = s.streamUrl, language = s.language)
                                 }
                             }.getOrDefault(emptyList())
+                                .filter { tr -> selectedLanguages.any { lang -> YtMusicClient.isPreferredLanguageTrack(tr, lang) } }
                             collected += runCatching {
                                 YtMusicClient.searchSongs(fq)
-                                    .filter { YtMusicClient.isPreferredLanguageTrack(it, userLang) }
+                                    .filter { tr -> selectedLanguages.any { lang -> YtMusicClient.isPreferredLanguageTrack(tr, lang) } }
                                     .filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
                             }.getOrDefault(emptyList())
                         }
