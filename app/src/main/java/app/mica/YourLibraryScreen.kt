@@ -1984,8 +1984,12 @@ fun resolveMicaDeepLink(context: Context, rawUri: String): MicaDeepLinkResult? {
         if (!fetched.isNullOrBlank()) resolved = fetched
     }
 
-    // Check opaque MICA:SONG: / MICA:PLAYLIST: payloads before hierarchical Uri.getQueryParameter calls
+    // Check opaque MICA:SONG: / MICA:PLAYLIST: payloads and Web /s/#<token> URLs before hierarchical Uri.getQueryParameter calls
     Regex("""MICA:SONG:([A-Za-z0-9_%-]+)""", RegexOption.IGNORE_CASE)
+        .find(resolved)?.groupValues?.getOrNull(1)?.let { songParam ->
+            return decodeMicaSongPayload(songParam)
+        }
+    Regex("""/s/#([A-Za-z0-9_%-]+)""", RegexOption.IGNORE_CASE)
         .find(resolved)?.groupValues?.getOrNull(1)?.let { songParam ->
             return decodeMicaSongPayload(songParam)
         }
