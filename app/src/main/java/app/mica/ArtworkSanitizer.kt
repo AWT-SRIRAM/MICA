@@ -28,6 +28,36 @@ object ArtworkSanitizer {
 
     private val canonicalThumbByTitle = java.util.concurrent.ConcurrentHashMap<String, String>()
 
+    private fun artworkQualityScore(url: String): Int {
+        val lower = url.lowercase()
+        var score = 0
+        when {
+            lower.contains("saavncdn.com") && lower.contains("500x500") -> score += 35
+            lower.contains("saavncdn.com") -> score += 20
+            lower.contains("googleusercontent.com") -> score += 18
+            lower.contains("i.ytimg.com") && lower.contains("maxres") -> score += 16
+            lower.contains("i.ytimg.com") -> score += 10
+        }
+        if (lower.contains("original-motion-picture") || lower.contains("soundtrack") || lower.contains("-from-")) {
+            score += 25
+        }
+        if (
+            lower.contains("top-50") ||
+            lower.contains("best-of") ||
+            lower.contains("super-hits") ||
+            lower.contains("party-hits") ||
+            lower.contains("mass-hits") ||
+            lower.contains("collection") ||
+            lower.contains("playlist") ||
+            lower.contains("jukebox") ||
+            lower.contains("nonstop") ||
+            lower.contains("mashup")
+        ) {
+            score -= 35
+        }
+        return score
+    }
+
     fun cleanTrackTitleForDisplay(title: String): String =
         title
             .replace(Regex("""\s*\(\s*from\s+["']?[^)]*["']?\s*\)""", RegexOption.IGNORE_CASE), "")
@@ -45,9 +75,16 @@ object ArtworkSanitizer {
         val key = cleanTrackTitleForDisplay(trackTitle).lowercase().replace(Regex("""[^a-z0-9]"""), "")
         if (clean.isNotEmpty() && !isArtistPortraitUrl(clean, knownArtistUrls)) {
             if (key.length >= 4) {
-                // Keep one canonical cover per song across Home, Top Hits, Search & Player
-                val existing = canonicalThumbByTitle.putIfAbsent(key, clean)
-                if (existing != null) return existing
+                // Keep one canonical cover per song, but always let a higher-quality
+                // official movie OST cover replace a compilation/lower-quality thumb.
+                val resolved = canonicalThumbByTitle.compute(key) { _, existing ->
+                    if (existing == null || artworkQualityScore(clean) > artworkQualityScore(existing)) {
+                        clean
+                    } else {
+                        existing
+                    }
+                }
+                if (resolved != null) return resolved
             }
             return clean
         }

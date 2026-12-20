@@ -1438,16 +1438,27 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     val posMs = state.value.position
                     val reachedEndOfShortLocal = !isStream && durMs > 0L && posMs >= (durMs - 1500L).coerceAtLeast(0L)
                     val isImmediateFailure = elapsedPlaybackMs in 1..2500L && !reachedEndOfShortLocal
-                    if (isImmediateFailure) {
-                        android.util.Log.w("MSPlayer", "EndReached within ${elapsedPlaybackMs}ms (pos=$posMs) - HLS live-edge or stream load failure!")
+                    // Detect premature mid-song HTTP stream drop on flaky Wi-Fi/cellular
+                    val isPrematureStreamDrop = isStream && durMs > 15_000L && posMs in 1L..(durMs - 8_000L)
+                    if (isImmediateFailure || isPrematureStreamDrop) {
+                        android.util.Log.w("MSPlayer", "EndReached early (elapsed=${elapsedPlaybackMs}ms, pos=$posMs/$durMs, drop=$isPrematureStreamDrop)")
                         if (isStream && !retried) {
                             retried = true
-                            handleOnlineAudioFallback(currentItem)
+                            if (isPrematureStreamDrop) {
+                                openCurrent(posMs, restore = false)
+                            } else {
+                                handleOnlineAudioFallback(currentItem)
+                            }
                             return@setEventListener
                         }
-                        // Stop playback gracefully to prevent infinite looping at video end
-                        state.value = state.value.copy(playing = false, buffering = false)
-                        timeline.value = PlaybackTimeline(0L, state.value.duration, state.value.seekable)
+                        // Pause at current position instead of silently skipping on weak network
+                        state.value = state.value.copy(
+                            playing = false,
+                            buffering = false,
+                            error = if (isPrematureStreamDrop) "Connection interrupted — tap Play to resume" else null,
+                        )
+                        timeline.value = PlaybackTimeline(posMs.coerceAtLeast(0L), state.value.duration, state.value.seekable)
+                        updateSession(forceState = true)
                         updateNotification()
                         return@setEventListener
                     }
@@ -1525,8 +1536,17 @@ class PlaybackService : MediaBrowserServiceCompat() {
                         retried = true
                         decoderMode = "Software"
                         openCurrent(state.value.position, false)
-                    } else if (isOnlineAudio && index + 1 < queue.size) {
-                        next()
+                    } else if (isOnlineAudio) {
+                        // Do not silently chain-skip the queue on weak Wi-Fi / cellular drops.
+                        val pos = state.value.position.coerceAtLeast(0L)
+                        state.value = state.value.copy(
+                            playing = false,
+                            buffering = false,
+                            error = "Connection interrupted — tap Play to retry",
+                        )
+                        timeline.value = PlaybackTimeline(pos, state.value.duration, state.value.seekable)
+                        updateSession(forceState = true)
+                        updateNotification()
                     } else {
                         decoderMode = Store.prefs(this).getString("decoder", "Auto") ?: "Auto"
                         Library.videoPlaybackActive.value = false
