@@ -172,22 +172,22 @@ val IosLiquidGlassPalette = AppPalette(
     mode = AppThemeMode.IOS_LIQUID_GLASS,
     isLight = true,
     isGlass = true,
-    background = Color(0xFFEDF2F9),
+    background = Color(0xFFF2F2F7),
     surface = Color(0xB8FFFFFF),
-    cardTint = Color(0xA6FFFFFF),
-    cardFallback = Color(0xF0FFFFFF),
-    cardBorder = Color.White.copy(alpha = 0.94f),
-    textPrimary = Color(0xFF0B1220),
-    textSecondary = Color(0xFF475569),
+    cardTint = Color(0xB8FFFFFF),
+    cardFallback = Color(0xF5FFFFFF),
+    cardBorder = Color(0x173C3C43),
+    textPrimary = Color(0xFF1C1C1E),
+    textSecondary = Color(0xB83C3C43),
     accent = Color(0xFF007AFF),
     accentSecondary = Color(0xFF5AC8FA),
     onAccent = Color.White,
-    navContainer = Color(0xB8FFFFFF),
-    popupTint = Color(0xECFFFFFF),
+    navContainer = Color(0xC7FFFFFF),
+    popupTint = Color(0xEBFFFFFF),
     popupFallback = Color(0xFFFFFFFF),
-    chipBackground = Color(0xCCFFFFFF),
-    chipText = Color(0xFF0B1220),
-    divider = Color(0x1F0F172A),
+    chipBackground = Color(0xD9FFFFFF),
+    chipText = Color(0xFF1C1C1E),
+    divider = Color(0x1A3C3C43),
 )
 
 val DarkLiquidGlassPalette = AppPalette(
@@ -503,21 +503,18 @@ fun LiquidGlassBackdropBackground(
             }
         }
         AppThemeMode.IOS_LIQUID_GLASS -> {
-            // Optical iOS Liquid Glass mesh-light backdrop with soft azure, cyan,
-            // iris, and warm mist fields so translucent glass surfaces visibly refract light.
+            // Authentic Apple iOS systemGroupedBackground (#F2F2F7) with subtle,
+            // natural cool-neutral ambient light so frosted cards feel crisp and airy.
             Box(
                 modifier
                     .fillMaxSize()
                     .background(
-                        Brush.linearGradient(
+                        Brush.verticalGradient(
                             colors = listOf(
-                                Color(0xFFF6F9FE),
-                                Color(0xFFECF3FC),
-                                Color(0xFFF2F0FA),
-                                Color(0xFFEAF3FC),
-                            ),
-                            start = Offset.Zero,
-                            end = Offset(1200f, 2500f),
+                                Color(0xFFF5F5F7),
+                                Color(0xFFF2F2F7),
+                                Color(0xFFEFEFF4),
+                            )
                         )
                     )
             ) {
@@ -527,26 +524,10 @@ fun LiquidGlassBackdropBackground(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    Color(0xFF0A84FF).copy(alpha = 0.24f),
-                                    Color(0xFF5AC8FA).copy(alpha = 0.10f),
+                                    Color(0xFF007AFF).copy(alpha = 0.08f),
                                     Color.Transparent,
                                 ),
-                                center = Offset(940f, 260f),
-                                radius = 980f,
-                            )
-                        )
-                )
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    Color(0xFFAF52DE).copy(alpha = 0.15f),
-                                    Color(0xFFC4B5FD).copy(alpha = 0.06f),
-                                    Color.Transparent,
-                                ),
-                                center = Offset(160f, 1240f),
+                                center = Offset(940f, 180f),
                                 radius = 920f,
                             )
                         )
@@ -557,12 +538,11 @@ fun LiquidGlassBackdropBackground(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    Color(0xFF5AC8FA).copy(alpha = 0.18f),
-                                    Color(0xFFFF6B9D).copy(alpha = 0.07f),
+                                    Color(0xFF5AC8FA).copy(alpha = 0.07f),
                                     Color.Transparent,
                                 ),
-                                center = Offset(860f, 2260f),
-                                radius = 900f,
+                                center = Offset(120f, 2240f),
+                                radius = 880f,
                             )
                         )
                 )
