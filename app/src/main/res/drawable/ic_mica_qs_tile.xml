@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Outer MICA rounded squircle frame -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M7.5,2.5h9a5,5 0,0 1,5 5v9a5,5 0,0 1,-5 5h-9a5,5 0,0 1,-5 -5v-9a5,5 0,0 1,5 -5z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.9" />
+    <!-- Centered crisp rounded play glyph -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M10.1,8.35c-0.55,-0.32 -1.25,0.08 -1.25,0.72v5.86c0,0.64 0.7,1.04 1.25,0.72l5.12,-2.93c0.56,-0.32 0.56,-1.12 0,-1.44z" />
+</vector>
