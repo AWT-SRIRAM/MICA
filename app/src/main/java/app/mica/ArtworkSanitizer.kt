@@ -48,11 +48,17 @@ object ArtworkSanitizer {
             lower.contains("party-hits") ||
             lower.contains("mass-hits") ||
             lower.contains("patriotic") ||
+            lower.contains("on-repeat") ||
             lower.contains("kollywood-") ||
             lower.contains("tollywood-") ||
             lower.contains("bollywood-") ||
             lower.contains("mollywood-") ||
             lower.contains("sandalwood-") ||
+            lower.contains("tamil-on-") ||
+            lower.contains("telugu-on-") ||
+            lower.contains("hindi-on-") ||
+            lower.contains("malayalam-on-") ||
+            lower.contains("kannada-on-") ||
             lower.contains("-songs-20") ||
             lower.contains("-hits-20") ||
             lower.contains("love-songs") ||
