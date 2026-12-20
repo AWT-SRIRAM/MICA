@@ -694,10 +694,14 @@ class MainActivity : ComponentActivity() {
                 LocalContentColor provides palette.textPrimary,
             ) {
                 MaterialTheme(colorScheme = scheme) {
-                    Surface(
-                        color = palette.background,
-                        contentColor = palette.textPrimary,
-                    ) { App(this) }
+                    CompositionLocalProvider(
+                        androidx.compose.foundation.LocalIndication provides MicaGlassIndication,
+                    ) {
+                        Surface(
+                            color = palette.background,
+                            contentColor = palette.textPrimary,
+                        ) { App(this) }
+                    }
                 }
             }
         }
