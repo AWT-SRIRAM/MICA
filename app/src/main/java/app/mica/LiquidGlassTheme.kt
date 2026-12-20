@@ -752,7 +752,7 @@ fun LiquidGlassPopupMenuItem(
             .widthIn(min = 168.dp)
             .clip(RoundedCornerShape(10.dp))
             .iosLiquidPress(interactionSource, enabled = enabled, scaleDown = 0.97f, sheenAlpha = 0.10f)
-            .clickable(enabled = enabled, interactionSource = interactionSource, indication = androidx.compose.material3.ripple(), onClick = onClick)
+            .clickable(enabled = enabled, interactionSource = interactionSource, indication = null, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

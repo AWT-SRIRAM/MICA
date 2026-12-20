@@ -7,12 +7,16 @@ import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import kotlinx.coroutines.launch
+import kotlin.math.min
 
 /**
  * Global zero-recomposition tactile press physics (DrawModifierNode).
@@ -77,7 +81,19 @@ private class MicaGlassIndicationNode(
             this@draw.drawContent()
         }
         if (glowAlpha.value > 0.001f) {
-            drawRect(color = Color.White.copy(alpha = glowAlpha.value))
+            val radius = (min(size.width, size.height) * 0.58f).coerceAtLeast(1f)
+            val corner = (min(size.width, size.height) * 0.28f).coerceAtLeast(0f)
+            drawRoundRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = glowAlpha.value),
+                        Color.Transparent,
+                    ),
+                    center = Offset(size.width / 2f, size.height / 2f),
+                    radius = radius,
+                ),
+                cornerRadius = CornerRadius(corner, corner),
+            )
         }
     }
 }

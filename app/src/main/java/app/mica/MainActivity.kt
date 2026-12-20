@@ -3297,8 +3297,9 @@ private fun LibraryHome(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         dockTabs.forEachIndexed { idx, (name, icon, label) ->
-                            // Read animated State<Float> objects inside graphicsLayer only so 0 recompositions happen during 120 FPS tab switches.
-                            val highlighted = (idx == visualIdx)
+                            // Track finger drag live so icon highlight never lags behind the droplet pill.
+                            val activeHighlightIdx = dragSlot?.roundToInt()?.coerceIn(0, dockTabs.lastIndex) ?: visualIdx
+                            val highlighted = (idx == activeHighlightIdx)
                             val tabSrc = remember { MutableInteractionSource() }
                             val itemTint = when {
                                 highlighted && palette.isLight -> palette.accent
