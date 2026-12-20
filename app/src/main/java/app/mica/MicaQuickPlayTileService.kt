@@ -22,7 +22,7 @@ class MicaQuickPlayTileService : TileService() {
 
         // Optimistically toggle tile visual state for instant feedback.
         qsTile?.let { tile ->
-            tile.label = "Mica Play"
+            tile.label = "MICA"
             tile.state = if (tile.state == Tile.STATE_ACTIVE) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
             tile.updateTile()
         }
@@ -30,7 +30,7 @@ class MicaQuickPlayTileService : TileService() {
 
     private fun syncTileState() {
         qsTile?.let { tile ->
-            tile.label = "Mica Play"
+            tile.label = "MICA"
             tile.state = Tile.STATE_INACTIVE
             tile.updateTile()
         }
