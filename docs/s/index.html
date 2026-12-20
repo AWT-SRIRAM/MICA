@@ -4,14 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MICA — The Universe of Entertainment</title>
-  <meta name="theme-color" content="#05070e" />
+  <meta name="theme-color" content="#05060b" />
   <style>
     :root {
-      --bg: #05070e;
-      --card: rgba(15, 23, 42, 0.72);
-      --border: rgba(56, 189, 248, 0.24);
-      --accent: #38bdf8;
-      --accent2: #818cf8;
+      --bg: #05060b;
+      --card: rgba(13, 18, 32, 0.68);
+      --border: rgba(255, 255, 255, 0.14);
+      --cyan: #38bdf8;
+      --indigo: #6366f1;
+      --rose: #f43f5e;
       --text: #f8fafc;
       --muted: #94a3b8;
     }
@@ -21,100 +22,181 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background:
-        radial-gradient(600px circle at 20% 10%, rgba(56, 189, 248, 0.18), transparent 60%),
-        radial-gradient(500px circle at 85% 85%, rgba(129, 140, 248, 0.16), transparent 60%),
-        var(--bg);
+      background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
       padding: 20px;
+      overflow: hidden;
+      position: relative;
     }
+    /* Ambient aurora orbs */
+    .orb {
+      position: fixed;
+      border-radius: 999px;
+      filter: blur(90px);
+      opacity: 0.42;
+      pointer-events: none;
+      animation: drift 14s ease-in-out infinite alternate;
+    }
+    .orb-1 { width: 380px; height: 380px; background: var(--cyan); top: -120px; left: -100px; }
+    .orb-2 { width: 340px; height: 340px; background: var(--indigo); bottom: -110px; right: -90px; animation-delay: -5s; }
+    .orb-3 { width: 260px; height: 260px; background: var(--rose); top: 45%; left: 55%; opacity: 0.22; animation-delay: -9s; }
+    @keyframes drift {
+      from { transform: translate(0, 0) scale(1); }
+      to { transform: translate(28px, -22px) scale(1.08); }
+    }
+
     .shell {
+      position: relative;
+      z-index: 1;
       width: 100%;
       max-width: 440px;
-      background: var(--card);
+      background: linear-gradient(160deg, rgba(22, 30, 52, 0.72), rgba(9, 13, 24, 0.82));
       border: 1px solid var(--border);
-      border-radius: 26px;
-      padding: 28px 24px;
-      backdrop-filter: blur(22px);
-      -webkit-backdrop-filter: blur(22px);
-      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+      border-radius: 28px;
+      padding: 28px 24px 24px;
+      backdrop-filter: blur(30px) saturate(160%);
+      -webkit-backdrop-filter: blur(30px) saturate(160%);
+      box-shadow:
+        0 28px 80px rgba(0, 0, 0, 0.72),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22);
     }
+
     .brand {
       display: flex;
       align-items: center;
       gap: 14px;
-      margin-bottom: 18px;
+      margin-bottom: 20px;
     }
     .logo {
-      width: 54px;
-      height: 54px;
-      border-radius: 14px;
-      background: #000;
+      width: 52px;
+      height: 52px;
+      border-radius: 16px;
       display: flex;
       align-items: center;
       justify-content: center;
-      border: 1px solid rgba(255, 255, 255, 0.14);
       font-weight: 800;
       font-size: 22px;
-      background-image: linear-gradient(135deg, #000 40%, #0b162c 100%);
-      color: var(--accent);
+      letter-spacing: -0.5px;
+      background: linear-gradient(135deg, #0ea5e9 0%, #6366f1 55%, #f43f5e 100%);
+      color: #fff;
+      box-shadow: 0 10px 26px rgba(56, 189, 248, 0.35);
       flex-shrink: 0;
     }
-    .brand h1 { font-size: 22px; font-weight: 700; letter-spacing: 0.4px; }
+    .brand h1 { font-size: 22px; font-weight: 800; letter-spacing: 0.4px; }
     .brand span { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+
     .preview {
       display: none;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 16px;
-      padding: 12px 14px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.12), rgba(99, 102, 241, 0.10));
+      border: 1px solid rgba(56, 189, 248, 0.30);
+      border-radius: 18px;
+      padding: 14px 16px;
       margin-bottom: 18px;
     }
-    .preview .tag { font-size: 11px; color: var(--accent); font-weight: 600; text-transform: uppercase; letter-spacing: 0.6px; }
-    .preview .title { font-size: 15px; font-weight: 600; margin-top: 4px; color: var(--text); }
-    .preview .sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
-    .status { font-size: 13.5px; color: var(--muted); margin-bottom: 18px; line-height: 1.45; }
-    .btn {
+    .preview-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .tag {
+      font-size: 10.5px;
+      color: #7dd3fc;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+    .eq {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 12px;
+    }
+    .eq i {
       display: block;
+      width: 2.5px;
+      border-radius: 2px;
+      background: linear-gradient(180deg, #7dd3fc, #6366f1);
+      animation: eq 0.9s ease-in-out infinite alternate;
+    }
+    .eq i:nth-child(1) { height: 5px; animation-delay: 0s; }
+    .eq i:nth-child(2) { height: 11px; animation-delay: 0.25s; }
+    .eq i:nth-child(3) { height: 7px; animation-delay: 0.45s; }
+    @keyframes eq {
+      from { transform: scaleY(0.45); opacity: 0.7; }
+      to { transform: scaleY(1); opacity: 1; }
+    }
+    .title { font-size: 16px; font-weight: 700; color: #fff; line-height: 1.3; }
+    .sub { font-size: 12.5px; color: #cbd5e1; margin-top: 4px; line-height: 1.35; }
+
+    .status {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 18px;
+      line-height: 1.5;
+    }
+
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
       width: 100%;
-      padding: 13px 16px;
-      border-radius: 14px;
+      padding: 13.5px 18px;
+      border-radius: 16px;
       text-decoration: none;
-      font-weight: 600;
+      font-weight: 700;
       font-size: 14.5px;
-      text-align: center;
       margin-bottom: 10px;
-      transition: transform 0.15s ease, opacity 0.15s ease;
+      transition: transform 0.16s cubic-bezier(0.22, 1.18, 0.36, 1), filter 0.15s ease;
     }
-    .btn:active { transform: scale(0.98); }
-    .primary {
-      background: linear-gradient(135deg, var(--accent), #0284c7);
-      color: #04101d;
+    .btn:hover { filter: brightness(1.08); }
+    .btn:active { transform: scale(0.97); }
+    .btn-web {
+      background: linear-gradient(135deg, #38bdf8 0%, #6366f1 100%);
+      color: #fff;
+      box-shadow: 0 10px 28px rgba(56, 189, 248, 0.32);
     }
-    .secondary {
-      background: rgba(255, 255, 255, 0.07);
-      color: #e2e8f0;
-      border: 1px solid rgba(255, 255, 255, 0.12);
+    .btn-app {
+      background: rgba(255, 255, 255, 0.08);
+      color: #f1f5f9;
+      border: 1px solid rgba(255, 255, 255, 0.15);
     }
+    .btn-apk {
+      display: block;
+      text-align: center;
+      font-size: 12.5px;
+      color: #94a3b8;
+      text-decoration: none;
+      margin-top: 6px;
+      padding: 4px;
+      transition: color 0.15s ease;
+    }
+    .btn-apk:hover { color: #e2e8f0; }
+
     .features {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 8px;
-      margin-top: 16px;
+      margin-top: 18px;
     }
     .pill {
-      background: rgba(255, 255, 255, 0.04);
+      background: rgba(255, 255, 255, 0.045);
       border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 12px;
+      border-radius: 14px;
       padding: 10px 12px;
-      font-size: 12px;
-      color: #cbd5e1;
+      font-size: 11.5px;
+      color: #94a3b8;
     }
-    .pill strong { display: block; color: var(--text); font-size: 12.5px; margin-bottom: 2px; }
+    .pill strong { display: block; color: #f1f5f9; font-size: 12.5px; margin-bottom: 2px; }
   </style>
 </head>
 <body>
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+
   <main class="shell">
     <div class="brand">
       <div class="logo">M</div>
@@ -125,140 +207,129 @@
     </div>
 
     <div id="preview" class="preview">
-      <div id="previewTag" class="tag">Shared Link</div>
+      <div class="preview-head">
+        <span id="previewTag" class="tag">Shared Track</span>
+        <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+      </div>
       <div id="previewTitle" class="title"></div>
       <div id="previewSub" class="sub"></div>
     </div>
 
-    <p id="status" class="status">Stream lossless music, ad-free YouTube, and local 4K video with dual subtitles.</p>
+    <p id="status" class="status">Listen instantly in your browser — no app install required — or open directly in the MICA Android app.</p>
 
-    <a id="openBtn" class="btn primary" href="mica://open">Open in MICA</a>
-    <a class="btn secondary" href="https://github.com/AWT-SRIRAM/MICA/releases/latest">Download Latest APK</a>
+    <a id="webBtn" class="btn btn-web" href="https://mica-gateway.tgbsri2006.workers.dev">▶ Play in MICA Web</a>
+    <a id="openBtn" class="btn btn-app" href="mica://open">Open in MICA App</a>
+    <a class="btn-apk" href="https://github.com/AWT-SRIRAM/MICA/releases/latest">Download Latest Android APK →</a>
 
     <div class="features">
-      <div class="pill"><strong>Lossless Music</strong>320kbps AAC &amp; Opus</div>
-      <div class="pill"><strong>Ad-Free Browser</strong>YouTube &amp; Shorts</div>
-      <div class="pill"><strong>Dual Subtitles</strong>ASS, SRT &amp; Translate</div>
-      <div class="pill"><strong>Liquid Glass</strong>4 Adaptive Themes</div>
+      <div class="pill"><strong>Studio Audio</strong>320kbps AAC &amp; Opus</div>
+      <div class="pill"><strong>Ad-Free Shield</strong>YouTube &amp; Streams</div>
+      <div class="pill"><strong>Dual Subtitles</strong>Netflix-grade ASS</div>
+      <div class="pill"><strong>Liquid Glass</strong>Adaptive Themes</div>
     </div>
   </main>
 
   <script>
     (function () {
-      var path = window.location.pathname || "/MICA/";
-      var search = window.location.search || "";
-      var hash = window.location.hash || "";
-      var params = new URLSearchParams(search);
-      var hashParams = new URLSearchParams(hash.indexOf("=") !== -1 ? hash.replace(/^#/, "") : "");
-      var cVal = params.get("c") || hashParams.get("c") || "";
-      var idVal = params.get("id") || "";
-      var kVal = params.get("k") || "";
-      var dVal = params.get("d") || "";
-      var rVal = params.get("r") || "";
-      var hasDeepPayload = !!(cVal || idVal || kVal || dVal || rVal || params.get("t") || params.get("v") || params.get("url"));
-      var releaseUrl = "https://github.com/AWT-SRIRAM/MICA/releases/latest";
-      var isSongRoute = path.indexOf("/s") !== -1 && (idVal || params.get("t"));
-      var isPlaylist = !isSongRoute && !!(cVal || idVal || kVal || dVal || rVal);
-      var micaUrl = isSongRoute && idVal
-        ? ("mica://s?id=" + encodeURIComponent(idVal))
-        : (idVal
-          ? ("mica://p?id=" + encodeURIComponent(idVal))
-          : (kVal
-            ? ("mica://p?k=" + encodeURIComponent(kVal))
-            : (dVal
-              ? ("mica://p?d=" + encodeURIComponent(dVal))
-              : (rVal
-                ? ("mica://p?r=" + encodeURIComponent(rVal))
-                : (cVal
-                  ? ("mica://p?c=" + encodeURIComponent(cVal))
-                  : (params.get("t") ? ("mica://s" + search) : ("mica://open" + search)))))));
-      var intentUrl = "intent://" + micaUrl.replace(/^mica:\/\//, "") + "#Intent;scheme=mica;package=app.mica;S.browser_fallback_url=" + encodeURIComponent(releaseUrl) + ";end";
+      var WEB_BASE = "https://mica-gateway.tgbsri2006.workers.dev";
+      var RELEASE_URL = "https://github.com/AWT-SRIRAM/MICA/releases/latest";
+      var PASTE_BASE = "https://mica-paste.tgbsri2006.workers.dev";
 
-      var title = params.get("t") || params.get("title") || "";
-      var artist = params.get("a") || params.get("artist") || "";
-      if (title || isPlaylist) {
-        var box = document.getElementById("preview");
-        box.style.display = "block";
-        document.getElementById("previewTag").textContent = isPlaylist ? "Shared Playlist" : "Shared Track";
-        document.getElementById("previewTitle").textContent = title || "MICA Playlist";
-        document.getElementById("previewSub").textContent = artist || "Tap Open in MICA to play";
+      var search = window.location.search || "";
+      var rawHash = (window.location.hash || "").replace(/^#/, "");
+      var params = new URLSearchParams(search);
+      var hashParams = new URLSearchParams(rawHash.indexOf("=") !== -1 ? rawHash : "");
+
+      // Support raw #TOKEN format from Web share links: /MICA/s/#<token>
+      var rawSongToken = (rawHash && rawHash.indexOf("=") === -1) ? rawHash : "";
+      var cVal = params.get("c") || hashParams.get("c") || "";
+      var sVal = hashParams.get("s") || rawSongToken || "";
+      var idVal = params.get("id") || "";
+      var tVal = params.get("t") || params.get("title") || "";
+      var aVal = params.get("a") || params.get("artist") || "";
+
+      // Wire "Play in MICA Web" button so users without the app play immediately
+      var webBtn = document.getElementById("webBtn");
+      if (sVal) {
+        webBtn.href = WEB_BASE + "/#s=" + encodeURIComponent(sVal);
+      } else if (cVal) {
+        webBtn.href = WEB_BASE + "/#p=" + encodeURIComponent(cVal);
+      } else {
+        webBtn.href = WEB_BASE;
       }
 
-      var MICA_PASTE_BASE_URL = "https://mica-paste.tgbsri2006.workers.dev";
-      async function renderCompressedPlaylist(b64Val) {
-        if (!b64Val || typeof DecompressionStream !== "function") return;
-        try {
-          var b64 = b64Val.replace(/-/g, "+").replace(/_/g, "/");
-          while (b64.length % 4) b64 += "=";
-          var bin = atob(b64);
-          var bytes = new Uint8Array(bin.length);
-          for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          var ds = new DecompressionStream("deflate-raw");
-          var text = await new Response(new Blob([bytes]).stream().pipeThrough(ds)).text();
-          var lines = text.split("\n").filter(function (l) { return l.trim().length > 0; });
+      // Wire "Open in MICA App" button
+      var openBtn = document.getElementById("openBtn");
+      var isAndroid = /Android/i.test(navigator.userAgent || "");
+      var micaUrl = sVal
+        ? ("mica://s#" + sVal)
+        : (idVal
+          ? ("mica://s?id=" + encodeURIComponent(idVal))
+          : (cVal
+            ? ("mica://p?c=" + encodeURIComponent(cVal))
+            : (tVal ? ("mica://s" + search) : "mica://open")));
+      var intentUrl = "intent://" + micaUrl.replace(/^mica:\/\//, "") +
+        "#Intent;scheme=mica;package=app.mica;S.browser_fallback_url=" +
+        encodeURIComponent(webBtn.href || RELEASE_URL) + ";end";
+      openBtn.href = isAndroid ? intentUrl : micaUrl;
+
+      function showPreview(tag, title, sub) {
+        document.getElementById("preview").style.display = "block";
+        document.getElementById("previewTag").textContent = tag;
+        document.getElementById("previewTitle").textContent = title;
+        document.getElementById("previewSub").textContent = sub || "Ready to play in MICA Web or App";
+      }
+
+      async function decodeRawDeflate(b64Val) {
+        if (!b64Val || typeof DecompressionStream !== "function") return "";
+        var b64 = b64Val.replace(/-/g, "+").replace(/_/g, "/");
+        while (b64.length % 4) b64 += "=";
+        var bin = atob(b64);
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        var ds = new DecompressionStream("deflate-raw");
+        return await new Response(new Blob([bytes]).stream().pipeThrough(ds)).text();
+      }
+
+      if (sVal) {
+        decodeRawDeflate(sVal).then(function (text) {
+          var cols = (text || "").split("\t");
+          if (cols[0]) {
+            showPreview("Shared Track", cols[0], cols[1] || "Tap Play in MICA Web to listen instantly");
+          }
+        }).catch(function () {});
+      } else if (cVal) {
+        decodeRawDeflate(cVal).then(function (text) {
+          var lines = (text || "").split("\n").filter(function (l) { return l.trim().length > 0; });
           if (lines.length > 1) {
             var plName = lines[0].trim() || "MICA Playlist";
             var songs = lines.slice(1).map(function (ln) {
               var cols = ln.split("\t");
-              if ((cols[0] === "s" || cols[0] === "q" || cols[0] === "y") && cols.length >= 2) {
-                return cols[0] === "s" ? (cols[2] || cols[1]) : cols[1];
-              }
-              return cols[1] || cols[0];
+              return cols[0] === "s" ? (cols[2] || cols[1]) : (cols[1] || cols[0]);
             }).filter(Boolean);
-            document.getElementById("previewTitle").textContent = plName + " (" + songs.length + " songs)";
-            document.getElementById("previewSub").textContent = songs.slice(0, 5).join(" • ");
+            showPreview("Shared Playlist", plName + " (" + songs.length + " songs)", songs.slice(0, 4).join(" • "));
           }
-        } catch (_) {}
-      }
-
-      async function renderCompressedSong(b64Val) {
-        if (!b64Val || typeof DecompressionStream !== "function") return;
-        try {
-          var b64 = b64Val.replace(/-/g, "+").replace(/_/g, "/");
-          while (b64.length % 4) b64 += "=";
-          var bin = atob(b64);
-          var bytes = new Uint8Array(bin.length);
-          for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          var ds = new DecompressionStream("deflate-raw");
-          var text = await new Response(new Blob([bytes]).stream().pipeThrough(ds)).text();
-          var cols = text.split("\t");
-          if (cols[0]) {
-            var box = document.getElementById("preview");
-            box.style.display = "block";
-            document.getElementById("previewTag").textContent = "Shared Track";
-            document.getElementById("previewTitle").textContent = cols[0];
-            document.getElementById("previewSub").textContent = cols[1] || "Tap Open in MICA to play";
-          }
-        } catch (_) {}
-      }
-
-      if (cVal) {
-        renderCompressedPlaylist(cVal);
-      } else if (idVal && MICA_PASTE_BASE_URL) {
-        fetch(MICA_PASTE_BASE_URL.replace(/\/+$/, "") + "/p/" + encodeURIComponent(idVal))
+        }).catch(function () {});
+      } else if (tVal) {
+        showPreview("Shared Track", tVal, aVal);
+      } else if (idVal) {
+        fetch(PASTE_BASE + "/p/" + encodeURIComponent(idVal))
           .then(function (r) { return r.ok ? r.text() : ""; })
           .then(function (txt) {
             var sm = (txt || "").match(/MICA:SONG:([A-Za-z0-9_-]+)/);
             if (sm && sm[1]) {
-              renderCompressedSong(sm[1]);
+              webBtn.href = WEB_BASE + "/#s=" + encodeURIComponent(sm[1]);
+              decodeRawDeflate(sm[1]).then(function (t) {
+                var cols = (t || "").split("\t");
+                if (cols[0]) showPreview("Shared Track", cols[0], cols[1] || "");
+              }).catch(function () {});
               return;
             }
-            var m = (txt || "").match(/MICA:PLAYLIST:([A-Za-z0-9_-]+)/);
-            if (m && m[1]) renderCompressedPlaylist(m[1]);
-          })
-          .catch(function () {});
-      }
-
-      var openBtn = document.getElementById("openBtn");
-      var isAndroid = /Android/i.test(navigator.userAgent || "");
-      openBtn.href = isAndroid ? intentUrl : micaUrl;
-
-      if (isAndroid && hasDeepPayload) {
-        document.getElementById("status").textContent = "Opening shared link in MICA...";
-        window.location.replace(intentUrl);
-        setTimeout(function () {
-          document.getElementById("status").textContent = "Tap Open in MICA above or download the latest APK.";
-        }, 1200);
+            var pm = (txt || "").match(/MICA:PLAYLIST:([A-Za-z0-9_-]+)/);
+            if (pm && pm[1]) {
+              webBtn.href = WEB_BASE + "/#p=" + encodeURIComponent(pm[1]);
+            }
+          }).catch(function () {});
       }
     })();
   </script>
