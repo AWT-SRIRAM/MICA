@@ -26,14 +26,33 @@ object ArtworkSanitizer {
         return false
     }
 
+    private val canonicalThumbByTitle = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun cleanTrackTitleForDisplay(title: String): String =
+        title
+            .replace(Regex("""\s*\(\s*from\s+["']?[^)]*["']?\s*\)""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s*\[\s*from\s+["']?[^\]]*["']?\s*\]""", RegexOption.IGNORE_CASE), "")
+            .trim()
+            .ifBlank { title }
+
     fun resolveUniqueTrackThumb(
         rawUrl: String?,
         videoId: String,
         knownArtistUrls: Set<String> = emptySet(),
+        trackTitle: String = "",
     ): String {
         val clean = rawUrl?.trim().orEmpty()
+        val key = cleanTrackTitleForDisplay(trackTitle).lowercase().replace(Regex("""[^a-z0-9]"""), "")
         if (clean.isNotEmpty() && !isArtistPortraitUrl(clean, knownArtistUrls)) {
+            if (key.length >= 4) {
+                // Keep one canonical cover per song across Home, Top Hits, Search & Player
+                val existing = canonicalThumbByTitle.putIfAbsent(key, clean)
+                if (existing != null) return existing
+            }
             return clean
+        }
+        if (key.length >= 4) {
+            canonicalThumbByTitle[key]?.let { return it }
         }
         val cleanVid = videoId.trim()
         return if (

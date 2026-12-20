@@ -2304,8 +2304,8 @@ private fun OnlineTrackRow(
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val safeThumb = remember(track.videoId, track.thumbUrl) {
-            ArtworkSanitizer.resolveUniqueTrackThumb(track.thumbUrl, track.videoId)
+        val safeThumb = remember(track.videoId, track.thumbUrl, track.title) {
+            ArtworkSanitizer.resolveUniqueTrackThumb(track.thumbUrl, track.videoId, trackTitle = track.title)
         }
         val bmp = rememberRemoteBitmap(safeThumb)
         Box(
@@ -2332,9 +2332,16 @@ private fun OnlineTrackRow(
 
         Spacer(Modifier.width(12.dp))
 
+        val displayTitle = remember(track.title) {
+            track.title
+                .replace(Regex("""\s*\(\s*from\s+["']?[^)]*["']?\s*\)""", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("""\s*\[\s*from\s+["']?[^\]]*["']?\s*\]""", RegexOption.IGNORE_CASE), "")
+                .trim()
+                .ifBlank { track.title }
+        }
         Column(Modifier.weight(1f)) {
             Text(
-                track.title,
+                displayTitle,
                 color = if (isPlaying) palette.accent else palette.textPrimary,
                 fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold,

@@ -146,7 +146,7 @@ fun MusicPlayerScreen(
     val activeDownloads by AudioDownloadManager.activeDownloads.collectAsState()
 
     var panel by remember { mutableStateOf<String?>(null) }
-    var title by remember(item.uri) { mutableStateOf(item.title) }
+    var title by remember(item.uri) { mutableStateOf(ArtworkSanitizer.cleanTrackTitleForDisplay(item.title)) }
     var artist by remember(item.uri) { mutableStateOf(item.artist.ifBlank { "Unknown Artist" }) }
     var artwork by remember(item.uri) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var mood by remember(item.uri) { mutableStateOf(AdaptiveMoodColors()) }
@@ -230,7 +230,7 @@ fun MusicPlayerScreen(
                 }
             }
 
-            val resolvedTitle = t?.takeIf { it.isNotBlank() } ?: item.title
+            val resolvedTitle = ArtworkSanitizer.cleanTrackTitleForDisplay(t?.takeIf { it.isNotBlank() } ?: item.title)
             val resolvedArtist = a?.takeIf { it.isNotBlank() } ?: (item.artist.takeIf { it.isNotBlank() } ?: "Unknown artist")
 
             // Auto-resolve & cache HD artwork if embeddedPicture or direct thumb was missing (e.g. downloaded offline tracks)
