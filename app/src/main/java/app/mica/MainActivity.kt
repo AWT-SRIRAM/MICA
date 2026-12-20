@@ -4641,7 +4641,7 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                                             AppThemeMode.LIGHT -> Color(0xFFF8FAFC)
                                             AppThemeMode.DARK -> Color(0xFF0B0F17)
                                             AppThemeMode.DARK_LIQUID_GLASS -> Color(0xFF0A2444)
-                                            AppThemeMode.WHITE_LIQUID_GLASS -> Color(0xFFE0F2FE)
+                                            AppThemeMode.IOS_LIQUID_GLASS -> Color(0xFF38BDF8)
                                         }
                                         Row(
                                             modifier = Modifier

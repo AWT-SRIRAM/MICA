@@ -309,7 +309,7 @@ fun OnlineMusicScreen(
     }
 
     val themeVibeLabel = when (palette.mode) {
-        AppThemeMode.WHITE_LIQUID_GLASS -> "Crystal Light Vibes • Personalized"
+        AppThemeMode.IOS_LIQUID_GLASS -> "iOS Liquid Glass • Personalized"
         AppThemeMode.LIGHT -> "Daylight Energy • Personalized"
         AppThemeMode.DARK_LIQUID_GLASS -> "Midnight Glass Vibes • Personalized"
         AppThemeMode.DARK -> "Deep Obsidian Mix • Personalized"

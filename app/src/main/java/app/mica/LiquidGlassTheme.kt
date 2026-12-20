@@ -83,7 +83,7 @@ enum class AppThemeMode(val key: String, val label: String) {
     LIGHT("light", "Light"),
     DARK("dark", "Dark"),
     DARK_LIQUID_GLASS("dark_liquid_glass", "Dark Liquid Glass"),
-    WHITE_LIQUID_GLASS("white_liquid_glass", "White Liquid Glass");
+    IOS_LIQUID_GLASS("ios_liquid_glass", "Liquid Glass");
 
     companion object {
         fun fromStorage(rawKey: String?, legacyGlassEnabled: Boolean): AppThemeMode =
@@ -91,7 +91,7 @@ enum class AppThemeMode(val key: String, val label: String) {
                 "light" -> LIGHT
                 "dark" -> DARK
                 "dark_liquid_glass", "dark_glass", "liquid_glass", "auto_glass", "auto" -> DARK_LIQUID_GLASS
-                "white_liquid_glass", "light_glass" -> WHITE_LIQUID_GLASS
+                "ios_liquid_glass", "white_liquid_glass", "light_glass", "ios_glass" -> IOS_LIQUID_GLASS
                 else -> if (legacyGlassEnabled) DARK_LIQUID_GLASS else DARK
             }
     }
@@ -164,26 +164,30 @@ val DarkPalette = AppPalette(
     divider = Color.White.copy(alpha = 0.10f),
 )
 
-val WhiteLiquidGlassPalette = AppPalette(
-    mode = AppThemeMode.WHITE_LIQUID_GLASS,
+/**
+ * iOS Liquid Glass palette: luminous optical frosting, crisp specular rims,
+ * iOS system-blue accent (#007AFF), and airy translucent surface hierarchy.
+ */
+val IosLiquidGlassPalette = AppPalette(
+    mode = AppThemeMode.IOS_LIQUID_GLASS,
     isLight = true,
     isGlass = true,
-    background = Color(0xFFF4F8FF),
-    surface = Color(0xCCFFFFFF),
-    cardTint = Color(0xB8FFFFFF),
-    cardFallback = Color(0xF5FFFFFF),
-    cardBorder = Color.White.copy(alpha = 0.92f),
-    textPrimary = Color(0xFF0F172A),
+    background = Color(0xFFEDF2F9),
+    surface = Color(0xB8FFFFFF),
+    cardTint = Color(0xA6FFFFFF),
+    cardFallback = Color(0xF0FFFFFF),
+    cardBorder = Color.White.copy(alpha = 0.94f),
+    textPrimary = Color(0xFF0B1220),
     textSecondary = Color(0xFF475569),
-    accent = Color(0xFF0284C7),
-    accentSecondary = Color(0xFF0EA5E9),
+    accent = Color(0xFF007AFF),
+    accentSecondary = Color(0xFF5AC8FA),
     onAccent = Color.White,
     navContainer = Color(0xB8FFFFFF),
-    popupTint = Color(0xE8FFFFFF),
+    popupTint = Color(0xECFFFFFF),
     popupFallback = Color(0xFFFFFFFF),
-    chipBackground = Color(0xB8FFFFFF),
-    chipText = Color(0xFF0F172A),
-    divider = Color(0xFFCBD5E1),
+    chipBackground = Color(0xCCFFFFFF),
+    chipText = Color(0xFF0B1220),
+    divider = Color(0x1F0F172A),
 )
 
 val DarkLiquidGlassPalette = AppPalette(
@@ -208,7 +212,7 @@ val DarkLiquidGlassPalette = AppPalette(
     divider = Color.White.copy(alpha = 0.14f),
 )
 
-val LightGlassPalette = WhiteLiquidGlassPalette
+val LightGlassPalette = IosLiquidGlassPalette
 val DarkGlassPalette = DarkLiquidGlassPalette
 val LightAppPalette = LightPalette
 val DarkAppPalette = DarkPalette
@@ -220,7 +224,7 @@ fun paletteFor(mode: AppThemeMode, isSystemDark: Boolean = true): AppPalette = w
     AppThemeMode.LIGHT -> LightPalette
     AppThemeMode.DARK -> DarkPalette
     AppThemeMode.DARK_LIQUID_GLASS -> DarkLiquidGlassPalette
-    AppThemeMode.WHITE_LIQUID_GLASS -> WhiteLiquidGlassPalette
+    AppThemeMode.IOS_LIQUID_GLASS -> IosLiquidGlassPalette
 }
 
 object GlassTheme {
@@ -235,11 +239,11 @@ object GlassTheme {
             legacyGlassEnabled = prefs.getBoolean("liquid_glass", true),
         )
         themeMode.value = resolved
-        enabled.value = resolved == AppThemeMode.DARK_LIQUID_GLASS || resolved == AppThemeMode.WHITE_LIQUID_GLASS
+        enabled.value = resolved == AppThemeMode.DARK_LIQUID_GLASS || resolved == AppThemeMode.IOS_LIQUID_GLASS
     }
 
     fun setThemeMode(context: Context, mode: AppThemeMode) {
-        val isGlass = mode == AppThemeMode.DARK_LIQUID_GLASS || mode == AppThemeMode.WHITE_LIQUID_GLASS
+        val isGlass = mode == AppThemeMode.DARK_LIQUID_GLASS || mode == AppThemeMode.IOS_LIQUID_GLASS
         Store.prefs(context).edit()
             .putString("app_theme_mode", mode.key)
             .putBoolean("liquid_glass", isGlass)
@@ -251,10 +255,10 @@ object GlassTheme {
     fun setEnabled(context: Context, value: Boolean) {
         val cur = themeMode.value
         val target = if (value) {
-            if (cur == AppThemeMode.LIGHT || cur == AppThemeMode.WHITE_LIQUID_GLASS) AppThemeMode.WHITE_LIQUID_GLASS
+            if (cur == AppThemeMode.LIGHT || cur == AppThemeMode.IOS_LIQUID_GLASS) AppThemeMode.IOS_LIQUID_GLASS
             else AppThemeMode.DARK_LIQUID_GLASS
         } else {
-            if (cur == AppThemeMode.LIGHT || cur == AppThemeMode.WHITE_LIQUID_GLASS) AppThemeMode.LIGHT
+            if (cur == AppThemeMode.LIGHT || cur == AppThemeMode.IOS_LIQUID_GLASS) AppThemeMode.LIGHT
             else AppThemeMode.DARK
         }
         setThemeMode(context, target)
@@ -498,19 +502,19 @@ fun LiquidGlassBackdropBackground(
                 )
             }
         }
-        AppThemeMode.WHITE_LIQUID_GLASS -> {
-            // Optical crystal-pearl backdrop with soft refractive sky/lavender light fields
-            // so AGSL liquid-glass lens distortion & chromatic rim effects visibly refract light.
+        AppThemeMode.IOS_LIQUID_GLASS -> {
+            // Optical iOS Liquid Glass mesh-light backdrop with soft azure, cyan,
+            // iris, and warm mist fields so translucent glass surfaces visibly refract light.
             Box(
                 modifier
                     .fillMaxSize()
                     .background(
                         Brush.linearGradient(
                             colors = listOf(
-                                Color(0xFFF8FBFF),
-                                Color(0xFFEEF5FF),
-                                Color(0xFFF3F7FD),
-                                Color(0xFFEAF2FC),
+                                Color(0xFFF6F9FE),
+                                Color(0xFFECF3FC),
+                                Color(0xFFF2F0FA),
+                                Color(0xFFEAF3FC),
                             ),
                             start = Offset.Zero,
                             end = Offset(1200f, 2500f),
@@ -523,12 +527,12 @@ fun LiquidGlassBackdropBackground(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    Color(0xFF38BDF8).copy(alpha = 0.22f),
-                                    Color(0xFF7DD3FC).copy(alpha = 0.09f),
+                                    Color(0xFF0A84FF).copy(alpha = 0.24f),
+                                    Color(0xFF5AC8FA).copy(alpha = 0.10f),
                                     Color.Transparent,
                                 ),
-                                center = Offset(920f, 280f),
-                                radius = 960f,
+                                center = Offset(940f, 260f),
+                                radius = 980f,
                             )
                         )
                 )
@@ -538,12 +542,12 @@ fun LiquidGlassBackdropBackground(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    Color(0xFF818CF8).copy(alpha = 0.16f),
+                                    Color(0xFFAF52DE).copy(alpha = 0.15f),
                                     Color(0xFFC4B5FD).copy(alpha = 0.06f),
                                     Color.Transparent,
                                 ),
-                                center = Offset(180f, 1280f),
-                                radius = 880f,
+                                center = Offset(160f, 1240f),
+                                radius = 920f,
                             )
                         )
                 )
@@ -553,12 +557,12 @@ fun LiquidGlassBackdropBackground(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    Color(0xFF2DD4BF).copy(alpha = 0.14f),
-                                    Color(0xFF99F6E4).copy(alpha = 0.05f),
+                                    Color(0xFF5AC8FA).copy(alpha = 0.18f),
+                                    Color(0xFFFF6B9D).copy(alpha = 0.07f),
                                     Color.Transparent,
                                 ),
                                 center = Offset(860f, 2260f),
-                                radius = 860f,
+                                radius = 900f,
                             )
                         )
                 )
