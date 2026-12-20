@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.mica",
+      "sha256_cert_fingerprints": [
+        "73:DD:5D:8F:AB:B7:31:46:1E:B9:09:44:87:0D:9C:61:88:4F:A0:4C:17:CE:3B:C6:23:85:5D:3D:68:57:B5:E7"
+      ]
+    }
+  }
+]

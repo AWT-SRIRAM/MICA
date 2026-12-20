@@ -80,7 +80,7 @@
                 <data android:scheme="https" android:host="dpaste.com" />
                 <data android:scheme="http" android:host="dpaste.com" />
             </intent-filter>
-            <intent-filter>
+            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
