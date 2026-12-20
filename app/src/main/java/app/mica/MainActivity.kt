@@ -1437,38 +1437,134 @@ fun App(activity: MainActivity) {
         splashVisible = false
     }
     if (splashAlpha > 0f) {
+        val logoScale = animateFloatAsState(
+            targetValue = if (splashVisible) 1f else 1.06f,
+            animationSpec = MicaMotion.MorphSpring,
+            label = "splashLogoScale",
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black)
-                .alpha(splashAlpha),
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF060B18),
+                            Color(0xFF03050C),
+                            Color(0xFF090717),
+                        )
+                    )
+                )
+                .drawBehind {
+                    // Subtle aurora ambient glow behind emblem (zero blur shader cost)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0x3838BDF8), Color.Transparent),
+                            center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.43f),
+                            radius = size.minDimension * 0.62f,
+                        ),
+                        radius = size.minDimension * 0.62f,
+                        center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.43f),
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0x286366F1), Color.Transparent),
+                            center = androidx.compose.ui.geometry.Offset(size.width * 0.65f, size.height * 0.52f),
+                            radius = size.minDimension * 0.5f,
+                        ),
+                        radius = size.minDimension * 0.5f,
+                        center = androidx.compose.ui.geometry.Offset(size.width * 0.65f, size.height * 0.52f),
+                    )
+                }
+                .graphicsLayer { alpha = splashAlpha },
             contentAlignment = Alignment.Center
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Image(
-                    painter = painterResource(R.drawable.ic_mica_app_logo),
-                    contentDescription = "MICA Logo",
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.graphicsLayer {
+                    val s = logoScale.value
+                    scaleX = s
+                    scaleY = s
+                },
+            ) {
+                Box(
                     modifier = Modifier
-                        .size(80.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(22.dp))
-                )
-                Spacer(Modifier.height(18.dp))
+                        .size(88.dp)
+                        .shadow(
+                            elevation = 28.dp,
+                            shape = RoundedCornerShape(24.dp),
+                            spotColor = Color(0xFF38BDF8),
+                            ambientColor = Color(0xFF6366F1),
+                        )
+                        .clip(RoundedCornerShape(24.dp))
+                        .border(
+                            width = 1.4.dp,
+                            brush = Brush.linearGradient(
+                                listOf(
+                                    Color(0xFF7DD3FC),
+                                    Color(0xFF818CF8),
+                                    Color(0xFFF43F5E),
+                                )
+                            ),
+                            shape = RoundedCornerShape(24.dp),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_mica_app_logo),
+                        contentDescription = "MICA Logo",
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Spacer(Modifier.height(22.dp))
                 Text(
                     "MICA ONE",
-                    color = Color.White,
-                    fontSize = 34.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 4.sp
+                    style = androidx.compose.ui.text.TextStyle(
+                        brush = Brush.linearGradient(
+                            listOf(
+                                Color.White,
+                                Color(0xFF7DD3FC),
+                                Color(0xFFA5B4FC),
+                            )
+                        ),
+                        fontSize = 40.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 7.sp,
+                    ),
                 )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "The Universe of Entertainment",
-                    color = Color.White.copy(alpha = 0.75f),
-                    fontSize = 13.sp,
-                    letterSpacing = 2.sp
-                )
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .width(24.dp)
+                            .height(1.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color.Transparent, Color(0xFF38BDF8).copy(alpha = 0.8f))
+                                )
+                            )
+                    )
+                    Text(
+                        "THE UNIVERSE OF ENTERTAINMENT",
+                        color = Color(0xFFBAE6FD).copy(alpha = 0.90f),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 3.2.sp,
+                    )
+                    Box(
+                        Modifier
+                            .width(24.dp)
+                            .height(1.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color(0xFF818CF8).copy(alpha = 0.8f), Color.Transparent)
+                                )
+                            )
+                    )
+                }
+                Spacer(Modifier.height(24.dp))
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(24.dp))
