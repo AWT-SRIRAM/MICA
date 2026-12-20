@@ -171,8 +171,13 @@ class MicaMediaLibraryService : MediaLibraryService() {
         mediaLibrarySession
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        Log.i(TAG, "onTaskRemoved() -> stopSelf()")
-        stopSelf()
+        // Keep the lightweight Media3 session alive when a resumable track is saved so
+        // Control Center stays anchored to Mica instead of falling back to Spotify.
+        val hasSaved = LastPlaybackStore.load(applicationContext) != null
+        Log.i(TAG, "onTaskRemoved(hasSaved=$hasSaved)")
+        if (!hasSaved) {
+            stopSelf()
+        }
         super.onTaskRemoved(rootIntent)
     }
 

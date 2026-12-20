@@ -3757,6 +3757,10 @@ class PlaybackService : MediaBrowserServiceCompat() {
         if (isAudio && isPlaying) {
             // Keep music playing in background foreground service just like Spotify
             updateNotification()
+        } else if (isAudio) {
+            // Keep paused audio session & notification anchored so Control Center resumes Mica
+            updateSession(forceState = true)
+            updateNotification()
         } else {
             stopPlayback()
         }
