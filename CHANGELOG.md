@@ -2,6 +2,10 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.48
+- **Official Media3 MediaButtonReceiver**: Registered `androidx.media3.session.MediaButtonReceiver` and forwarded media button key events straight to `PlaybackService` for reliable cold-start playback resumption
+- **Better Movie OST Covers**: Filtered out `patriotic`, `kollywood-`, `-songs-20`, and mood compilation albums so official covers win (fixes *Raavana Mavandaa* & *Aeroplane*)
+
 ## v1.1.0.47
 - **No Auto-Skip on Weak Network**: Retries the current song on mid-stream drops and pauses cleanly instead of chain-skipping your queue
 - **Better Movie OST Covers**: Official 500×500 movie soundtrack covers now replace compilation or wrong first-loaded thumbnails

@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.support.v4.media.session.MediaSessionCompat
 import android.util.Log
+import android.view.KeyEvent
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
@@ -162,6 +163,41 @@ class MicaMediaLibraryService : MediaLibraryService() {
                             saved.positionMs,
                         )
                     )
+                }
+
+                override fun onMediaButtonEvent(
+                    session: MediaSession,
+                    controllerInfo: MediaSession.ControllerInfo,
+                    intent: Intent,
+                ): Boolean {
+                    val event = if (android.os.Build.VERSION.SDK_INT >= 33) {
+                        intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
+                    }
+                    if (event?.action == KeyEvent.ACTION_DOWN) {
+                        when (event.keyCode) {
+                            KeyEvent.KEYCODE_MEDIA_PLAY,
+                            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                            KeyEvent.KEYCODE_HEADSETHOOK -> {
+                                Log.i(TAG, "onMediaButtonEvent(${event.keyCode}) -> forwarding to PlaybackService")
+                                if (LastPlaybackStore.load(applicationContext) != null) {
+                                    dispatchPlaybackCommand(applicationContext, "play", foreground = true)
+                                }
+                            }
+                            KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                                dispatchPlaybackCommand(applicationContext, "pause", foreground = false)
+                            }
+                            KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                                dispatchPlaybackCommand(applicationContext, "next", foreground = true)
+                            }
+                            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                                dispatchPlaybackCommand(applicationContext, "previous", foreground = true)
+                            }
+                        }
+                    }
+                    return super.onMediaButtonEvent(session, controllerInfo, intent)
                 }
             }
         ).build()
