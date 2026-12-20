@@ -2,6 +2,59 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## Unreleased (Next: v1.1.0.44)
+- **Liquid Glass (iOS) Theme**: Replaced White Liquid Glass with a cleaner Apple-style `#F2F2F7` Liquid Glass theme, soft shadows, hairline borders, and `#007AFF` accent
+- **Smoother Motion Everywhere**: Added spring press feedback, jelly Play/Pause button bounce, velocity-based player swipe dismiss, directional tab slides, blooming 3-dot menus, and smooth list reordering
+- **Top 50 Fix**: Top Hits now reliably fills all 50 songs instead of stopping at 19–27
+- **Cleaner UI & Splash**: Removed the white launch splash screen, stripped `(From "...")` movie tags from titles, and locked one consistent cover per song
+- **Cold-Start Notification Tap**: Play/Pause/Next/Previous notification actions now use foreground service intents
+
+## v1.1.0.43
+- **Share Links & Intro**: Added Web `/s/#...` song share link playback, redesigned share page, and upgraded the `MICA ONE` intro screen
+- **Better Covers & Feel**: Prefer official movie OST covers over compilation albums, added global spring press feedback, and improved Media3 cold-start ownership
+- **Sync Metadata Fix**: Included artwork and real artist names in synced history
+
+## v1.1.0.42
+- **Rounded Liquid Dock**: Clipped dock spring animation inside a rounded-rectangle capsule with bouncy glide
+- **Keep Playing on Swipe**: Swiping away the notification no longer closes playback
+- **HD Covers & Language Chips**: Upgraded low-res thumbnails to HD and kept feed chips matched to your language
+
+## v1.1.0.41
+- **Full-Length Cloud Subtitles**: Sent full episodes as one audio file to `SRM Cloud v1.0` (fixes 3:50 cutoff)
+- **Better Track Matching**: Added karaoke/cover filter so songs fall back to official YouTube Music masters when needed
+- **Media3 Audio Engine**: Added standalone 32-bit float ExoPlayer + USB-C DAC bit-perfect foundation
+
+## v1.1.0.40
+- **Faster Release Build**: Turned on R8 optimization for smoother animations and a smaller APK
+- **50-Song Top Hits**: Loaded Top Hits faster in parallel with auto-injected `SRM Cloud` tokens
+
+## v1.1.0.39
+- **Cold-Start Fix**: Auto-started `MicaMediaLibraryService` and removed duplicate media browser registration
+
+## v1.1.0.38
+- **120 FPS Dock**: Removed extra offscreen buffer and kept dock animations out of Compose recomposition
+
+## v1.1.0.37
+- **Recent Media Hook**: Added `EXTRA_RECENT` and `onPlayFromMediaId` for background playback resumption
+
+## v1.1.0.36
+- **Crash Fix**: Replaced an invalid LibVLC resampler flag with a safe fallback
+
+## v1.1.0.35
+- **Audio & Cloud Subs**: Added Phase 2 DSP (resampler, limiter, Opus priority, loudness normalization) and `SRM Cloud v1.0` subtitle client
+
+## v1.1.0.34
+- **PiP & Polish**: Added Android 12+ PiP, cleaner Settings sync styling, stopping video audio on Back, and improved subtitle layout
+
+## v1.1.0.33
+- **Subtitle Timing**: Fixed rapid word flashing and improved speech onset timing with Gemini polish
+
+## v1.1.0.32
+- **Stability**: Collapsed stretched subtitle words, added Gemini fallback, and fixed PiP buffering
+
+## v1.1.0.31
+- **Progress & Playback**: Added speech timing, live transcribe progress, clean `1.0x` audio, and playlist/PiP fixes
+
 ## v1.1.0.30
 - **Upgraded ASR Subtitle Pipeline**: Added repetition-loop and outro hallucination filtering in `AutoSubEngine` and `SpeechToTextClient`, `0.55s` pause / `5.5s` max cue segmentation, `36`-char balanced wrapping (`34` Tamil / `18` CJK), natural line-2 casing, and `1920x1080` styled `.ass` output
 - **Unique Audio Feed Thumbnails**: Deduplicated `thumbUrl` across Audio Home feeds in `FeedCacheManager` so compilation covers don't repeat across rows
