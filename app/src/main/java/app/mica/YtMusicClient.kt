@@ -442,7 +442,7 @@ object YtMusicClient {
                             if (cardThumb.isNotBlank() && cardVid.isNotBlank()) {
                                 cardThumb = boostThumbResolution(cardThumb, cardVid)
                             }
-                            cardThumb = ArtworkSanitizer.resolveUniqueTrackThumb(cardThumb, cardVid)
+                            cardThumb = ArtworkSanitizer.resolveUniqueTrackThumb(cardThumb, cardVid, trackTitle = cardTitle)
 
                             if (cardVid.isNotBlank() && cardTitle.isNotBlank() && seenVids.add(cardVid)) {
                                 results.add(
@@ -599,7 +599,7 @@ object YtMusicClient {
                                         title = trackTitle,
                                         artist = artistName,
                                         durationText = dur,
-                                        thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(thumbUrl, vid),
+                                        thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(thumbUrl, vid, trackTitle = trackTitle),
                                     )
                                 )
                             }

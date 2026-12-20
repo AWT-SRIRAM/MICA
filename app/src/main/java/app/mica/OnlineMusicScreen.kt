@@ -591,7 +591,7 @@ fun OnlineMusicScreen(
                                     videoId = "saavn_${s.id}",
                                     title = s.title,
                                     artist = s.artist,
-                                    thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}"),
+                                    thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}", trackTitle = s.title),
                                     directStreamUrl = s.streamUrl,
                                     language = s.language
                                 )
@@ -893,7 +893,7 @@ fun OnlineMusicScreen(
                             if (FeedCacheManager.run { collected.deduplicated() }.size >= 25) break
                             collected += runCatching {
                                 JioSaavnClient.searchSongs(fq).map { s ->
-                                    YtTrack(videoId = "saavn_${s.id}", title = s.title, artist = s.artist, thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}"), directStreamUrl = s.streamUrl, language = s.language)
+                                    YtTrack(videoId = "saavn_${s.id}", title = s.title, artist = s.artist, thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}", trackTitle = s.title), directStreamUrl = s.streamUrl, language = s.language)
                                 }
                             }.getOrDefault(emptyList())
                             collected += runCatching {

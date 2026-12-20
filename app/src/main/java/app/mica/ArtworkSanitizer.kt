@@ -28,7 +28,7 @@ object ArtworkSanitizer {
 
     private val canonicalThumbByTitle = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    private fun artworkQualityScore(url: String): Int {
+    internal fun artworkQualityScore(url: String): Int {
         val lower = url.lowercase()
         var score = 0
         when {

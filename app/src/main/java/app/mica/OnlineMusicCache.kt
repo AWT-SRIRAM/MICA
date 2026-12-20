@@ -10,7 +10,7 @@ import org.json.JSONObject
  * Enables instant 0ms tab switching without repeated network fetches.
  */
 object OnlineMusicCache {
-    private const val PREFS_KEY = "online_music_cache_v4"
+    private const val PREFS_KEY = "online_music_cache_v5"
     private const val TTL_MS = 2 * 3600 * 1000L // 2 hours
     private val memoryCache = LruCache<String, Pair<List<YtTrack>, Long>>(30)
 
@@ -37,13 +37,15 @@ object OnlineMusicCache {
                 val o = arr.optJSONObject(i) ?: continue
                 val art = o.optString("artist", "")
                 if (art.isBlank() || art.equals("Unknown", true) || art.startsWith("{") || art.startsWith("[")) return null // Stale entry with missing/raw artist
+                val id = o.optString("id", "")
+                val title = o.optString("title", "")
                 tracks.add(
                     YtTrack(
-                        videoId = o.optString("id", ""),
-                        title = o.optString("title", ""),
+                        videoId = id,
+                        title = title,
                         artist = art,
                         durationText = o.optString("dur", ""),
-                        thumbUrl = o.optString("thumb", ""),
+                        thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(o.optString("thumb", ""), id, trackTitle = title),
                         directStreamUrl = o.optString("stream", "")
                     )
                 )

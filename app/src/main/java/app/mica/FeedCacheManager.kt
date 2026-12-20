@@ -155,7 +155,8 @@ object FeedCacheManager {
                     it.title.contains("Deewaniyat", true) ||
                     it.artist.contains("Dhanda", true) ||
                     YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) ||
-                    !YtMusicClient.isPreferredLanguageTrack(it, "Tamil")
+                    !YtMusicClient.isPreferredLanguageTrack(it, "Tamil") ||
+                    ArtworkSanitizer.artworkQualityScore(it.thumbUrl) < 0
             }
             if (hits.isNotEmpty() && !hasNonTamilSpam) {
                 _cachedTopHits.value = hits
@@ -205,7 +206,7 @@ object FeedCacheManager {
         put("title", title)
         put("artist", artist)
         put("durationText", durationText)
-        put("thumbUrl", ArtworkSanitizer.resolveUniqueTrackThumb(thumbUrl, videoId, knownArtistAvatars))
+        put("thumbUrl", ArtworkSanitizer.resolveUniqueTrackThumb(thumbUrl, videoId, knownArtistAvatars, trackTitle = title))
         put("directStreamUrl", directStreamUrl)
     }
 
@@ -217,6 +218,7 @@ object FeedCacheManager {
             obj.optString("thumbUrl", ""),
             vid,
             knownArtistAvatars,
+            trackTitle = title,
         )
         return YtTrack(
             videoId = vid,
@@ -323,16 +325,22 @@ object FeedCacheManager {
     }
 
     fun List<YtTrack>.deduplicated(): List<YtTrack> {
-        val seenTitles = mutableSetOf<String>()
+        val candidates = filterNot { isLikelyPodcastOrEpisode(it) }
+        val bestByTitle = LinkedHashMap<String, YtTrack>()
+        for (track in candidates) {
+            val norm = normalizeTrackTitle(track.title)
+            val key = norm.ifBlank { track.videoId }
+            val existing = bestByTitle[key]
+            if (existing == null || ArtworkSanitizer.artworkQualityScore(track.thumbUrl) > ArtworkSanitizer.artworkQualityScore(existing.thumbUrl)) {
+                bestByTitle[key] = track
+            }
+        }
         val seenVids = mutableSetOf<String>()
         val seenThumbs = mutableSetOf<String>()
-        return filter { track ->
-            if (isLikelyPodcastOrEpisode(track)) return@filter false
-            val norm = normalizeTrackTitle(track.title)
+        return bestByTitle.values.filter { track ->
             val thumbKey = track.thumbUrl.trim().lowercase()
             val thumbUnique = thumbKey.isBlank() || seenThumbs.add(thumbKey)
-            val isUnique = (norm.isBlank() || seenTitles.add(norm)) && seenVids.add(track.videoId) && thumbUnique
-            isUnique
+            seenVids.add(track.videoId) && thumbUnique
         }
     }
 }

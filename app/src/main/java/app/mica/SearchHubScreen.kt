@@ -223,7 +223,7 @@ fun SearchHubScreen(
                                     videoId = "saavn_${s.id}",
                                     title = s.title,
                                     artist = s.artist,
-                                    thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}"),
+                                    thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}", trackTitle = s.title),
                                     directStreamUrl = s.streamUrl,
                                     language = s.language
                                 )
@@ -240,7 +240,7 @@ fun SearchHubScreen(
                                     videoId = "saavn_${s.id}",
                                     title = s.title,
                                     artist = s.artist,
-                                    thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}"),
+                                    thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}", trackTitle = s.title),
                                     directStreamUrl = s.streamUrl,
                                     language = s.language
                                 )
