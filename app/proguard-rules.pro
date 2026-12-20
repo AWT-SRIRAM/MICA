@@ -26,9 +26,9 @@
 # Keep Mica Android components, services, receivers, and widgets referenced by Manifest / reflection
 -keep class app.mica.PlaybackService { *; }
 -keep class app.mica.MicaMediaLibraryService { *; }
+-keep class app.mica.MicaQuickPlayTileService { *; }
 -keep class app.mica.MicaMedia3MusicEngine { *; }
 -keep class app.mica.BitPerfectAudioController { *; }
--keep class app.mica.MediaButtonReceiver { *; }
 -keep class app.mica.MicaMusicWidgetProvider { *; }
 -keep class app.mica.MainActivity { *; }
 -keep class app.mica.SavedMedia { *; }
@@ -47,6 +47,7 @@
 
 # Preserve line numbers for readable crash reports
 -keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 -keepattributes *Annotation*
 -keepattributes Signature
 -keepattributes EnclosingMethod
