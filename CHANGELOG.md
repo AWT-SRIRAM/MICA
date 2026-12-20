@@ -2,6 +2,14 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.50
+- **Fresh Movie OST Covers**: Reset stale cached thumbnails (`online_music_cache_v5`), invalidated cached feeds with compilation covers, ranked duplicate tracks by official OST quality score, and matched canonical artwork across Home, Search, and YouTube Music
+- **MICA Quick Settings Tile**: Renamed the Control Center cold-start tile label to **MICA**
+
+## v1.1.0.49
+- **1-Tap Control Center Cold Start**: Added the **MICA** Quick Settings tile to resume playback with one tap from Control Center even when the app is swiped out of Recents
+- **Cleaner Covers & R8 Rules**: Filtered `on-repeat` compilation albums (fixes *Aeroplane*), kept the Quick Settings tile in ProGuard, and cleaned up crash report file names
+
 ## v1.1.0.48
 - **Official Media3 MediaButtonReceiver**: Registered `androidx.media3.session.MediaButtonReceiver` and forwarded media button key events straight to `PlaybackService` for reliable cold-start playback resumption
 - **Better Movie OST Covers**: Filtered out `patriotic`, `kollywood-`, `-songs-20`, and mood compilation albums so official covers win (fixes *Raavana Mavandaa* & *Aeroplane*)
