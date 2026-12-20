@@ -2,6 +2,11 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.47
+- **No Auto-Skip on Weak Network**: Retries the current song on mid-stream drops and pauses cleanly instead of chain-skipping your queue
+- **Better Movie OST Covers**: Official 500×500 movie soundtrack covers now replace compilation or wrong first-loaded thumbnails
+- **Keep Media3 Session on Swipe**: Keeps the paused audio session anchored when swiping Mica out of Recents so Control Center resumes Mica instead of Spotify
+
 ## v1.1.0.46
 - **Single Media3 Session**: Retired the duplicate legacy `MediaSessionCompat` and synced live LibVLC track metadata, artwork, position, and play state into `MicaMediaLibraryService` for reliable cold-start playback resumption
 
