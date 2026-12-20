@@ -3898,13 +3898,16 @@ class PlaybackService : MediaBrowserServiceCompat() {
         scope.launch(Dispatchers.IO) { Store.db(this@PlaybackService).dao().save(row) }
     }
 
-    private fun action(action: String) =
-        PendingIntent.getService(
-            this,
-            action.hashCode(),
-            Intent(this, PlaybackService::class.java).setAction(action),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+    private fun action(action: String): PendingIntent {
+        val intent = Intent(this, PlaybackService::class.java).setAction(action)
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val needsForeground = action == "play" || action == "toggle" || action == "next" || action == "previous"
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && needsForeground) {
+            PendingIntent.getForegroundService(this, action.hashCode(), intent, flags)
+        } else {
+            PendingIntent.getService(this, action.hashCode(), intent, flags)
+        }
+    }
 
     private fun scaleForNotification(source: Bitmap): Bitmap {
         val maxDim = 256
