@@ -8,10 +8,10 @@ import androidx.compose.animation.core.spring
  * per-frame recompositions.
  */
 object MicaMotion {
-    // Effortless liquid dock pill glide (snappy, gentle settle, stays inside bar)
+    // Effortless bouncy liquid dock pill glide (matches web cubic-bezier(0.34, 1.56, 0.64, 1))
     val LiquidSpring = spring<Float>(
-        dampingRatio = 0.72f,
-        stiffness = 380f,
+        dampingRatio = 0.56f,
+        stiffness = 400f,
         visibilityThreshold = 0.001f,
     )
 
