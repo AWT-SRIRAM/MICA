@@ -231,12 +231,14 @@ object CloudLibrarySync {
             for (h in dao.history().take(100)) {
                 if (!isSyncableUri(h.uri)) continue
                 val key = trackKey(h.uri, h.title)
+                val artMeta = TrackArtworkStore.findMeta(context, h.uri, h.title)
                 historyJson.put(key, JSONObject().apply {
                     put("track", JSONObject().apply {
                         put("id", h.uri)
-                        put("provider", "youtube")
+                        put("provider", if (h.uri.startsWith("saavn_") || h.uri.contains("saavn")) "jiosaavn" else "youtube")
                         put("title", h.title)
-                        put("artist", "MICA")
+                        put("artist", artMeta?.artist?.takeIf { it.isNotBlank() } ?: "MICA")
+                        put("artworkUrl", artMeta?.thumbUrl ?: "")
                         put("durationSec", 0)
                         put("streamUrl", h.uri)
                     })
