@@ -344,8 +344,9 @@ class CrystalUpgradeTest {
         assertEquals(AppThemeMode.DARK, AppThemeMode.fromStorage("dark", legacyGlassEnabled = true))
         assertEquals(AppThemeMode.DARK_LIQUID_GLASS, AppThemeMode.fromStorage("liquid_glass", legacyGlassEnabled = false))
         assertEquals(AppThemeMode.DARK_LIQUID_GLASS, AppThemeMode.fromStorage("dark_liquid_glass", legacyGlassEnabled = false))
-        assertEquals(AppThemeMode.WHITE_LIQUID_GLASS, AppThemeMode.fromStorage("white_liquid_glass", legacyGlassEnabled = false))
-        assertEquals(AppThemeMode.WHITE_LIQUID_GLASS, AppThemeMode.fromStorage("light_glass", legacyGlassEnabled = false))
+        assertEquals(AppThemeMode.IOS_LIQUID_GLASS, AppThemeMode.fromStorage("white_liquid_glass", legacyGlassEnabled = false))
+        assertEquals(AppThemeMode.IOS_LIQUID_GLASS, AppThemeMode.fromStorage("light_glass", legacyGlassEnabled = false))
+        assertEquals(AppThemeMode.IOS_LIQUID_GLASS, AppThemeMode.fromStorage("ios_liquid_glass", legacyGlassEnabled = false))
     }
 
     @Test
