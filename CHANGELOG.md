@@ -2,6 +2,9 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.46
+- **Single Media3 Session**: Retired the duplicate legacy `MediaSessionCompat` and synced live LibVLC track metadata, artwork, position, and play state into `MicaMediaLibraryService` for reliable cold-start playback resumption
+
 ## v1.1.0.45
 - **Framed App Icon**: Added the `#7DD3FC → #818CF8 → #F43F5E` intro gradient border ring around the launcher icon
 - **Light Mode Dock Fix**: Fixed the bottom dock turning dark in Light mode (now crisp white with `#E2E8F0` border)
