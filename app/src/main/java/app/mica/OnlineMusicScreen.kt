@@ -670,7 +670,7 @@ fun OnlineMusicScreen(
                         "$primaryLang Trending Viral Songs 2026",
                         "$primaryLang Blockbuster Hit Songs",
                     ).distinct()
-                    val jioPageDefs = (2..3).map { pageNum ->
+                    val jioPageDefs = (2..4).map { pageNum ->
                         async {
                             runCatching {
                                 JioSaavnClient.searchSongs(q, page = pageNum).map { s ->
@@ -678,7 +678,7 @@ fun OnlineMusicScreen(
                                         videoId = "saavn_${s.id}",
                                         title = s.title,
                                         artist = s.artist,
-                                        thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}"),
+                                        thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}", trackTitle = s.title),
                                         directStreamUrl = s.streamUrl,
                                         language = s.language,
                                     )
@@ -695,7 +695,7 @@ fun OnlineMusicScreen(
                                         videoId = "saavn_${s.id}",
                                         title = s.title,
                                         artist = s.artist,
-                                        thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}"),
+                                        thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}", trackTitle = s.title),
                                         directStreamUrl = s.streamUrl,
                                         language = s.language,
                                     )
@@ -711,14 +711,28 @@ fun OnlineMusicScreen(
                         }
                     }
                     val extra = mutableListOf<YtTrack>()
+                    val unfilteredFallback = mutableListOf<YtTrack>()
                     extra += results
                     jioPageDefs.awaitAll().forEach { page ->
-                        extra += page.filter { YtMusicClient.isPreferredLanguageTrack(it, primaryLang) }
+                        val clean = page.filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
+                        extra += clean.filter { YtMusicClient.isPreferredLanguageTrack(it, primaryLang) }
+                        unfilteredFallback += clean
                     }
                     topUpDefs.awaitAll().forEach { batch ->
-                        extra += batch.filter { YtMusicClient.isPreferredLanguageTrack(it, primaryLang) }
+                        val clean = batch.filterNot { YtMusicClient.isLongMixOrJukebox(it.title, it.durationText, it.artist) }
+                        extra += clean.filter { YtMusicClient.isPreferredLanguageTrack(it, primaryLang) }
+                        unfilteredFallback += clean
                     }
-                    results = FeedCacheManager.run { extra.deduplicated() }.take(desiredCount)
+                    var merged = FeedCacheManager.run { extra.deduplicated() }
+                    // Backfill remaining slots for Top 50 so chart never stops at 19-27 songs
+                    if (merged.size < desiredCount && unfilteredFallback.isNotEmpty()) {
+                        merged = FeedCacheManager.run { (merged + unfilteredFallback).deduplicated() }
+                    }
+                    if (merged.size < desiredCount && desiredCount >= 50) {
+                        val curated = FeedCacheManager.cachedTopHits.value + FeedCacheManager.defaultCuratedHits()
+                        merged = FeedCacheManager.run { (merged + curated).deduplicated() }
+                    }
+                    results = merged.take(desiredCount)
                 }
                 if (results.isEmpty()) {
                     val altHits = runCatching { AltMusicEngineClient.searchTracks(q) }.getOrDefault(emptyList())
