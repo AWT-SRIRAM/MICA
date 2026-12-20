@@ -2,7 +2,7 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
-## Unreleased (Next: v1.1.0.44)
+## v1.1.0.44
 - **Liquid Glass (iOS) Theme**: Replaced White Liquid Glass with a cleaner Apple-style `#F2F2F7` Liquid Glass theme, soft shadows, hairline borders, and `#007AFF` accent
 - **Smoother Motion Everywhere**: Added spring press feedback, jelly Play/Pause button bounce, velocity-based player swipe dismiss, directional tab slides, blooming 3-dot menus, and smooth list reordering
 - **Top 50 Fix**: Top Hits now reliably fills all 50 songs instead of stopping at 19–27
