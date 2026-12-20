@@ -615,9 +615,11 @@ fun Modifier.liquidGlassSurface(
                 shape = shape,
             )
     } else {
+        val resolvedFallback = if (isLight && fallbackColor == Color(0xFF101216)) Color.White else fallbackColor
+        val resolvedBorder = if (isLight && fallbackBorderColor == Color.White.copy(alpha = 0.14f)) Color(0xFFE2E8F0) else fallbackBorderColor
         this
-            .background(fallbackColor, shape)
-            .border(width = 0.9.dp, color = fallbackBorderColor, shape = shape)
+            .background(resolvedFallback, shape)
+            .border(width = 0.9.dp, color = resolvedBorder, shape = shape)
     }
 }
 

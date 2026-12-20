@@ -3196,6 +3196,8 @@ private fun LibraryHome(
                         enabled = glassEnabled,
                         shape = dockShape,
                         tint = if (palette.isLight) Color(0xEBFFFFFF) else Color(0xDF0C1524),
+                        fallbackColor = if (palette.isLight) Color.White else Color(0xFF101216),
+                        fallbackBorderColor = if (palette.isLight) Color(0xFFE2E8F0) else Color.White.copy(alpha = 0.14f),
                         blurRadius = 8.dp,
                         refractionHeight = 3.dp,
                         refractionAmount = 4.dp,
