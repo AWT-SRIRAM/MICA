@@ -56,46 +56,35 @@ Simple, easy-to-read release notes for every MICA update.
 - **Progress & Playback**: Added speech timing, live transcribe progress, clean `1.0x` audio, and playlist/PiP fixes
 
 ## v1.1.0.30
-- **Upgraded ASR Subtitle Pipeline**: Added repetition-loop and outro hallucination filtering in `AutoSubEngine` and `SpeechToTextClient`, `0.55s` pause / `5.5s` max cue segmentation, `36`-char balanced wrapping (`34` Tamil / `18` CJK), natural line-2 casing, and `1920x1080` styled `.ass` output
-- **Unique Audio Feed Thumbnails**: Deduplicated `thumbUrl` across Audio Home feeds in `FeedCacheManager` so compilation covers don't repeat across rows
-- **Full-Bleed Music Player Artwork**: Automatically trims baked-in top/bottom letterbox black bars from loaded artwork in `MusicPlayer`
+- Upgraded subtitle timing, line wrapping, and styled `.ass` output
+- Deduplicated audio feed covers and trimmed black bars in the player
 
 ## v1.1.0.29
-- **Fixed Liked Songs Bulk-Wipe Bug**: Fixed `CloudLibrarySync` key-mismatch (`jiosaavn:` vs `meta:`) and added base-title + empty-local safeguards so syncing on Android never wipes liked songs to `0`
+- Fixed a sync bug that could wipe Liked Songs to `0`
 
 ## v1.1.0.28
-- **Cross-Device Sync Parity**: Added multi-provider URI resolution (`jiosaavn:`, `yt:`, `ytmusic:`, `/api/`), stripped base-title cleanup, playlist deletion tombstones, and automatic background sync on app launch, foreground resume, and Library open
-- **Spotify-Grade Audio Headroom**: Added `-4 dB` preamp headroom in `AudioEffects` when EQ or Bass Boost is active to prevent loud-track clipping distortion
+- Improved cross-device sync and added audio headroom to stop clipping
 
 ## v1.1.0.27
-- **Synced Artwork & Playlists**: Cloud sync now includes track artwork URLs and artists from `TrackArtworkStore` and skips uploading empty playlists
-- **Styled `.ass` Subtitles**: Added styled `.ass` output format to the Transcribe audio-to-subtitles pipeline
-- **Cleaner Video Player Gestures**: Single-tap toggles the timeline bar instead of double-tap ±10s seek
+- Synced artwork with playlists, added `.ass` export, and simplified video taps
 
 ## v1.1.0.26
-- **Instant Liked Songs & Unlikes**: Immediately refreshes `YourLibraryScreen` Liked Songs on unlike and cloud sync
-- **Polished Cross-Device Sync Card**: Matches `Languages` and `Themes` smooth expand/collapse animation, toggles only on the arrow without touch-bar ripples, and removes stale Liked/Playlists counters from Settings
-- **Search Footer Fix**: Adjusted `SearchHubScreen` spacing and bottom padding so the `CREATED BY SRIRAM S` footer clears the dock cleanly
+- Instant Liked Songs refresh and smoother Settings sync card
 
 ## v1.1.0.23
-- Cross-Device Library Sync: Link Liked Songs, Custom Playlists, and Recently Played tracks across Android, Web, and Windows PC with a single username
-- Pure-Black Launcher Icon: Regenerated all 16 launcher and app icon assets with zero grey haze in the V-notch
-- Accurate Version Reporting: Synced Settings version and CI release tags automatically
+- Cross-device Library sync, pure-black app icon, and synced version display
 
 ## v1.1.0.21
-- Silky Zero-Touch-Mark Dock: Tuned the bottom Crystal Dock to glide smoothly like the Web player with zero tap flash or touch mark
-- Frosted Local Video Player Bar: Updated the local video player dock with smooth fade/slide transitions, a circular Play/Pause pill ring, zero tap ripples, and all original player icons retained
-- Pure-Black Crystal M Logo: Cleaned the V-notch and inner leg gaps of the MICA app icon to pure #000000 with zero grey haze
+- Smoother Crystal Dock glide and frosted local video player bar
 
 ## v1.1.0.20
-- Fluid Liquid Glass Dock & Creator Footer: Added fluid Liquid Glass dock spring physics and CREATED BY SRIRAM S footer across Search, Music, and Library
+- Added Liquid Glass dock spring motion and creator footer
 
 ## v1.1.0.18
-- **Like Playlists**: Tap the heart on any online playlist to save its songs and cover art straight to your Library
-- **Smart Back Navigation**: Press Back to step through your open tabs, then press Back twice on the home screen to exit while keeping music playing
+- Like online playlists and step back cleanly through tabs
 
 ## v1.1.0.17
-- **Trending Shortcut**: Tapping Trending Hits in Library jumps straight to the Trending music feed
+- Trending Hits shortcut in Library
 - **Cleaner Tabs & Audio**: Removed extra clutter in Video Folders and Library, and hid WhatsApp voice notes and call recordings from your music list
 - **Smoother Bottom Bar**: Upgraded dock animations and single-step Back gestures across every screen
 

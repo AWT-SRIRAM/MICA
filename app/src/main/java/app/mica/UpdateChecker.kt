@@ -50,25 +50,42 @@ object UpdateChecker {
                 if (t.startsWith("#")) t.trimStart('#', ' ') else t
             }
         val hasHeaders = lines.any { versionHeaderRegex.matches(it.trim()) }
-        if (!hasHeaders) return lines.joinToString("\n").trim()
+        val bulletLines = mutableListOf<String>()
+        val newerVersions = mutableListOf<String>()
 
-        val out = mutableListOf<String>()
-        var includeCurrentSection = false
-        for (line in lines) {
-            val trimmed = line.trim()
-            val match = versionHeaderRegex.matchEntire(trimmed)
-            if (match != null) {
-                val verToken = match.groupValues[1].trim().split(' ').firstOrNull().orEmpty()
-                includeCurrentSection = isNewerVersion(verToken, currentVer)
-                if (includeCurrentSection) {
-                    if (out.isNotEmpty()) out.add("")
-                    out.add(verToken)
+        if (!hasHeaders) {
+            bulletLines += lines.filter { it.isNotBlank() }
+        } else {
+            var includeCurrentSection = false
+            for (line in lines) {
+                val trimmed = line.trim()
+                val match = versionHeaderRegex.matchEntire(trimmed)
+                if (match != null) {
+                    val verToken = match.groupValues[1].trim().split(' ').firstOrNull().orEmpty()
+                    includeCurrentSection = isNewerVersion(verToken, currentVer)
+                    if (includeCurrentSection && verToken.isNotBlank()) newerVersions.add(verToken)
+                } else if (includeCurrentSection && trimmed.isNotBlank()) {
+                    bulletLines.add(trimmed)
                 }
-            } else if (includeCurrentSection && trimmed.isNotBlank()) {
-                out.add(trimmed)
             }
         }
-        return if (out.isNotEmpty()) out.joinToString("\n").trim() else lines.joinToString("\n").trim()
+
+        // Summarize all missed versions into a clean 5-7 line update preview.
+        val deduped = linkedSetOf<String>()
+        for (raw in bulletLines) {
+            val cleaned = raw.trimStart('-', '*', '•', ' ').trim()
+            if (cleaned.isBlank()) continue
+            val compact = if (cleaned.length > 96) cleaned.take(93).trimEnd() + "…" else cleaned
+            deduped.add("• $compact")
+            if (deduped.size >= 6) break
+        }
+        if (deduped.isEmpty()) return ""
+        return if (newerVersions.size > 1) {
+            val fromLabel = currentVer.trim().trimStart('v', 'V').ifBlank { "previous" }
+            "Highlights since v$fromLabel:\n" + deduped.joinToString("\n")
+        } else {
+            deduped.joinToString("\n")
+        }
     }
 
     private fun fetchReleaseJson(urlStr: String): Pair<Int, JSONObject?> {
