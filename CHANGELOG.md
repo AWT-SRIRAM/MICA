@@ -3,46 +3,45 @@
 Simple, easy-to-read release notes for every MICA update.
 
 ## v1.1.0.60
-- **Faster Local Video Startup**: Lowered local `:file-caching` to `300ms` (keeping `2500ms` for online streams) and kept `SurfaceView` alive across normal screen-off/on wakes to eliminate the multi-second black screen delay
+- Faster local video startup with less black screen delay on unlock
 
 ## v1.1.0.59
-- **Pause Local Video on Screen-Off**: Immediately pauses and saves local video position on `ACTION_SCREEN_OFF` / `onStop()` before the surface tears down — stopping background lag, stutter, and buffering while keeping the **Music Player** playing uninterrupted
-- **Clean Wake Recovery**: Skips the `Vout` hard-restart watchdog when a video is cleanly paused
+- Local videos now pause when you turn off the screen
+- Music keeps playing normally with the screen off
 
 ## v1.1.0.58
-- **Smoother Movie Playback**: Raised LibVLC cache buffers (`1500ms` local/live, `2500ms` video streams), enabled `--drop-late-frames` & `--skip-frames`, and added `--no-stats`
-- **Background Wake Lock**: Added `PARTIAL_WAKE_LOCK` (`Mica::PlaybackWakeLock`) while playing so playback stays alive when the screen turns off
+- Smoother movie playback with better buffering
+- Improved background playback reliability
 
 ## v1.1.0.57
-- **Permanent Screen-Off Video Fix**: Switched default video output to `SurfaceView` (with one-time migration for existing installs), recreated a fresh `VLCVideoLayout` + `Surface` on every wake, and added an 800ms `Vout` recovery watchdog
+- Fixed black screen when returning to video playback
 
 ## v1.1.0.56
-- **Categorized Compilation Cover Filters**: Added strict & title-guarded compilation regexes (decade/retro, anthologies, charts/seasonal, format collages)
-- **YouTube Music Fallback & Cache v2**: Falls back to YouTube Music ATV square covers (`w544-h544`) when JioSaavn only has compilations, and bumped `TrackArtworkStore` to `v2`
+- Better official movie and single song covers
+- Added YouTube Music cover fallback
 
 ## v1.1.0.55
-- **TextureView Screen-On Fix**: Fixed `resumeVideoSurface()` looking up `surface_video` when `use_texture_view` was enabled, and waited on a one-shot `SurfaceTextureListener` before re-attaching LibVLC
+- Improved video resume after turning the screen back on
 
 ## v1.1.0.54
-- **Smart OST Cover Matching**: Matches movie name (`From "X"`), single title, and oldest release year so official movie/single covers win over compilation albums automatically
-- **iOS 26 Motion Polish**: Faster zero-recomposition dock bar with 2-end rubber-band overscroll, smoked 3-dot menu bloom (no thin white flash), and instant spring intro
-- **Screen-Off Video Fix**: Flushes `MediaCodec` keyframe and updates video surfaces on screen-on so video never stays black while audio plays
-- **Playlist Rename Sync Fix**: Sends `deletedAt` tombstones when renaming or unliking playlists so the old name never comes back as a duplicate
-- **Local Video Thumbnail Guard**: Keeps Spotify and audio cover caches strictly on audio items so local video thumbnails always use their real frame
+- Smarter official song cover matching
+- Smoother dock bar with bounce at both ends
+- Cleaner 3-dot menu animation and faster intro
+- Fixed duplicate playlists after renaming
+- Fixed local video thumbnails
 
 ## v1.1.0.53
-- **Automatic Movie OST Covers**: Automatically replaces compilation-collage thumbnails (like *Tamil on Repeat*, *Kollywood Patriotic*, *Love Notes*, and *The Indie Isai*) with real official movie OST / single covers across feed rows, mini-player, full player, and lockscreen notification
-- **Faster & Safer Artwork Lookup**: Capped background lookups to 3 at a time with negative caching, `title::artist` keys, and a rapid-skip race guard
+- Auto-replaces playlist collage covers with official song art
 
 ## v1.1.0.52
-- **Auto-Verified Share Links**: Added `android:autoVerify="true"` and `.well-known/assetlinks.json` for seamless App Links support
-- **Redesigned GitHub Pages**: Minimal Liquid Glass landing page featuring the framed MICA logo and direct Web/APK links
+- Redesigned GitHub page with the MICA logo
+- Added automatic app link support
 
 ## v1.1.0.51
-- **Separate Libraries per Username**: Switching sync usernames now loads only that account's songs instead of merging the previous username's library into it
-- **Redesigned MICA Tile**: New rounded squircle Play icon with live **Playing / Tap to play** subtitle in Control Center
-- **Fixed Missing Tracks & Covers**: Penalized `Think Indie` label releases so movie OST covers (like *Aeroplane*) win cleanly, and stopped hiding distinct songs that share a movie cover
-- **Language-Locked Playback**: Locked Auto-Queue, Recommend, and Personalized mixes to the language(s) selected on your music bar
+- Separate libraries for each sync username
+- New rounded **MICA** Control Center tile
+- Fixed missing songs that share the same movie cover
+- Music bar language now filters recommendations and queue
 
 ## v1.1.0.50
 - **Fresh Movie OST Covers**: Reset stale cached thumbnails (`online_music_cache_v5`), invalidated cached feeds with compilation covers, ranked duplicate tracks by official OST quality score, and matched canonical artwork across Home, Search, and YouTube Music
