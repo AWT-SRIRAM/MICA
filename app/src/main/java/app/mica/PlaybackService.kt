@@ -252,7 +252,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         audioEffects.apply(player, settings)
         applyVolume()
         bindPlayerEvents()
-        val useTexture = Store.prefs(this).getBoolean("use_texture_view", true)
+        val useTexture = Store.prefs(this).getBoolean("use_texture_view", false)
         videoLayout?.takeIf { !surfaceSuspended }?.let {
             player.attachViews(it, null, true, useTexture)
             it.findViewById<android.view.SurfaceView>(org.videolan.R.id.surface_subtitles)?.apply {
@@ -754,8 +754,45 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
     private var surfaceSuspended = false
     private var wasVideoEnabledBeforeStop = false
+    @Volatile private var lastVoutCount = 0
+    private var voutWatchdogJob: Job? = null
     private var surfaceHolderCallback: android.view.SurfaceHolder.Callback? = null
     private var pendingSurfaceView: android.view.SurfaceView? = null
+
+    private fun startVoutWatchdog() {
+        voutWatchdogJob?.cancel()
+        if (released || surfaceSuspended || state.value.item?.audio != false) return
+        val layout = videoLayout ?: return
+        voutWatchdogJob = scope.launch {
+            delay(800L)
+            if (
+                released ||
+                surfaceSuspended ||
+                state.value.item?.audio != false ||
+                lastVoutCount > 0 ||
+                (!wasVideoEnabledBeforeStop && !player.isPlaying)
+            ) return@launch
+            withContext(Dispatchers.Main) {
+                if (released || surfaceSuspended || lastVoutCount > 0) return@withContext
+                val resumePos = nativePosition()
+                val shouldPlay = player.isPlaying || !requestedPause
+                val useTex = Store.prefs(this@PlaybackService).getBoolean("use_texture_view", false)
+                runCatching {
+                    player.stop()
+                    if (player.vlcVout.areViewsAttached()) player.detachViews()
+                    player.attachViews(layout, null, true, useTex)
+                    if (layout.width > 0 && layout.height > 0) {
+                        player.vlcVout.setWindowSize(layout.width, layout.height)
+                    }
+                    player.updateVideoSurfaces()
+                    enforceCenterGravity(layout)
+                    if (shouldPlay) player.play()
+                    if (resumePos > 0L) player.setTime(resumePos, false)
+                    wasVideoEnabledBeforeStop = false
+                }
+            }
+        }
+    }
 
     private fun clearSurfaceCallback() {
         val cb = surfaceHolderCallback
@@ -771,6 +808,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
     fun suspendVideoSurface() {
         if (released || !videoAttached || surfaceSuspended) return
         clearSurfaceCallback()
+        voutWatchdogJob?.cancel()
         surfaceSuspended = true
         wasVideoEnabledBeforeStop = state.value.item?.audio == false && player.videoTrack >= 0
         if (wasVideoEnabledBeforeStop) {
@@ -785,7 +823,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         surfaceSuspended = false
         clearSurfaceCallback()
         val layout = videoLayout ?: return
-        val useTexture = Store.prefs(this@PlaybackService).getBoolean("use_texture_view", true)
+        val useTexture = Store.prefs(this@PlaybackService).getBoolean("use_texture_view", false)
         val textureView = if (useTexture) {
             layout.findViewById<android.view.TextureView>(org.videolan.R.id.texture_video)
         } else null
@@ -1007,8 +1045,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
         videoLayout = layout
         surfaceSuspended = false
         player.setUseOrientationFromBounds(true)
-        val useTexture = Store.prefs(this).getBoolean("use_texture_view", true)
+        val useTexture = Store.prefs(this).getBoolean("use_texture_view", false)
         player.attachViews(layout, null, true, useTexture)
+        startVoutWatchdog()
         enforceCenterGravity(layout)
         applyHighRefreshPresentation(layout)
         layout.findViewById<android.view.SurfaceView>(org.videolan.R.id.surface_subtitles)?.apply {
@@ -1471,7 +1510,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
                         refreshTracks(false)
                     }
                 MediaPlayer.Event.Vout ->
-                    if (event.voutCount > 0 && !surfaceSuspended) {
+                    if (event.voutCount.also { lastVoutCount = it } > 0 && !surfaceSuspended) {
+                        voutWatchdogJob?.cancel()
                         videoLayout?.post {
                             if (!released && !surfaceSuspended) {
                                 player.setUseOrientationFromBounds(true)
@@ -3810,7 +3850,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         audioEffects.apply(player, effectSettings.value)
         applyVolume()
         bindPlayerEvents()
-        val useTexture = Store.prefs(this).getBoolean("use_texture_view", true)
+        val useTexture = Store.prefs(this).getBoolean("use_texture_view", false)
         videoLayout?.takeIf { !surfaceSuspended }?.let {
             player.attachViews(it, null, true, useTexture)
             it.findViewById<android.view.SurfaceView>(org.videolan.R.id.surface_subtitles)?.apply {

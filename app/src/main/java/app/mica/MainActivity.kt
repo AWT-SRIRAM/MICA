@@ -635,8 +635,15 @@ class MainActivity : ComponentActivity() {
                 .putBoolean("auto_pip", true)
                 .putBoolean("background", true)
                 .putBoolean("folder_memory_enabled", true)
-                .putBoolean("use_texture_view", true)
+                .putBoolean("use_texture_view", false)
                 .putBoolean("prefs_defaults_v1109_applied", true)
+                .apply()
+        }
+        if (!appPrefs.getBoolean("prefs_surface_view_v57_migrated", false)) {
+            // Migrate existing installs off TextureView to SurfaceView for clean BufferQueue on screen-off/on
+            appPrefs.edit()
+                .putBoolean("use_texture_view", false)
+                .putBoolean("prefs_surface_view_v57_migrated", true)
                 .apply()
         }
         intent.getStringExtra("target_tab")?.let {
@@ -6076,9 +6083,35 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
             activity.restoreSystemOrientation()
         }
     }
+    val playerLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var surfaceGeneration by remember { mutableIntStateOf(0) }
+    var stoppedOnce by remember { mutableStateOf(false) }
+    DisposableEffect(playerLifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    val inPipNow = activity.inPip || activity.isInPictureInPictureMode || activity.enteringPip
+                    if (!activity.isChangingConfigurations && !inPipNow) {
+                        stoppedOnce = true
+                    }
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                    if (stoppedOnce) {
+                        stoppedOnce = false
+                        // Allocate a brand-new VLCVideoLayout + Surface/BufferQueue after screen-off/on
+                        surfaceGeneration++
+                    }
+                }
+                else -> Unit
+            }
+        }
+        playerLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { playerLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     MaterialTheme(colorScheme = playerDarkScheme) {
         CompositionLocalProvider(LocalContentColor provides Color.White) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
+        key(surfaceGeneration) {
         AndroidView(
             factory = { context ->
                 CenteredVLCVideoLayout(context).also { layout ->
@@ -6113,6 +6146,7 @@ fun PlayerScreen(activity: MainActivity, service: PlaybackService, state: Player
             update = { service.updateSubtitlePlacement(controls && !activity.inPip, activity.inPip) },
             onRelease = { layout -> service.detachVideo(layout) },
         )
+        }
         NativeSubtitleOverlay(
             service = service,
             controlsVisible = controls && !activity.inPip,
