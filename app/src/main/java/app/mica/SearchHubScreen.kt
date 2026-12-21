@@ -258,15 +258,61 @@ fun SearchHubScreen(
                     val spamRegex = Regex("""karaoke|ringtone|originally performed|by request|pristine karaoke""", RegexOption.IGNORE_CASE)
                     val cleaned = rawCombined.filterNot { spamRegex.containsMatchIn("${it.title} ${it.artist}") }
                         .ifEmpty { rawCombined }
-                    // Rank exact/prefix matches & official OST covers first
-                    val qLower = query.lowercase()
-                    val combined = cleaned.sortedByDescending { tr ->
-                        val tClean = ArtworkSanitizer.cleanTrackTitleForDisplay(tr.title).lowercase()
-                        var score = ArtworkSanitizer.artworkQualityScore(tr.thumbUrl)
-                        if (tClean == qLower) score += 100
-                        else if (tClean.startsWith(qLower)) score += 60
-                        else if (tClean.contains(qLower)) score += 30
-                        if (tr.directStreamUrl.isNotBlank()) score += 10
+
+                    // Collapse repeated letters so Tamil romanization typos ("assa kooda" vs "aasa kooda") match identically
+                    fun normFuzzy(text: String): String =
+                        ArtworkSanitizer.cleanTrackTitleForDisplay(text)
+                            .lowercase()
+                            .replace(Regex("""\(.*?\)|\[.*?\]"""), "")
+                            .replace(Regex("""[^a-z0-9\s]"""), " ")
+                            .replace(Regex("""(.)\1+"""), "$1")
+                            .replace(Regex("""\s+"""), " ")
+                            .trim()
+
+                    fun bigramSim(a: String, b: String): Double {
+                        val s1 = normFuzzy(a)
+                        val s2 = normFuzzy(b)
+                        if (s1.isEmpty() || s2.isEmpty()) return 0.0
+                        if (s1 == s2) return 1.0
+                        if (s1.length < 2 || s2.length < 2) return if (s2.contains(s1)) 0.6 else 0.0
+                        val m1 = mutableMapOf<String, Int>()
+                        for (i in 0 until s1.length - 1) {
+                            val bg = s1.substring(i, i + 2)
+                            m1[bg] = (m1[bg] ?: 0) + 1
+                        }
+                        val m2 = mutableMapOf<String, Int>()
+                        for (i in 0 until s2.length - 1) {
+                            val bg = s2.substring(i, i + 2)
+                            m2[bg] = (m2[bg] ?: 0) + 1
+                        }
+                        var matches = 0
+                        for ((bg, count) in m1) {
+                            matches += minOf(count, m2[bg] ?: 0)
+                        }
+                        return (2.0 * matches) / ((s1.length - 1) + (s2.length - 1)).coerceAtLeast(1)
+                    }
+
+                    // Deduplicate by collapsed-vowel (title + primary artist), keeping the best OST cover
+                    val bestByKey = LinkedHashMap<String, YtTrack>()
+                    for (tr in cleaned) {
+                        val aFirst = normFuzzy(tr.artist).substringBefore(" ")
+                        val key = "${normFuzzy(tr.title)}::$aFirst"
+                        val prev = bestByKey[key]
+                        if (prev == null || ArtworkSanitizer.artworkQualityScore(tr.thumbUrl) > ArtworkSanitizer.artworkQualityScore(prev.thumbUrl)) {
+                            bestByKey[key] = tr
+                        }
+                    }
+
+                    val qNorm = normFuzzy(query)
+                    val combined = bestByKey.values.sortedByDescending { tr ->
+                        val tNorm = normFuzzy(tr.title)
+                        val sim = bigramSim(query, tr.title)
+                        var score = sim * 100.0
+                        if (tNorm == qNorm) score += 80.0
+                        else if (tNorm.startsWith(qNorm)) score += 45.0
+                        else if (tNorm.contains(qNorm)) score += 20.0
+                        score += ArtworkSanitizer.artworkQualityScore(tr.thumbUrl) * 0.25
+                        if (tr.directStreamUrl.isNotBlank()) score += 8.0
                         score
                     }
                     if (combined.isNotEmpty()) combined else {

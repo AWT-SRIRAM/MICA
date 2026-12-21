@@ -130,6 +130,7 @@ object JioSaavnClient {
                 connectTimeout = 3500
                 readTimeout = 4000
                 setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                setRequestProperty("Accept-Language", "en-IN,ta-IN;q=0.9,en;q=0.8")
                 setRequestProperty("Connection", "keep-alive")
             }
 
