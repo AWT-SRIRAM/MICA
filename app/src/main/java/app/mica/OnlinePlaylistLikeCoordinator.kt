@@ -256,7 +256,8 @@ object OnlinePlaylistLikeCoordinator {
     fun syncOnLibraryRename(context: Context, oldName: String, newName: String) {
         val prefs = Store.prefs(context)
         val customSet = prefs.getStringSet(PREF_CUSTOM_PLAYLISTS, emptySet()).orEmpty().toMutableSet()
-        if (customSet.remove(oldName)) customSet.add(newName)
+        val removed = customSet.removeAll { it.equals(oldName, ignoreCase = true) }
+        if (removed) customSet.add(newName)
         val likedMap = decodeLikedRegistry(prefs.getString(PREF_LIKED_MAP, null))
         val updatedMap = renameInLikedRegistry(likedMap, oldName, newName)
         prefs.edit()

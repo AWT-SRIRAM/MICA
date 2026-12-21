@@ -1850,7 +1850,7 @@ private fun addCustomMicaPlaylist(context: Context, name: String) {
 private fun renameCustomMicaPlaylist(context: Context, oldName: String, newName: String) {
     val prefs = Store.prefs(context)
     val cur = prefs.getStringSet("custom_playlists_v1", emptySet()).orEmpty().toMutableSet()
-    if (cur.remove(oldName)) {
+    if (cur.removeAll { it.equals(oldName, ignoreCase = true) }) {
         cur.add(newName)
         prefs.edit().putStringSet("custom_playlists_v1", cur).apply()
     }
