@@ -1429,8 +1429,8 @@ fun App(activity: MainActivity) {
 
     // Fast iOS 26 intro: immediate spring entrance into MICA + Created by Sriram S (no 1.5s logo-only hold)
     var splashVisible by remember { mutableStateOf(true) }
-    val introProgress = remember { Animatable(0f) }
-    val splashAlpha = remember { Animatable(1f) }
+    val introProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+    val splashAlpha = remember { androidx.compose.animation.core.Animatable(1f) }
     LaunchedEffect(Unit) {
         introProgress.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 260f))
         delay(350L)
