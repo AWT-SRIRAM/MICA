@@ -68,6 +68,12 @@ object ArtworkSanitizer {
             lower.contains("love-notes") ||
             lower.contains("love-anthem") ||
             lower.contains("-anthems-") ||
+            lower.contains("certified-bangers") ||
+            lower.contains("-bangers") ||
+            lower.contains("this-is-") ||
+            lower.contains("tamil-classic") ||
+            lower.contains("-classics") ||
+            lower.contains("romantic-songs") ||
             lower.contains("superhits") ||
             lower.contains("kollywood-") ||
             lower.contains("tollywood-") ||
