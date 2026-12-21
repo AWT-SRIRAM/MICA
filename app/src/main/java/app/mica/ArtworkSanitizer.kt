@@ -66,6 +66,8 @@ object ArtworkSanitizer {
             lower.contains("think-indie") ||
             lower.contains("indie-isai") ||
             lower.contains("love-notes") ||
+            lower.contains("love-anthem") ||
+            lower.contains("-anthems-") ||
             lower.contains("superhits") ||
             lower.contains("kollywood-") ||
             lower.contains("tollywood-") ||
