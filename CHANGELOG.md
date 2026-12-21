@@ -2,6 +2,9 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.63
+- Fixed deleted and renamed playlists coming back after sync
+
 ## v1.1.0.62
 - Fixed renamed playlists showing up twice
 
