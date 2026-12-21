@@ -9,6 +9,9 @@ Simple, easy-to-read release notes for every MICA update.
 - **Categorized Compilation Cover Filters**: Added strict & title-guarded compilation regexes (decade/retro, anthologies, charts/seasonal, format collages)
 - **YouTube Music Fallback & Cache v2**: Falls back to YouTube Music ATV square covers (`w544-h544`) when JioSaavn only has compilations, and bumped `TrackArtworkStore` to `v2`
 
+## v1.1.0.55
+- **TextureView Screen-On Fix**: Fixed `resumeVideoSurface()` looking up `surface_video` when `use_texture_view` was enabled, and waited on a one-shot `SurfaceTextureListener` before re-attaching LibVLC
+
 ## v1.1.0.54
 - **Smart OST Cover Matching**: Matches movie name (`From "X"`), single title, and oldest release year so official movie/single covers win over compilation albums automatically
 - **iOS 26 Motion Polish**: Faster zero-recomposition dock bar with 2-end rubber-band overscroll, smoked 3-dot menu bloom (no thin white flash), and instant spring intro
