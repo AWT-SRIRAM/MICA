@@ -996,14 +996,21 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         if (!isChangingConfigurations) service?.setAppInForeground(false)
         val inPipNow = inPip || isInPictureInPictureMode || enteringPip
-        if (!isChangingConfigurations && !inPipNow) service?.suspendVideoSurface()
-        if (
+        val isVideo = service?.state?.value?.item?.audio == false
+        val isLocalVideo = isVideo && service?.state?.value?.item?.uri?.let { !PlaybackRules.isStreamUrl(it) } == true
+        // Pause local video cleanly BEFORE detaching surface when screen turns off / app leaves screen.
+        // Music player (audio == true) and PiP continue playing uninterrupted.
+        if (!isChangingConfigurations && !inPipNow && isLocalVideo) {
+            service?.pause()
+        } else if (
             !isChangingConfigurations &&
                 !inPipNow &&
-                service?.state?.value?.item?.audio != true &&
+                isVideo &&
                 !Store.prefs(this).getBoolean("background", true)
-        )
+        ) {
             service?.pause()
+        }
+        if (!isChangingConfigurations && !inPipNow) service?.suspendVideoSurface()
     }
 
     override fun onDestroy() {

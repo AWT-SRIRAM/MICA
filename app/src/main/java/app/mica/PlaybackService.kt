@@ -761,7 +761,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
     private fun startVoutWatchdog() {
         voutWatchdogJob?.cancel()
-        if (released || surfaceSuspended || state.value.item?.audio != false) return
+        if (released || surfaceSuspended || state.value.item?.audio != false || !player.isPlaying) return
         val layout = videoLayout ?: return
         voutWatchdogJob = scope.launch {
             delay(800L)
@@ -770,7 +770,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 surfaceSuspended ||
                 state.value.item?.audio != false ||
                 lastVoutCount > 0 ||
-                (!wasVideoEnabledBeforeStop && !player.isPlaying)
+                !player.isPlaying
             ) return@launch
             withContext(Dispatchers.Main) {
                 if (released || surfaceSuspended || lastVoutCount > 0) return@withContext
