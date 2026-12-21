@@ -780,11 +780,14 @@ class PlaybackService : MediaBrowserServiceCompat() {
         surfaceSuspended = false
         clearSurfaceCallback()
         val layout = videoLayout ?: return
+        val useTexture = Store.prefs(this@PlaybackService).getBoolean("use_texture_view", true)
+        val textureView = if (useTexture) {
+            layout.findViewById<android.view.TextureView>(org.videolan.R.id.texture_video)
+        } else null
         val videoSurface = layout.findViewById<android.view.SurfaceView>(org.videolan.R.id.surface_video)
 
         fun performAttachAndRedraw() {
             if (released || surfaceSuspended) return
-            val useTexture = Store.prefs(this@PlaybackService).getBoolean("use_texture_view", true)
             player.attachViews(layout, null, true, useTexture)
             runCatching { player.updateVideoSurfaces() }
             layout.findViewById<android.view.SurfaceView>(org.videolan.R.id.surface_subtitles)?.apply {
@@ -817,7 +820,23 @@ class PlaybackService : MediaBrowserServiceCompat() {
             }
         }
 
+        if (useTexture) {
+            // When use_texture_view is true (default), surface_video is null — attach directly
+            // so VLCVideoLayout binds to texture_video immediately on screen-on.
+            if (textureView == null || textureView.isAvailable) {
+                performAttachAndRedraw()
+            } else {
+                layout.post { performAttachAndRedraw() }
+            }
+            return
+        }
+
         val holder = videoSurface?.holder
+        if (holder == null) {
+            // Safety fallback: never leave the video permanently detached if SurfaceView isn't inflated
+            performAttachAndRedraw()
+            return
+        }
         val cb = object : android.view.SurfaceHolder.Callback {
             override fun surfaceCreated(h: android.view.SurfaceHolder) {
                 layout.post { performAttachAndRedraw() }
@@ -834,8 +853,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
         }
         pendingSurfaceView = videoSurface
         surfaceHolderCallback = cb
-        holder?.addCallback(cb)
-        if (holder?.surface?.isValid == true) {
+        holder.addCallback(cb)
+        if (holder.surface?.isValid == true) {
             performAttachAndRedraw()
         }
     }
