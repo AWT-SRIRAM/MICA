@@ -786,6 +786,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
             if (released || surfaceSuspended) return
             val useTexture = Store.prefs(this@PlaybackService).getBoolean("use_texture_view", true)
             player.attachViews(layout, null, true, useTexture)
+            runCatching { player.updateVideoSurfaces() }
             layout.findViewById<android.view.SurfaceView>(org.videolan.R.id.surface_subtitles)?.apply {
                 setZOrderMediaOverlay(true)
                 holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
@@ -793,17 +794,20 @@ class PlaybackService : MediaBrowserServiceCompat() {
             videoAttached = true
             layout.post {
                 if (!released && !surfaceSuspended) {
+                    runCatching { player.updateVideoSurfaces() }
                     setAspectMode(aspectMode.value, persistFolder = false)
                     updateSubtitlePlacement(controlsVisible)
                     val resumePos = nativePosition()
-                    if (player.length > 0 && player.isSeekable && !player.isPlaying) {
-                        player.setTime(resumePos, false)
+                    if (player.length > 0 && player.isSeekable && resumePos > 0L) {
+                        // Force MediaCodec keyframe flush for BOTH paused and actively playing video
+                        runCatching { player.setTime(resumePos, false) }
                     }
                 }
             }
             scope.launch {
                 delay(240)
                 if (!released && !surfaceSuspended && videoAttached && state.value.item?.audio == false) {
+                    runCatching { player.updateVideoSurfaces() }
                     if (player.length > 0 && player.isSeekable && !player.isPlaying) {
                         player.setTime(nativePosition(), false)
                     }
