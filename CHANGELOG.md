@@ -2,6 +2,10 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.58
+- **Smoother Movie Playback**: Raised LibVLC cache buffers (`1500ms` local/live, `2500ms` video streams), enabled `--drop-late-frames` & `--skip-frames`, and added `--no-stats`
+- **Background Wake Lock**: Added `PARTIAL_WAKE_LOCK` (`Mica::PlaybackWakeLock`) while playing so playback stays alive when the screen turns off
+
 ## v1.1.0.57
 - **Permanent Screen-Off Video Fix**: Switched default video output to `SurfaceView` (with one-time migration for existing installs), recreated a fresh `VLCVideoLayout` + `Surface` on every wake, and added an 800ms `Vout` recovery watchdog
 
