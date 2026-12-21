@@ -1373,7 +1373,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
             "--no-video-title-show",
             "--audio-time-stretch",
             "--aout=android_audiotrack",
-            "--file-caching=1500",
+            "--file-caching=300",
             "--network-caching=2500",
             "--live-caching=1500",
             "--http-reconnect",
@@ -2307,7 +2307,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
                                 }
                                 m.addOption(":http-user-agent=$streamUa")
                             } else {
-                                m.addOption(":file-caching=1500")
+                                m.addOption(":file-caching=300")
+                                m.addOption(":clock-jitter=0")
+                                m.addOption(":clock-synchro=0")
                             }
                             // Always set :start-time explicitly, including 0.0, so HLS never defaults to live edge
                             m.addOption(":start-time=${(start / 1000.0).coerceAtLeast(0.0)}")
