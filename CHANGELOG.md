@@ -2,6 +2,10 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.59
+- **Pause Local Video on Screen-Off**: Immediately pauses and saves local video position on `ACTION_SCREEN_OFF` / `onStop()` before the surface tears down — stopping background lag, stutter, and buffering while keeping the **Music Player** playing uninterrupted
+- **Clean Wake Recovery**: Skips the `Vout` hard-restart watchdog when a video is cleanly paused
+
 ## v1.1.0.58
 - **Smoother Movie Playback**: Raised LibVLC cache buffers (`1500ms` local/live, `2500ms` video streams), enabled `--drop-late-frames` & `--skip-frames`, and added `--no-stats`
 - **Background Wake Lock**: Added `PARTIAL_WAKE_LOCK` (`Mica::PlaybackWakeLock`) while playing so playback stays alive when the screen turns off
