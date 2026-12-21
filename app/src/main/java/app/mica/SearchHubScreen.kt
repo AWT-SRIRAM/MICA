@@ -223,7 +223,7 @@ fun SearchHubScreen(
                                     videoId = "saavn_${s.id}",
                                     title = s.title,
                                     artist = s.artist,
-                                    thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}", trackTitle = s.title),
+                                    thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}", trackTitle = s.title, artist = s.artist),
                                     directStreamUrl = s.streamUrl,
                                     language = s.language
                                 )
@@ -240,7 +240,7 @@ fun SearchHubScreen(
                                     videoId = "saavn_${s.id}",
                                     title = s.title,
                                     artist = s.artist,
-                                    thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}", trackTitle = s.title),
+                                    thumbUrl = ArtworkSanitizer.resolveUniqueTrackThumb(s.thumbUrl, "saavn_${s.id}", trackTitle = s.title, artist = s.artist),
                                     directStreamUrl = s.streamUrl,
                                     language = s.language
                                 )
@@ -254,7 +254,21 @@ fun SearchHubScreen(
                     val ytLang = ytLangDef.await()
                     val jioRaw = jioRawDef.await()
                     val ytRaw = ytRawDef.await()
-                    val combined = (jioLang + ytLang + jioRaw + ytRaw).distinctBy { it.videoId }
+                    val rawCombined = (jioLang + jioRaw + ytLang + ytRaw).distinctBy { it.videoId }
+                    val spamRegex = Regex("""karaoke|ringtone|originally performed|by request|pristine karaoke""", RegexOption.IGNORE_CASE)
+                    val cleaned = rawCombined.filterNot { spamRegex.containsMatchIn("${it.title} ${it.artist}") }
+                        .ifEmpty { rawCombined }
+                    // Rank exact/prefix matches & official OST covers first
+                    val qLower = query.lowercase()
+                    val combined = cleaned.sortedByDescending { tr ->
+                        val tClean = ArtworkSanitizer.cleanTrackTitleForDisplay(tr.title).lowercase()
+                        var score = ArtworkSanitizer.artworkQualityScore(tr.thumbUrl)
+                        if (tClean == qLower) score += 100
+                        else if (tClean.startsWith(qLower)) score += 60
+                        else if (tClean.contains(qLower)) score += 30
+                        if (tr.directStreamUrl.isNotBlank()) score += 10
+                        score
+                    }
                     if (combined.isNotEmpty()) combined else {
                         // Gemini Preference Recommendations Fallback
                         val geminiRecs = GeminiRecommender.recommendMusicQueries(context, emptyList(), preferredLanguage = "Tamil", mood = query)
@@ -558,9 +572,11 @@ fun SearchHubScreen(
                                                 audio = true,
                                                 thumbUri = resolved.hdThumbUrl.ifBlank { track.thumbUrl },
                                                 folder = "Search Results",
-                                                streamUserAgent = resolved.userAgent
+                                                streamUserAgent = resolved.userAgent,
+                                                sourceVideoId = track.videoId,
                                             )
                                             service.open(listOf(item), item, autoPlay = true)
+                                            service.triggerAutoQueueIfNeeded(item)
                                             activity.showPlayer = true
                                         } else {
                                             Toast.makeText(context, "Could not stream audio track", Toast.LENGTH_SHORT).show()
@@ -571,7 +587,17 @@ fun SearchHubScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            val thumbBitmap = rememberRemoteBitmap(track.thumbUrl)
+                            val baseThumb = remember(track.videoId, track.thumbUrl, track.title, track.artist) {
+                                ArtworkSanitizer.resolveUniqueTrackThumb(track.thumbUrl, track.videoId, trackTitle = track.title, artist = track.artist)
+                            }
+                            var upgradedThumb by remember(track.videoId, track.title) { mutableStateOf<String?>(null) }
+                            LaunchedEffect(baseThumb, track.title, track.artist) {
+                                if (ArtworkSanitizer.isCompilationArtworkUrl(baseThumb, track.title)) {
+                                    val better = ArtworkSanitizer.fetchOfficialOstThumb(track.title, track.artist, baseThumb)
+                                    if (better != null) upgradedThumb = better
+                                }
+                            }
+                            val thumbBitmap = rememberRemoteBitmap(upgradedThumb ?: baseThumb)
                             Box(
                                 modifier = Modifier
                                     .size(52.dp)
@@ -593,7 +619,7 @@ fun SearchHubScreen(
 
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    track.title,
+                                    ArtworkSanitizer.cleanTrackTitleForDisplay(track.title),
                                     color = palette.textPrimary,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
