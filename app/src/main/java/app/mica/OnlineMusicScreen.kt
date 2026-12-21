@@ -2342,7 +2342,7 @@ private fun OnlineTrackRow(
         }
         var upgradedThumb by remember(track.videoId, track.title) { mutableStateOf<String?>(null) }
         LaunchedEffect(baseThumb, track.title, track.artist) {
-            if (ArtworkSanitizer.isCompilationArtworkUrl(baseThumb)) {
+            if (ArtworkSanitizer.isCompilationArtworkUrl(baseThumb, track.title)) {
                 val better = ArtworkSanitizer.fetchOfficialOstThumb(track.title, track.artist, baseThumb)
                 if (better != null) upgradedThumb = better
             }

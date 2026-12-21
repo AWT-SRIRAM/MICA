@@ -788,8 +788,13 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
         fun performAttachAndRedraw() {
             if (released || surfaceSuspended) return
+            val savedVideoTrack = if (state.value.item?.audio == false) player.videoTrack else -1
             player.attachViews(layout, null, true, useTexture)
+            if (layout.width > 0 && layout.height > 0) {
+                runCatching { player.vlcVout.setWindowSize(layout.width, layout.height) }
+            }
             runCatching { player.updateVideoSurfaces() }
+            enforceCenterGravity(layout)
             layout.findViewById<android.view.SurfaceView>(org.videolan.R.id.surface_subtitles)?.apply {
                 setZOrderMediaOverlay(true)
                 holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
@@ -797,12 +802,22 @@ class PlaybackService : MediaBrowserServiceCompat() {
             videoAttached = true
             layout.post {
                 if (!released && !surfaceSuspended) {
+                    if (layout.width > 0 && layout.height > 0) {
+                        runCatching { player.vlcVout.setWindowSize(layout.width, layout.height) }
+                    }
                     runCatching { player.updateVideoSurfaces() }
+                    enforceCenterGravity(layout)
                     setAspectMode(aspectMode.value, persistFolder = false)
                     updateSubtitlePlacement(controlsVisible)
+                    // Force LibVLC/MediaCodec to recreate video output on the new surface (fixes black screen on OEMs)
+                    if (state.value.item?.audio == false && savedVideoTrack > -1) {
+                        runCatching {
+                            player.setVideoTrack(-1)
+                            player.setVideoTrack(savedVideoTrack)
+                        }
+                    }
                     val resumePos = nativePosition()
                     if (player.length > 0 && player.isSeekable && resumePos > 0L) {
-                        // Force MediaCodec keyframe flush for BOTH paused and actively playing video
                         runCatching { player.setTime(resumePos, false) }
                     }
                 }
@@ -810,7 +825,11 @@ class PlaybackService : MediaBrowserServiceCompat() {
             scope.launch {
                 delay(240)
                 if (!released && !surfaceSuspended && videoAttached && state.value.item?.audio == false) {
+                    if (layout.width > 0 && layout.height > 0) {
+                        runCatching { player.vlcVout.setWindowSize(layout.width, layout.height) }
+                    }
                     runCatching { player.updateVideoSurfaces() }
+                    enforceCenterGravity(layout)
                     if (player.length > 0 && player.isSeekable && !player.isPlaying) {
                         player.setTime(nativePosition(), false)
                     }
@@ -4056,7 +4075,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         sessionArtKey = targetKey
 
         // 0ms instant RAM cache check (skip if current thumb is a compilation collage so we upgrade it)
-        val needsOstUpgrade = targetItem.audio && ArtworkSanitizer.isCompilationArtworkUrl(targetItem.thumbUri)
+        val needsOstUpgrade = targetItem.audio && ArtworkSanitizer.isCompilationArtworkUrl(targetItem.thumbUri, targetItem.title)
         val instantBmp = if (needsOstUpgrade) null else {
             targetItem.thumbUri?.takeIf { it.isNotBlank() }?.let { OnlineImageCache.get(it) }
                 ?: OnlineImageCache.get("libart::${targetItem.uri}::${targetItem.title}".lowercase())

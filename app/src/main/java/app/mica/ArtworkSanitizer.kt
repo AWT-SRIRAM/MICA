@@ -117,6 +117,10 @@ object ArtworkSanitizer {
             lower.contains("always-with-") ||
             lower.contains("relax-is-here") ||
             lower.contains("-is-here") ||
+            lower.contains("konjam-paatu") ||
+            lower.contains("konjam-kadhal") ||
+            lower.contains("mazhaiyum-naanum") ||
+            lower.contains("mazhaikaalam") ||
             lower.contains("superhits") ||
             lower.contains("kollywood-") ||
             lower.contains("tollywood-") ||
@@ -153,9 +157,18 @@ object ArtworkSanitizer {
         return score
     }
 
-    fun isCompilationArtworkUrl(url: String?): Boolean {
+    fun isCompilationArtworkUrl(url: String?, trackTitle: String = ""): Boolean {
         val clean = url?.trim().orEmpty()
-        return clean.isNotEmpty() && artworkQualityScore(clean) < 0
+        if (clean.isEmpty()) return false
+        if (artworkQualityScore(clean) < 0) return true
+        // Structural check: if the track names a movie (From "X") and the URL does not contain it,
+        // it is guaranteed to be a compilation/playlist cover regardless of album title.
+        val movie = extractMovieNameFromTitle(trackTitle).lowercase()
+        if (movie.length >= 3) {
+            val movieSlug = movie.replace(Regex("""[^a-z0-9]+"""), "-").trim('-')
+            if (movieSlug.length >= 3 && !clean.lowercase().contains(movieSlug)) return true
+        }
+        return false
     }
 
     suspend fun fetchOfficialOstThumb(
