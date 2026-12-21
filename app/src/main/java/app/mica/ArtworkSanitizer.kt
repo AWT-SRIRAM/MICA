@@ -43,6 +43,34 @@ object ArtworkSanitizer {
     private val releaseYearRegex = Regex("""-(19\d{2}|20\d{2})-""")
     private val fromMovieRegex = Regex("""\(\s*from\s+["'“”‘’]*([^"'“”‘’)\]]+)["'“”‘’]*\s*\)""", RegexOption.IGNORE_CASE)
 
+    private val strictCompilationRegexes = listOf(
+        // 1. Decade & Retro
+        Regex("""\b(70|80|90|2000)-?s\b|retro|evergreen|throwback|flashback|nostalgia|old-is-gold"""),
+        // 2. Artist Anthologies
+        Regex("""best-of|hits-of|top-\d+|essentials|greatest-hits|anthology|collection|love-notes|indie-isai|magic-of|voice-of"""),
+        // 3. Regional Hubs, Charts & Seasonal
+        Regex("""(kollywood|tollywood|mollywood|bollywood|sandalwood)-|on-repeat|repeat-20|chartbusters|superhits|year-ender|patriotic|geethangal"""),
+        // 4. Format Collages
+        Regex("""jukebox|non-stop|megamix|various-artists|compilation|\bvol(ume)?-\d+\b"""),
+        // 5. Star / Year-Slug Catch-All
+        Regex("""-(songs|hits|special|classics|melody|melodies|mix)-202\d"""),
+    )
+
+    private val contextualCompilationWords = listOf(
+        "romantic", "melody", "melodies", "heartbreak", "workout", "vibes",
+        "soothing", "monsoon", "late-night", "lofi", "lo-fi", "paattu",
+        "kadhal", "classic", "party", "chill", "valentine", "tribute",
+    )
+
+    fun isCompilationSlug(urlSlug: String, trackTitle: String = ""): Boolean {
+        val slug = urlSlug.lowercase()
+        val title = trackTitle.lowercase()
+        if (strictCompilationRegexes.any { it.containsMatchIn(slug) }) return true
+        return contextualCompilationWords.any { word ->
+            slug.contains(word) && (title.isBlank() || !title.contains(word.replace("-", " ")))
+        }
+    }
+
     internal fun extractMovieNameFromTitle(title: String): String {
         val m = fromMovieRegex.find(title) ?: return ""
         return m.groupValues.getOrNull(1)?.trim().orEmpty()
@@ -167,6 +195,7 @@ object ArtworkSanitizer {
         val clean = url?.trim().orEmpty()
         if (clean.isEmpty()) return false
         if (artworkQualityScore(clean) < 0) return true
+        if (isCompilationSlug(clean, trackTitle)) return true
         // Structural check: if the track names a movie (From "X") and the URL does not contain it,
         // it is guaranteed to be a compilation/playlist cover regardless of album title.
         val movie = extractMovieNameFromTitle(trackTitle).lowercase()
