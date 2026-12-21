@@ -753,6 +753,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
     private val externalSubtitles = mutableListOf<String>()
 
     private var surfaceSuspended = false
+    private var wasVideoEnabledBeforeStop = false
     private var surfaceHolderCallback: android.view.SurfaceHolder.Callback? = null
     private var pendingSurfaceView: android.view.SurfaceView? = null
 
@@ -766,11 +767,15 @@ class PlaybackService : MediaBrowserServiceCompat() {
         pendingSurfaceView = null
     }
 
-    /** The app left the screen: release the video surface while audio keeps playing. */
+    /** The app left the screen: cleanly disable MediaCodec video track BEFORE releasing the surface while audio keeps playing. */
     fun suspendVideoSurface() {
         if (released || !videoAttached || surfaceSuspended) return
         clearSurfaceCallback()
         surfaceSuspended = true
+        wasVideoEnabledBeforeStop = state.value.item?.audio == false && player.videoTrack >= 0
+        if (wasVideoEnabledBeforeStop) {
+            runCatching { player.setVideoTrackEnabled(false) }
+        }
         player.detachViews()
     }
 
@@ -788,7 +793,10 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
         fun performAttachAndRedraw() {
             if (released || surfaceSuspended) return
-            val savedVideoTrack = if (state.value.item?.audio == false) player.videoTrack else -1
+            val shouldReenableVideo = wasVideoEnabledBeforeStop || (state.value.item?.audio == false && player.videoTrack >= 0)
+            if (runCatching { player.vlcVout.areViewsAttached() }.getOrDefault(false)) {
+                runCatching { player.detachViews() }
+            }
             player.attachViews(layout, null, true, useTexture)
             if (layout.width > 0 && layout.height > 0) {
                 runCatching { player.vlcVout.setWindowSize(layout.width, layout.height) }
@@ -809,16 +817,14 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     enforceCenterGravity(layout)
                     setAspectMode(aspectMode.value, persistFolder = false)
                     updateSubtitlePlacement(controlsVisible)
-                    // Force LibVLC/MediaCodec to recreate video output on the new surface (fixes black screen on OEMs)
-                    if (state.value.item?.audio == false && savedVideoTrack > -1) {
-                        runCatching {
-                            player.setVideoTrack(-1)
-                            player.setVideoTrack(savedVideoTrack)
-                        }
+                    // Re-enabling video track forces LibVLC to spin up a fresh MediaCodec on the new surface
+                    if (shouldReenableVideo && state.value.item?.audio == false) {
+                        runCatching { player.setVideoTrackEnabled(true) }
+                        wasVideoEnabledBeforeStop = false
                     }
                     val resumePos = nativePosition()
                     if (player.length > 0 && player.isSeekable && resumePos > 0L) {
-                        runCatching { player.setTime(resumePos, false) }
+                        runCatching { player.setTime((resumePos - 50L).coerceAtLeast(0L), false) }
                     }
                 }
             }

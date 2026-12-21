@@ -117,6 +117,12 @@ object ArtworkSanitizer {
             lower.contains("always-with-") ||
             lower.contains("relax-is-here") ||
             lower.contains("-is-here") ||
+            lower.contains("konjam-") ||
+            lower.contains("paattu") ||
+            lower.contains("kadhal-") ||
+            lower.contains("geethangal") ||
+            lower.contains("melodies") ||
+            lower.contains("essentials") ||
             lower.contains("konjam-paatu") ||
             lower.contains("konjam-kadhal") ||
             lower.contains("mazhaiyum-naanum") ||
