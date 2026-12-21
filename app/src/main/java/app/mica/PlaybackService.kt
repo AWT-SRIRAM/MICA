@@ -1353,12 +1353,13 @@ class PlaybackService : MediaBrowserServiceCompat() {
             "--no-video-title-show",
             "--audio-time-stretch",
             "--aout=android_audiotrack",
-            "--file-caching=1000",
-            "--network-caching=450",
-            "--live-caching=450",
+            "--file-caching=1500",
+            "--network-caching=2500",
+            "--live-caching=1500",
             "--http-reconnect",
-            "--no-drop-late-frames",
-            "--no-skip-frames",
+            "--drop-late-frames",
+            "--skip-frames",
+            "--no-stats",
             "--codec=mediacodec_ndk,mediacodec_jni,all",
             "--mediacodec-dr",
             "--avcodec-hw=any",
@@ -1423,6 +1424,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     }
                 }
                 MediaPlayer.Event.Playing -> {
+                    acquirePlaybackWakeLock()
                     bufferingWatchdog?.cancel()
                     Library.videoPlaybackActive.value = state.value.item?.audio == false
                     val realLen = player.length.takeIf { it > 0L } ?: state.value.duration
@@ -1498,6 +1500,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     scheduleMediaNotificationSync()
                 }
                 MediaPlayer.Event.Paused -> {
+                    releasePlaybackWakeLock()
                     Library.videoPlaybackActive.value = videoAttached && state.value.item?.audio == false
                     state.value = state.value.copy(playing = false, buffering = false)
                     updateSession(forceState = true)
@@ -2257,12 +2260,12 @@ class PlaybackService : MediaBrowserServiceCompat() {
                             }
                             if (PlaybackRules.isStreamUrl(activeItem.uri)) {
                                 val cachingMs = when {
-                                    activeItem.folder == "MICA Jam Room" -> 350
-                                    activeItem.audio -> 250
-                                    else -> 250
+                                    activeItem.folder == "MICA Jam Room" -> 600
+                                    activeItem.audio -> 1000
+                                    else -> 2500
                                 }
                                 m.addOption(":network-caching=$cachingMs")
-                                m.addOption(":live-caching=250")
+                                m.addOption(":live-caching=1500")
                                 m.addOption(":clock-jitter=0")
                                 m.addOption(":clock-synchro=0")
                                 m.addOption(":http-reconnect=1")
@@ -2284,7 +2287,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                                 }
                                 m.addOption(":http-user-agent=$streamUa")
                             } else {
-                                m.addOption(":file-caching=250")
+                                m.addOption(":file-caching=1500")
                             }
                             // Always set :start-time explicitly, including 0.0, so HLS never defaults to live edge
                             m.addOption(":start-time=${(start / 1000.0).coerceAtLeast(0.0)}")
@@ -4573,8 +4576,34 @@ class PlaybackService : MediaBrowserServiceCompat() {
         )
     }
 
+    private val playbackWakeLock: android.os.PowerManager.WakeLock? by lazy {
+        runCatching {
+            val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "Mica::PlaybackWakeLock").apply {
+                setReferenceCounted(false)
+            }
+        }.getOrNull()
+    }
+
+    private fun acquirePlaybackWakeLock() {
+        runCatching {
+            playbackWakeLock?.let { wl ->
+                if (!wl.isHeld) wl.acquire(4 * 60 * 60 * 1000L)
+            }
+        }
+    }
+
+    private fun releasePlaybackWakeLock() {
+        runCatching {
+            playbackWakeLock?.let { wl ->
+                if (wl.isHeld) wl.release()
+            }
+        }
+    }
+
     override fun onDestroy() {
         isServiceRunning = false
+        releasePlaybackWakeLock()
         demuxJob?.cancel()
         if (!released) {
             saveFinalPosition()
