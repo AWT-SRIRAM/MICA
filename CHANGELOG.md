@@ -2,6 +2,9 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.60
+- **Faster Local Video Startup**: Lowered local `:file-caching` to `300ms` (keeping `2500ms` for online streams) and kept `SurfaceView` alive across normal screen-off/on wakes to eliminate the multi-second black screen delay
+
 ## v1.1.0.59
 - **Pause Local Video on Screen-Off**: Immediately pauses and saves local video position on `ACTION_SCREEN_OFF` / `onStop()` before the surface tears down — stopping background lag, stutter, and buffering while keeping the **Music Player** playing uninterrupted
 - **Clean Wake Recovery**: Skips the `Vout` hard-restart watchdog when a video is cleanly paused
