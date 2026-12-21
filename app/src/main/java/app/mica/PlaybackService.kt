@@ -1098,6 +1098,18 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 pause()
             }
         }
+    private val screenOffReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != Intent.ACTION_SCREEN_OFF) return
+                val item = state.value.item ?: return
+                // Stop ONLY local video on screen-off BEFORE Surface destruction; Music Player keeps playing.
+                if (!item.audio && !PlaybackRules.isStreamUrl(item.uri) && player.isPlaying) {
+                    saveFinalPosition()
+                    pause()
+                }
+            }
+        }
     private val focusListener =
         AudioManager.OnAudioFocusChangeListener { change ->
             if (released) return@OnAudioFocusChangeListener
@@ -1262,15 +1274,23 @@ class PlaybackService : MediaBrowserServiceCompat() {
         )
         // Keep legacy MediaSessionCompat inactive so only Media3's MicaMediaLibraryService is registered.
         session.isActive = false
-        if (Build.VERSION.SDK_INT >= 33)
+        if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(
                 noisy,
                 IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
                 RECEIVER_NOT_EXPORTED,
             )
-        else
+            registerReceiver(
+                screenOffReceiver,
+                IntentFilter(Intent.ACTION_SCREEN_OFF),
+                RECEIVER_NOT_EXPORTED,
+            )
+        } else {
             @Suppress("DEPRECATION")
             registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+            @Suppress("DEPRECATION")
+            registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        }
         bindPlayerEvents()
         audioEffects.apply(player, initialEffects)
         diagnostics.enabled = Store.prefs(this).getBoolean("diagnostics", false)
@@ -4609,7 +4629,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
             saveFinalPosition()
             releasePlayback()
         }
-        unregisterReceiver(noisy)
+        runCatching { unregisterReceiver(noisy) }
+        runCatching { unregisterReceiver(screenOffReceiver) }
         if (::dynamicIsland.isInitialized) dynamicIsland.hide()
         session.release()
         super.onDestroy()
