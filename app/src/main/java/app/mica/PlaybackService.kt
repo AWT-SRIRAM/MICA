@@ -821,12 +821,32 @@ class PlaybackService : MediaBrowserServiceCompat() {
         }
 
         if (useTexture) {
-            // When use_texture_view is true (default), surface_video is null — attach directly
-            // so VLCVideoLayout binds to texture_video immediately on screen-on.
             if (textureView == null || textureView.isAvailable) {
                 performAttachAndRedraw()
             } else {
-                layout.post { performAttachAndRedraw() }
+                // Wait for RenderThread to allocate SurfaceTexture after screen-on,
+                // then release listener so LibVLC's AWindow owns it cleanly.
+                textureView.surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
+                    override fun onSurfaceTextureAvailable(
+                        surface: android.graphics.SurfaceTexture,
+                        width: Int,
+                        height: Int,
+                    ) {
+                        textureView.surfaceTextureListener = null
+                        performAttachAndRedraw()
+                    }
+                    override fun onSurfaceTextureSizeChanged(
+                        surface: android.graphics.SurfaceTexture,
+                        width: Int,
+                        height: Int,
+                    ) = Unit
+                    override fun onSurfaceTextureDestroyed(
+                        surface: android.graphics.SurfaceTexture,
+                    ): Boolean = true
+                    override fun onSurfaceTextureUpdated(
+                        surface: android.graphics.SurfaceTexture,
+                    ) = Unit
+                }
             }
             return
         }
