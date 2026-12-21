@@ -2,6 +2,9 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.62
+- Fixed renamed playlists showing up twice
+
 ## v1.1.0.61
 - Smarter search with typo matching (e.g. "assa kooda" finds *Aasa Kooda*)
 - Cleaner search results with real song covers and Auto-Queue
