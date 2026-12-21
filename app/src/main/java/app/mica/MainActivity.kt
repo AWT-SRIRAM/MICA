@@ -949,7 +949,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    @Volatile private var enteringPip = false
+    @Volatile internal var enteringPip = false
 
     override fun onResume() {
         super.onResume()
