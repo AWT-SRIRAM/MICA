@@ -2,6 +2,14 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.53
+- **Automatic Movie OST Covers**: Automatically replaces compilation-collage thumbnails (like *Tamil on Repeat*, *Kollywood Patriotic*, *Love Notes*, and *The Indie Isai*) with real official movie OST / single covers across feed rows, mini-player, full player, and lockscreen notification
+- **Faster & Safer Artwork Lookup**: Capped background lookups to 3 at a time with negative caching, `title::artist` keys, and a rapid-skip race guard
+
+## v1.1.0.52
+- **Auto-Verified Share Links**: Added `android:autoVerify="true"` and `.well-known/assetlinks.json` for seamless App Links support
+- **Redesigned GitHub Pages**: Minimal Liquid Glass landing page featuring the framed MICA logo and direct Web/APK links
+
 ## v1.1.0.51
 - **Separate Libraries per Username**: Switching sync usernames now loads only that account's songs instead of merging the previous username's library into it
 - **Redesigned MICA Tile**: New rounded squircle Play icon with live **Playing / Tap to play** subtitle in Control Center
