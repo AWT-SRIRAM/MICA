@@ -696,18 +696,18 @@ fun LiquidGlassPopupMenu(
             .graphicsLayer {
                 val p = morphProgress.value
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f)
-                val s = 0.58f + (0.42f * p)
-                scaleX = s
-                scaleY = s
-                translationY = (1f - p) * -12f
-                alpha = ((p - 0.22f) / 0.78f).coerceIn(0f, 1f)
+                // Clean iOS 26 bloom from top-right without collapsing into a thin white sliver
+                scaleX = 0.80f + (0.20f * p)
+                scaleY = 0.74f + (0.26f * p)
+                translationY = (1f - p) * -8f
+                alpha = (p * 1.4f).coerceIn(0f, 1f)
             }
             .frostedGlassChrome(
                 enabled = glassEnabled,
-                shape = RoundedCornerShape(20.dp),
-                tint = if (useLight) Color(0xE8FFFFFF) else Color(0xEB070D17),
-                fallbackColor = if (useLight) Color(0xFFFFFFFF) else Color(0xFF131922),
-                fallbackBorderColor = if (useLight) Color(0xFFDCE3EE) else Color.White.copy(alpha = 0.18f),
+                shape = RoundedCornerShape(22.dp),
+                tint = if (useLight) Color(0xECFFFFFF) else Color(0xB8141418),
+                fallbackColor = if (useLight) Color(0xFFFFFFFF) else Color(0xE6141418),
+                fallbackBorderColor = if (useLight) Color(0xFFDCE3EE) else Color.White.copy(alpha = 0.16f),
                 isLight = useLight,
             ),
         offset = offset,

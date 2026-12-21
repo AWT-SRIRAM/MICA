@@ -1427,23 +1427,17 @@ fun App(activity: MainActivity) {
         return
     }
 
-    // 1.5s Visible Startup Splash: Pure Black Background, Pure White Logo & Typography, and Prestigious SRIRAM S Creator Badge
+    // Fast iOS 26 intro: immediate spring entrance into MICA + Created by Sriram S (no 1.5s logo-only hold)
     var splashVisible by remember { mutableStateOf(true) }
-    val splashAlpha by animateFloatAsState(
-        targetValue = if (splashVisible) 1f else 0f,
-        animationSpec = tween(durationMillis = 350),
-        label = "splashFade"
-    )
+    val introProgress = remember { Animatable(0f) }
+    val splashAlpha = remember { Animatable(1f) }
     LaunchedEffect(Unit) {
-        delay(1500L)
+        introProgress.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 260f))
+        delay(350L)
         splashVisible = false
+        splashAlpha.animateTo(0f, tween(durationMillis = 260, easing = FastOutSlowInEasing))
     }
-    if (splashAlpha > 0f) {
-        val logoScale = animateFloatAsState(
-            targetValue = if (splashVisible) 1f else 1.06f,
-            animationSpec = MicaMotion.MorphSpring,
-            label = "splashLogoScale",
-        )
+    if (splashAlpha.value > 0.01f) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1477,15 +1471,18 @@ fun App(activity: MainActivity) {
                         center = androidx.compose.ui.geometry.Offset(size.width * 0.65f, size.height * 0.52f),
                     )
                 }
-                .graphicsLayer { alpha = splashAlpha },
+                .graphicsLayer { alpha = splashAlpha.value },
             contentAlignment = Alignment.Center
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.graphicsLayer {
-                    val s = logoScale.value
+                    val p = introProgress.value
+                    alpha = p
+                    val s = 0.92f + (0.08f * p)
                     scaleX = s
                     scaleY = s
+                    translationY = (1f - p) * 18f
                 },
             ) {
                 Box(
@@ -3209,40 +3206,84 @@ private fun LibraryHome(
             ) {
                 val tabWidth = maxWidth / dockTabs.size
                 val tabWidthPx = with(density) { tabWidth.toPx().coerceAtLeast(1f) }
+                val lastSlotIdx = (dockTabs.size - 1).toFloat()
                 var dragSlot by remember { mutableStateOf<Float?>(null) }
+                var dragRubberX by remember { mutableStateOf(0f) }
                 var visualIdx by remember { mutableIntStateOf(activeIdx) }
                 LaunchedEffect(activeIdx) { visualIdx = activeIdx }
-                val animatedSlot by animateFloatAsState(
+                val dockSpring = remember {
+                    spring<Float>(dampingRatio = 0.66f, stiffness = 520f)
+                }
+                val animatedSlotState = animateFloatAsState(
                     targetValue = dragSlot ?: visualIdx.toFloat(),
                     animationSpec = if (dragSlot != null) {
                         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
                     } else {
-                        MicaMotion.LiquidSpring
+                        dockSpring
                     },
                     label = "crystalDockSlot",
                 )
-                val lensScale by animateFloatAsState(
-                    targetValue = if (dragSlot != null) 1.03f else 1f,
-                    animationSpec = MicaMotion.LiquidSpring,
+                val rubberState = animateFloatAsState(
+                    targetValue = dragRubberX,
+                    animationSpec = if (dragSlot != null) {
+                        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
+                    } else {
+                        spring(dampingRatio = 0.55f, stiffness = 480f)
+                    },
+                    label = "crystalDockRubber",
+                )
+                val lensScaleState = animateFloatAsState(
+                    targetValue = if (dragSlot != null) 1.035f else 1f,
+                    animationSpec = dockSpring,
                     label = "crystalLensScale",
                 )
+                fun rubberBand(overshoot: Float, maxStretch: Float = 0.32f): Float {
+                    val sign = if (overshoot >= 0f) 1f else -1f
+                    val absVal = overshoot.absoluteValue
+                    return sign * (maxStretch * (1f - 1f / (absVal * 2.2f + 1f)))
+                }
                 Box(
                     Modifier
                         .fillMaxSize()
+                        .graphicsLayer {
+                            val r = rubberState.value
+                            translationX = r * 20f
+                            scaleX = 1f + r.absoluteValue * 0.04f
+                            scaleY = 1f - r.absoluteValue * 0.018f
+                        }
                         .clip(innerDockShape)
-                        .pointerInput(tabWidthPx) {
+                        .pointerInput(tabWidthPx, lastSlotIdx) {
                             var lastHapticSlot = -1
                             detectHorizontalDragGestures(
                                 onDragStart = { offset ->
-                                    val slot = (offset.x / tabWidthPx - 0.5f).coerceIn(0f, (dockTabs.size - 1).toFloat())
+                                    val raw = offset.x / tabWidthPx - 0.5f
+                                    val slot = raw.coerceIn(0f, lastSlotIdx)
                                     dragSlot = slot
+                                    dragRubberX = 0f
                                     lastHapticSlot = slot.roundToInt()
                                 },
                                 onHorizontalDrag = { change, _ ->
                                     change.consume()
-                                    val slot = (change.position.x / tabWidthPx - 0.5f).coerceIn(0f, (dockTabs.size - 1).toFloat())
-                                    dragSlot = slot
-                                    val nearest = slot.roundToInt()
+                                    val raw = change.position.x / tabWidthPx - 0.5f
+                                    val clamped: Float
+                                    val overshoot: Float
+                                    when {
+                                        raw < 0f -> {
+                                            overshoot = rubberBand(raw)
+                                            clamped = overshoot * 0.38f
+                                        }
+                                        raw > lastSlotIdx -> {
+                                            overshoot = rubberBand(raw - lastSlotIdx)
+                                            clamped = lastSlotIdx + overshoot * 0.38f
+                                        }
+                                        else -> {
+                                            overshoot = 0f
+                                            clamped = raw
+                                        }
+                                    }
+                                    dragSlot = clamped
+                                    dragRubberX = overshoot
+                                    val nearest = clamped.roundToInt().coerceIn(0, dockTabs.lastIndex)
                                     if (nearest != lastHapticSlot) {
                                         lastHapticSlot = nearest
                                         runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
@@ -3251,11 +3292,13 @@ private fun LibraryHome(
                                 onDragEnd = {
                                     val target = (dragSlot ?: visualIdx.toFloat()).roundToInt().coerceIn(0, dockTabs.lastIndex)
                                     dragSlot = null
+                                    dragRubberX = 0f
                                     visualIdx = target
                                     switchDockTab(dockTabs[target].first)
                                 },
                                 onDragCancel = {
                                     dragSlot = null
+                                    dragRubberX = 0f
                                 },
                             )
                         }
@@ -3266,11 +3309,14 @@ private fun LibraryHome(
                             .width(tabWidth)
                             .fillMaxHeight()
                             .graphicsLayer {
-                                val clampedSlot = animatedSlot.coerceIn(0f, (dockTabs.size - 1).toFloat())
-                                val velocityStretch = (animatedSlot - (dragSlot ?: visualIdx.toFloat())).absoluteValue.coerceAtMost(0.32f) * 0.14f
-                                translationX = clampedSlot * tabWidthPx
-                                scaleX = (lensScale + velocityStretch).coerceAtMost(1.04f)
-                                scaleY = (lensScale - velocityStretch * 0.35f).coerceAtLeast(0.95f)
+                                val slotVal = animatedSlotState.value
+                                val r = rubberState.value
+                                val lens = lensScaleState.value
+                                val velocityStretch = (slotVal - (dragSlot ?: visualIdx.toFloat())).absoluteValue.coerceAtMost(0.32f) * 0.14f
+                                val endStretch = r.absoluteValue * 0.12f
+                                translationX = slotVal * tabWidthPx
+                                scaleX = (lens + velocityStretch + endStretch).coerceAtMost(1.09f)
+                                scaleY = (lens - (velocityStretch + endStretch) * 0.35f).coerceAtLeast(0.94f)
                             }
                             .clip(dropletShape)
                             .background(
