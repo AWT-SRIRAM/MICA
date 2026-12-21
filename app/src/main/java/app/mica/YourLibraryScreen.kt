@@ -937,6 +937,8 @@ fun YourLibraryScreen(
                             dao.renamePlaylist(oldName, newName)
                             renameCustomMicaPlaylist(context, oldName, newName)
                             OnlinePlaylistLikeCoordinator.syncOnLibraryRename(context, oldName, newName)
+                            CloudLibrarySync.recordPlaylistDeleted(context, oldName)
+                            CloudLibrarySync.notifyLibraryChanged()
                             val prefs = Store.prefs(context)
                             val oldCover = prefs.getString("playlist_cover_$oldName", null)
                             if (!oldCover.isNullOrBlank()) {

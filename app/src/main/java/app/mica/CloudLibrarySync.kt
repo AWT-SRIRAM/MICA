@@ -22,8 +22,23 @@ object CloudLibrarySync {
     private const val BASE_URL = "https://mica-gateway.tgbsri2006.workers.dev"
     private const val PREF_SYNC_USER = "cloud_sync_username_v1"
     private const val PREF_LAST_LIKED = "cloud_sync_last_liked_v1"
+    private const val PREF_DELETED_PLAYLISTS = "cloud_sync_deleted_playlists_v1"
     val syncRevision = MutableStateFlow(0)
     @Volatile private var lastEtag: String? = null
+
+    fun recordPlaylistDeleted(context: Context, name: String, deletedAt: Long = System.currentTimeMillis()) {
+        val clean = name.trim()
+        if (clean.isBlank()) return
+        val prefs = Store.prefs(context)
+        val map = runCatching {
+            JSONObject(prefs.getString(PREF_DELETED_PLAYLISTS, "{}") ?: "{}")
+        }.getOrDefault(JSONObject())
+        map.put(slug(clean), JSONObject().apply {
+            put("name", clean)
+            put("deletedAt", deletedAt)
+        })
+        prefs.edit().putString(PREF_DELETED_PLAYLISTS, map.toString()).apply()
+    }
 
     fun notifyLibraryChanged() {
         syncRevision.value = syncRevision.value + 1
@@ -149,7 +164,10 @@ object CloudLibrarySync {
             if (isSwitchingUser) {
                 // Isolate accounts: never merge previousUser's local tracks into targetUser's cloud library.
                 lastEtag = null
-                Store.prefs(context).edit().remove(PREF_LAST_LIKED).apply()
+                Store.prefs(context).edit()
+                    .remove(PREF_LAST_LIKED)
+                    .remove(PREF_DELETED_PLAYLISTS)
+                    .apply()
                 for (plName in dao.playlists()) {
                     dao.entries(plName).filter { isSyncableUri(it.uri) }.forEach { entry ->
                         runCatching { dao.remove(plName, entry.uri) }
@@ -247,6 +265,27 @@ object CloudLibrarySync {
                         put("name", plName)
                         put("tracks", arr)
                         put("updatedAt", now)
+                    })
+                }
+            }
+
+            // Include tombstones for renamed/deleted playlists so the server never restores the old name
+            val deletedPlsMap = runCatching {
+                JSONObject(Store.prefs(context).getString(PREF_DELETED_PLAYLISTS, "{}") ?: "{}")
+            }.getOrDefault(JSONObject())
+            val delKeys = deletedPlsMap.keys()
+            while (delKeys.hasNext()) {
+                val sl = delKeys.next()
+                if (playlistsJson.has(sl)) continue
+                val dObj = deletedPlsMap.optJSONObject(sl) ?: continue
+                val dName = dObj.optString("name").trim()
+                val dAt = dObj.optLong("deletedAt", now)
+                if (dName.isNotBlank()) {
+                    playlistsJson.put(sl, JSONObject().apply {
+                        put("name", dName)
+                        put("tracks", JSONArray())
+                        put("updatedAt", dAt)
+                        put("deletedAt", dAt)
                     })
                 }
             }

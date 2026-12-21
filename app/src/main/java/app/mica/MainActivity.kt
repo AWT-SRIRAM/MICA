@@ -3417,6 +3417,8 @@ private fun LibraryHome(
                         scope.launch(Dispatchers.IO) {
                             Store.db(activity).dao().renamePlaylist(oldPl, newName)
                             OnlinePlaylistLikeCoordinator.syncOnLibraryRename(activity, oldPl, newName)
+                            CloudLibrarySync.recordPlaylistDeleted(activity, oldPl)
+                            CloudLibrarySync.notifyLibraryChanged()
                             val prefs = Store.prefs(activity)
                             val oldCover = prefs.getString("playlist_cover_$oldPl", null)
                             if (!oldCover.isNullOrBlank()) {

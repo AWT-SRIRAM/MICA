@@ -228,6 +228,8 @@ object OnlinePlaylistLikeCoordinator {
         val likedMap = decodeLikedRegistry(prefs.getString(PREF_LIKED_MAP, null)).toMutableMap()
         val savedName = likedMap.remove(key) ?: safeLikedPlaylistName(playlist.title)
         Store.db(context).dao().deletePlaylist(savedName)
+        CloudLibrarySync.recordPlaylistDeleted(context, savedName)
+        CloudLibrarySync.notifyLibraryChanged()
         val customSet = prefs.getStringSet(PREF_CUSTOM_PLAYLISTS, emptySet()).orEmpty().toMutableSet()
         customSet.remove(savedName)
         prefs.edit()
