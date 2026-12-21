@@ -409,8 +409,14 @@ object CloudLibrarySync {
                     val plName = pl.optString("name").trim()
                     if (plName.isBlank()) continue
                     if (pl.optLong("deletedAt", 0L) > 0L) {
+                        runCatching { dao.deletePlaylist(plName) }
                         runCatching {
-                            dao.entries(plName).forEach { entry -> dao.remove(plName, entry.uri) }
+                            val prefs = Store.prefs(context)
+                            val cur = prefs.getStringSet("custom_playlists_v1", emptySet()).orEmpty().toMutableSet()
+                            if (cur.removeAll { it.equals(plName, ignoreCase = true) }) {
+                                prefs.edit().putStringSet("custom_playlists_v1", cur).apply()
+                            }
+                            prefs.edit().remove("playlist_cover_$plName").apply()
                         }
                         continue
                     }

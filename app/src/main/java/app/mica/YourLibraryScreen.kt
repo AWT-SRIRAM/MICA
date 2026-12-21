@@ -939,6 +939,9 @@ fun YourLibraryScreen(
                             OnlinePlaylistLikeCoordinator.syncOnLibraryRename(context, oldName, newName)
                             CloudLibrarySync.recordPlaylistDeleted(context, oldName)
                             CloudLibrarySync.notifyLibraryChanged()
+                            if (CloudLibrarySync.getUsername(context).isNotBlank()) {
+                                runCatching { CloudLibrarySync.syncNow(context) }
+                            }
                             val prefs = Store.prefs(context)
                             val oldCover = prefs.getString("playlist_cover_$oldName", null)
                             if (!oldCover.isNullOrBlank()) {
@@ -984,6 +987,11 @@ fun YourLibraryScreen(
                             dao.deletePlaylist(plName)
                             removeCustomMicaPlaylist(context, plName)
                             OnlinePlaylistLikeCoordinator.syncOnLibraryDelete(context, plName)
+                            CloudLibrarySync.recordPlaylistDeleted(context, plName)
+                            CloudLibrarySync.notifyLibraryChanged()
+                            if (CloudLibrarySync.getUsername(context).isNotBlank()) {
+                                runCatching { CloudLibrarySync.syncNow(context) }
+                            }
                             Store.prefs(context).edit().remove("playlist_cover_$plName").apply()
                             val updated = loadAllMicaPlaylists(context, dao)
                             withContext(Dispatchers.Main) {
@@ -1859,7 +1867,7 @@ private fun renameCustomMicaPlaylist(context: Context, oldName: String, newName:
 private fun removeCustomMicaPlaylist(context: Context, name: String) {
     val prefs = Store.prefs(context)
     val cur = prefs.getStringSet("custom_playlists_v1", emptySet()).orEmpty().toMutableSet()
-    if (cur.remove(name)) {
+    if (cur.removeAll { it.equals(name, ignoreCase = true) }) {
         prefs.edit().putStringSet("custom_playlists_v1", cur).apply()
     }
 }

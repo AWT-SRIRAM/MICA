@@ -3479,6 +3479,9 @@ private fun LibraryHome(
                             OnlinePlaylistLikeCoordinator.syncOnLibraryRename(activity, oldPl, newName)
                             CloudLibrarySync.recordPlaylistDeleted(activity, oldPl)
                             CloudLibrarySync.notifyLibraryChanged()
+                            if (CloudLibrarySync.getUsername(activity).isNotBlank()) {
+                                runCatching { CloudLibrarySync.syncNow(activity) }
+                            }
                             val prefs = Store.prefs(activity)
                             val oldCover = prefs.getString("playlist_cover_$oldPl", null)
                             if (!oldCover.isNullOrBlank()) {
