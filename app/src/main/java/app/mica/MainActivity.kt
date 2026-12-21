@@ -4144,46 +4144,48 @@ fun Thumbnail(item: MediaItem, modifier: Modifier, showDuration: Boolean = true)
                     val loaded = OnlineImageCache.get(remoteUri)
                     if (loaded != null) return@withContext loaded
                 }
-                // 1b. Spotify track ID resolution
-                val spotifyId = when {
-                    item.thumbUri?.startsWith("spotify_track://") == true -> item.thumbUri.removePrefix("spotify_track://")
-                    item.uri.startsWith("resolve://spotify/") -> {
-                        val firstToken = item.uri.removePrefix("resolve://spotify/").substringBefore("::")
-                        if (firstToken.length in 20..24 && !firstToken.contains(" ")) firstToken else ""
+                // 1b. Spotify track ID resolution (audio only — never touch local videos)
+                if (item.audio) {
+                    val spotifyId = when {
+                        item.thumbUri?.startsWith("spotify_track://") == true -> item.thumbUri.removePrefix("spotify_track://")
+                        item.uri.startsWith("resolve://spotify/") -> {
+                            val firstToken = item.uri.removePrefix("resolve://spotify/").substringBefore("::")
+                            if (firstToken.length in 20..24 && !firstToken.contains(" ")) firstToken else ""
+                        }
+                        else -> ""
                     }
-                    else -> ""
-                }
-                if (spotifyId.isNotBlank()) {
-                    val resolvedUrl = SpotifyClient.resolveTrackThumbnail(spotifyId)
-                    if (!resolvedUrl.isNullOrBlank()) {
-                        TrackArtworkStore.saveMeta(context, item.uri, item.title, item.artist, resolvedUrl)
-                        val loaded = OnlineImageCache.get(resolvedUrl) ?: runCatching {
-                            val conn = (java.net.URL(resolvedUrl).openConnection() as java.net.HttpURLConnection).apply {
-                                connectTimeout = 4000
-                                readTimeout = 4000
-                                setRequestProperty("User-Agent", "Mozilla/5.0")
-                            }
-                            val bytes = conn.inputStream.use { it.readBytes() }
-                            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.also {
-                                OnlineImageCache.put(resolvedUrl, it)
-                            }
-                        }.getOrNull()
-                        if (loaded != null) return@withContext loaded
-                    }
-                }
-                // 2. TrackArtworkStore cache
-                val meta = TrackArtworkStore.findMeta(context, item.uri, item.title)
-                if (meta != null) {
-                    if (meta.localCoverPath.isNotBlank()) {
-                        val f = java.io.File(meta.localCoverPath)
-                        if (f.exists() && f.length() > 100) {
-                            val decoded = android.graphics.BitmapFactory.decodeFile(f.absolutePath)
-                            if (decoded != null) return@withContext decoded
+                    if (spotifyId.isNotBlank()) {
+                        val resolvedUrl = SpotifyClient.resolveTrackThumbnail(spotifyId)
+                        if (!resolvedUrl.isNullOrBlank()) {
+                            TrackArtworkStore.saveMeta(context, item.uri, item.title, item.artist, resolvedUrl)
+                            val loaded = OnlineImageCache.get(resolvedUrl) ?: runCatching {
+                                val conn = (java.net.URL(resolvedUrl).openConnection() as java.net.HttpURLConnection).apply {
+                                    connectTimeout = 4000
+                                    readTimeout = 4000
+                                    setRequestProperty("User-Agent", "Mozilla/5.0")
+                                }
+                                val bytes = conn.inputStream.use { it.readBytes() }
+                                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.also {
+                                    OnlineImageCache.put(resolvedUrl, it)
+                                }
+                            }.getOrNull()
+                            if (loaded != null) return@withContext loaded
                         }
                     }
-                    if (meta.thumbUrl.isNotBlank() && meta.thumbUrl.startsWith("http")) {
-                        val loaded = OnlineImageCache.get(meta.thumbUrl)
-                        if (loaded != null) return@withContext loaded
+                    // 2. TrackArtworkStore cache (audio only — local videos must use their real video frame)
+                    val meta = TrackArtworkStore.findMeta(context, item.uri, item.title)
+                    if (meta != null) {
+                        if (meta.localCoverPath.isNotBlank()) {
+                            val f = java.io.File(meta.localCoverPath)
+                            if (f.exists() && f.length() > 100) {
+                                val decoded = android.graphics.BitmapFactory.decodeFile(f.absolutePath)
+                                if (decoded != null) return@withContext decoded
+                            }
+                        }
+                        if (meta.thumbUrl.isNotBlank() && meta.thumbUrl.startsWith("http")) {
+                            val loaded = OnlineImageCache.get(meta.thumbUrl)
+                            if (loaded != null) return@withContext loaded
+                        }
                     }
                 }
                 // 3. Local media inspection
