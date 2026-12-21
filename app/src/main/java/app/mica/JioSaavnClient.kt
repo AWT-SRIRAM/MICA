@@ -263,7 +263,7 @@ object JioSaavnClient {
     }
 
     private val compilationAlbumKeywords = listOf(
-        "hits", "best of", "top ", "melody", "patriotic", "on repeat", "think indie", "indie isai", "love notes", "love anthem", "anthems", "certified bangers", "bangers", "this is ", "tamil classic", "romantic songs", "superhits", "non-stop", "nonstop",
+        "hits", "best of", "top ", "melody", "patriotic", "on repeat", "think indie", "indie isai", "love notes", "love anthem", "anthems", "certified bangers", "bangers", "this is ", "tamil classic", "romantic songs", "for you", "for u", "always with", "relax is here", "superhits", "non-stop", "nonstop",
         "collection", "evergreen", "playlist", "vol.", "essentials", "romantic ",
         "konjam paatu", "party mix", "super hits", "golden ", "classics", "mix ",
         "chartbusters", "trending", "love songs", "sad songs", "dance ", "songs 20",

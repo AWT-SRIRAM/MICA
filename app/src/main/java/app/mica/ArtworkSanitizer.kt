@@ -74,6 +74,11 @@ object ArtworkSanitizer {
             lower.contains("tamil-classic") ||
             lower.contains("-classics") ||
             lower.contains("romantic-songs") ||
+            lower.contains("-for-you") ||
+            lower.contains("-for-u") ||
+            lower.contains("always-with-") ||
+            lower.contains("relax-is-here") ||
+            lower.contains("-is-here") ||
             lower.contains("superhits") ||
             lower.contains("kollywood-") ||
             lower.contains("tollywood-") ||
