@@ -40,6 +40,44 @@ object ArtworkSanitizer {
         return if (a.isNotBlank() && a != "unknown") "$t::$a" else t
     }
 
+    private val releaseYearRegex = Regex("""-(19\d{2}|20\d{2})-""")
+    private val fromMovieRegex = Regex("""\(\s*from\s+["'“”‘’]*([^"'“”‘’)\]]+)["'“”‘’]*\s*\)""", RegexOption.IGNORE_CASE)
+
+    internal fun extractMovieNameFromTitle(title: String): String {
+        val m = fromMovieRegex.find(title) ?: return ""
+        return m.groupValues.getOrNull(1)?.trim().orEmpty()
+    }
+
+    internal fun extractReleaseYear(url: String): Int? =
+        releaseYearRegex.find(url)?.groupValues?.getOrNull(1)?.toIntOrNull()
+
+    internal fun structuralCoverScore(
+        expectedTitle: String,
+        candidateAlbum: String,
+        candidateThumbUrl: String,
+    ): Int {
+        var score = artworkQualityScore(candidateThumbUrl)
+        val albumLower = candidateAlbum.trim().lowercase()
+        val thumbLower = candidateThumbUrl.trim().lowercase()
+        val fromMovie = extractMovieNameFromTitle(expectedTitle).lowercase()
+        if (fromMovie.length >= 3) {
+            val movieSlug = fromMovie.replace(Regex("""[^a-z0-9]+"""), "-").trim('-')
+            val matchesMovie = albumLower.contains(fromMovie) || (movieSlug.length >= 3 && thumbLower.contains(movieSlug))
+            score += if (matchesMovie) 120 else -60
+        }
+        val cleanTitle = cleanTrackTitleForDisplay(expectedTitle).lowercase()
+        val cleanSlug = cleanTitle.replace(Regex("""[^a-z0-9]+"""), "-").trim('-')
+        if (cleanTitle.length >= 4 && (albumLower == cleanTitle || albumLower.startsWith(cleanTitle) || (cleanSlug.length >= 4 && thumbLower.contains("/$cleanSlug-")))) {
+            score += 80
+        }
+        extractReleaseYear(candidateThumbUrl)?.let { year ->
+            if (year in 1950..2030) {
+                score += (2030 - year).coerceIn(0, 40) * 2
+            }
+        }
+        return score
+    }
+
     internal fun artworkQualityScore(url: String): Int {
         val lower = url.lowercase()
         var score = 0
@@ -155,9 +193,19 @@ object ArtworkSanitizer {
                 val candNorm = cleanTrackTitleForDisplay(s.title).lowercase().replace(Regex("""[^a-z0-9]"""), "")
                 s.thumbUrl.isNotBlank() && (candNorm == titleNorm || candNorm.startsWith(titleNorm) || titleNorm.startsWith(candNorm))
             }
-            val currentScore = artworkQualityScore(currentThumbUrl)
-            val best = matching.maxByOrNull { artworkQualityScore(it.thumbUrl) }
-            val chosen = if (best != null && artworkQualityScore(best.thumbUrl) > currentScore && !isCompilationArtworkUrl(best.thumbUrl)) {
+            val currentScore = structuralCoverScore(trackTitle, "", currentThumbUrl)
+            val best = matching.maxByOrNull { structuralCoverScore(trackTitle, it.album, it.thumbUrl) }
+            val bestScore = best?.let { structuralCoverScore(trackTitle, it.album, it.thumbUrl) } ?: Int.MIN_VALUE
+            val isExplicitSingleMatch = best != null && run {
+                val cTitle = cleanTrackTitleForDisplay(trackTitle).lowercase()
+                val aLower = best.album.trim().lowercase()
+                cTitle.length >= 4 && (aLower == cTitle || aLower.startsWith(cTitle))
+            }
+            val chosen = if (
+                best != null &&
+                bestScore > currentScore &&
+                (!isCompilationArtworkUrl(best.thumbUrl) || isExplicitSingleMatch)
+            ) {
                 best.thumbUrl.trim()
             } else {
                 ""

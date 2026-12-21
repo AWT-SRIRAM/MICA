@@ -273,18 +273,9 @@ object JioSaavnClient {
         val albumLower = candidate.album.lowercase(Locale.ROOT)
         val thumbLower = candidate.thumbUrl.lowercase(Locale.ROOT)
         val combined = "$albumLower $thumbLower"
-        var score = 0
-        val fromMatch = Regex("""from\s+["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-            .find(expectedTitle)?.groupValues?.getOrNull(1)?.lowercase(Locale.ROOT)?.trim()
-        if (!fromMatch.isNullOrBlank() && (albumLower.contains(fromMatch) || thumbLower.contains(fromMatch.replace(" ", "-")))) {
-            score += 100
-        }
+        var score = ArtworkSanitizer.structuralCoverScore(expectedTitle, candidate.album, candidate.thumbUrl)
         if (compilationAlbumKeywords.any { combined.contains(it) }) {
-            score -= 80
-        }
-        val cleanTitle = expectedTitle.replace(Regex("""\(.*?\)|\[.*?\]"""), "").lowercase(Locale.ROOT).trim()
-        if (cleanTitle.length >= 4 && albumLower.contains(cleanTitle)) {
-            score += 40
+            score -= 60
         }
         return score
     }
