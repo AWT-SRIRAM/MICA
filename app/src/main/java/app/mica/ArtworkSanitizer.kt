@@ -220,14 +220,33 @@ object ArtworkSanitizer {
                 val aLower = best.album.trim().lowercase()
                 cTitle.length >= 4 && (aLower == cTitle || aLower.startsWith(cTitle))
             }
-            val chosen = if (
+            val jioChosen = if (
                 best != null &&
                 bestScore > currentScore &&
-                (!isCompilationArtworkUrl(best.thumbUrl) || isExplicitSingleMatch)
+                (!isCompilationArtworkUrl(best.thumbUrl, trackTitle) || isExplicitSingleMatch)
             ) {
                 best.thumbUrl.trim()
             } else {
                 ""
+            }
+            // Fallback to YouTube Music ATV square cover (w544-h544) when JioSaavn only has compilations
+            val chosen = if (jioChosen.isNotBlank()) {
+                jioChosen
+            } else {
+                val ytCandidates = runCatching { YtMusicClient.searchSongs(query) }
+                    .getOrDefault(emptyList())
+                val ytMatch = ytCandidates.firstOrNull { yt ->
+                    val yNorm = cleanTrackTitleForDisplay(yt.title).lowercase().replace(Regex("""[^a-z0-9]"""), "")
+                    yt.thumbUrl.isNotBlank() &&
+                        !isArtistPortraitUrl(yt.thumbUrl) &&
+                        !isCompilationArtworkUrl(yt.thumbUrl) &&
+                        (yNorm == titleNorm || yNorm.startsWith(titleNorm) || titleNorm.startsWith(yNorm))
+                }
+                ytMatch?.let {
+                    YtMusicClient.boostThumbResolution(it.thumbUrl, it.videoId)
+                        .replace(Regex("""=w\d+-h\d+"""), "=w544-h544")
+                        .trim()
+                }.orEmpty()
             }
             // Cache positive AND negative results so scrolling never retries a track in the same session
             attemptedOstLookups[key] = chosen
