@@ -2,6 +2,13 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.54
+- **Smart OST Cover Matching**: Matches movie name (`From "X"`), single title, and oldest release year so official movie/single covers win over compilation albums automatically
+- **iOS 26 Motion Polish**: Faster zero-recomposition dock bar with 2-end rubber-band overscroll, smoked 3-dot menu bloom (no thin white flash), and instant spring intro
+- **Screen-Off Video Fix**: Flushes `MediaCodec` keyframe and updates video surfaces on screen-on so video never stays black while audio plays
+- **Playlist Rename Sync Fix**: Sends `deletedAt` tombstones when renaming or unliking playlists so the old name never comes back as a duplicate
+- **Local Video Thumbnail Guard**: Keeps Spotify and audio cover caches strictly on audio items so local video thumbnails always use their real frame
+
 ## v1.1.0.53
 - **Automatic Movie OST Covers**: Automatically replaces compilation-collage thumbnails (like *Tamil on Repeat*, *Kollywood Patriotic*, *Love Notes*, and *The Indie Isai*) with real official movie OST / single covers across feed rows, mini-player, full player, and lockscreen notification
 - **Faster & Safer Artwork Lookup**: Capped background lookups to 3 at a time with negative caching, `title::artist` keys, and a rapid-skip race guard
