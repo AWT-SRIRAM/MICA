@@ -13,7 +13,8 @@
     "hits[-_ ]songs",
     "romantic[-_ ]?melod",
     "romantic[-_ ]?hits",
-    "blockbuster[-_ ]?hits",
+    "blockbuster[-_ ]?(hits?|pongal)",
+    "world[-_ ]?music[-_ ]?day|mu(l)?tilingual",
     "\\bkollywood\\b",
     "(violin|flute|piano|guitar|instrumental)[-_ ]?cover"
   ],
