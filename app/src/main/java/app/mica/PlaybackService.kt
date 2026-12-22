@@ -1588,13 +1588,14 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     val elapsedPlaybackMs = SystemClock.elapsedRealtime() - trackPlayStartTime
                     val currentItem = state.value.item
                     val isStream = currentItem != null && (PlaybackRules.isStreamUrl(currentItem.uri) || isLazyOnlineUri(currentItem.uri))
-                    val durMs = state.value.duration
-                    val posMs = state.value.position
+                    // Always prefer the decoder's actual stream length over stale search-result metadata
+                    val durMs = player.length.takeIf { it > 0L } ?: state.value.duration
+                    val posMs = maxOf(player.time.coerceAtLeast(0L), state.value.position)
                     val reachedEndOfShortLocal = !isStream && durMs > 0L && posMs >= (durMs - 1500L).coerceAtLeast(0L)
                     val isImmediateFailure = elapsedPlaybackMs in 1..2500L && !reachedEndOfShortLocal
-                    // Only treat an EndReached as a mid-song drop when well before the ending.
-                    // LibVLC frequently fires EndReached 8–15s before nominal durMs on buffered/VBR streams.
-                    val endGraceMs = maxOf(20_000L, (durMs * 0.12).toLong())
+                    // Tightened grace window (~4%, min 8s) so a real 10-12s early cut (e.g. 3:01 of 3:13)
+                    // retries from posMs instead of silently skipping to the next track.
+                    val endGraceMs = maxOf(8_000L, (durMs * 0.04).toLong())
                     val isPrematureStreamDrop =
                         isStream && durMs > 45_000L && posMs in 5_000L..(durMs - endGraceMs)
                     if (isImmediateFailure || isPrematureStreamDrop) {
@@ -1614,10 +1615,15 @@ class PlaybackService : MediaBrowserServiceCompat() {
                             buffering = false,
                             error = if (isPrematureStreamDrop) "Connection interrupted — tap Play to resume" else null,
                         )
-                        timeline.value = PlaybackTimeline(posMs.coerceAtLeast(0L), state.value.duration, state.value.seekable)
+                        timeline.value = PlaybackTimeline(posMs.coerceAtLeast(0L), durMs, state.value.seekable)
                         updateSession(forceState = true)
                         updateNotification()
                         return@setEventListener
+                    }
+                    // Snap scrubber to the actual end before advancing so the bar finishes cleanly
+                    if (durMs > 0L) {
+                        state.value = state.value.copy(position = durMs, duration = durMs)
+                        timeline.value = PlaybackTimeline(durMs, durMs, state.value.seekable)
                     }
                     Library.videoPlaybackActive.value = false
                     finished = true
