@@ -44,16 +44,21 @@ object ArtworkSanitizer {
     private val fromMovieRegex = Regex("""\(\s*from\s+["'“”‘’]*([^"'“”‘’)\]]+)["'“”‘’]*\s*\)""", RegexOption.IGNORE_CASE)
 
     private val strictCompilationRegexes = listOf(
-        // 1. Decade & Retro
+        // 1. Bidirectional year + compilation nouns ("2026 Tamil Hits Songs" AND "Tamil on Repeat 2026")
+        Regex("""\b20(1\d|2\d)\b.*(hits|songs|repeat|dance|party|mix|special|melod|classic|rewind|best)"""),
+        Regex("""(hits|songs|repeat|dance|party|mix|special|melod|classic|rewind|best).*\b20(1\d|2\d)\b"""),
+        // 2. Decade & Retro
         Regex("""\b(70|80|90|2000)-?s\b|retro|evergreen|throwback|flashback|nostalgia|old-is-gold"""),
-        // 2. Artist Anthologies
-        Regex("""best-of|hits-of|top-\d+|essentials|greatest-hits|anthology|collection|love-notes|indie-isai|magic-of|voice-of"""),
-        // 3. Regional Hubs, Charts & Seasonal
-        Regex("""(kollywood|tollywood|mollywood|bollywood|sandalwood)-|on[-_ ]?repeat|repeat[-_ ]?20|chartbusters|superhits|year-ender|patriotic|geethangal|beat[-_ ]the[-_ ]heat|dance[-_ ]hits|namma[-_ ]pongal|summer[-_ ]hits|\b(pongal|diwali|christmas|new[-_ ]year)\b"""),
-        // 4. Format Collages
-        Regex("""jukebox|non-stop|megamix|various-artists|compilation|\bvol(ume)?-\d+\b|hits[-_ ]songs"""),
-        // 5. Star / Year-Slug Catch-All (prefix or suffix year)
-        Regex("""-(songs|hits|special|classics|melody|melodies|mix)-202\d|202\d[-_ ](tamil|hindi|telugu|malayalam|kannada)[-_ ]"""),
+        // 3. Artist Anthologies
+        Regex("""best-?of|hits-?of|top-?\d+|essentials|greatest-?hits|anthology|collection|love-?notes|indie-?isai|magic-?of|voice-?of"""),
+        // 4. Seasonal, weather & regional festival collages ("Beat The Heat Dance Hits", "Namma Pongal")
+        Regex("""beat-?the-?heat|dance-?hits|party-?hits|summer-?hits|monsoon-?hits|winter-?hits"""),
+        Regex("""(namma|happy|special)-?(pongal|diwali|deepavali|onam|vishu|ugadi|sankranti|navratri|holi|christmas|new-?year)"""),
+        Regex("""\b(pongal|diwali|deepavali|onam|sankranti|ugadi|holi)\b.*(hits|songs|special|mix|beats)"""),
+        // 5. Regional Hubs, Charts & Format Collages
+        Regex("""(kollywood|tollywood|mollywood|bollywood|sandalwood)-|on-?repeat|repeat-?20|chartbusters|superhits|year-?ender|patriotic|geethangal|jukebox|non-?stop|megamix|various-?artists|compilation|\bvol(ume)?-\d+\b|hits-?songs"""),
+        // 6. Star / Year-Slug Catch-All (prefix or suffix year)
+        Regex("""-(songs|hits|special|classics|melody|melodies|mix)-202\d|202\d-(tamil|hindi|telugu|malayalam|kannada)-"""),
     )
 
     private val contextualCompilationWords = listOf(
@@ -191,21 +196,42 @@ object ArtworkSanitizer {
         return score
     }
 
-    fun isCompilationArtworkUrl(url: String?, trackTitle: String = ""): Boolean {
-        val clean = url?.trim().orEmpty()
-        if (clean.isEmpty()) return false
-        if (artworkQualityScore(clean) < 0) return true
-        if (isCompilationSlug(clean, trackTitle)) return true
-        if (app.mica.config.MicaRemoteConfig.extraCompilationRegexes().any { it.containsMatchIn(clean) }) return true
-        // Structural check: if the track names a movie (From "X") and the URL does not contain it,
+    fun isCompilationArtwork(imageUrl: String?, albumName: String?, trackTitle: String = ""): Boolean {
+        val cleanUrl = imageUrl?.trim().orEmpty()
+        val cleanAlbum = albumName?.trim().orEmpty()
+        if (cleanUrl.isEmpty() && cleanAlbum.isEmpty()) return false
+        val haystack = "$cleanAlbum $cleanUrl"
+            .lowercase()
+            .replace(Regex("""[_\s]+"""), "-")
+        val normalizedTitle = trackTitle.lowercase().replace(Regex("""[_\s]+"""), "-")
+
+        if (strictCompilationRegexes.any { it.containsMatchIn(haystack) }) return true
+        if (app.mica.config.MicaRemoteConfig.extraCompilationRegexes().any { it.containsMatchIn(haystack) }) return true
+        if (cleanUrl.isNotEmpty() && artworkQualityScore(cleanUrl) < 0) return true
+        if (isCompilationSlug(haystack, trackTitle)) return true
+
+        // Structural check: if the track names a movie (From "X") and neither album nor URL contains it,
         // it is guaranteed to be a compilation/playlist cover regardless of album title.
         val movie = extractMovieNameFromTitle(trackTitle).lowercase()
         if (movie.length >= 3) {
             val movieSlug = movie.replace(Regex("""[^a-z0-9]+"""), "-").trim('-')
-            if (movieSlug.length >= 3 && !clean.lowercase().contains(movieSlug)) return true
+            if (movieSlug.length >= 3 && !haystack.contains(movieSlug)) return true
+        }
+
+        // Generic standalone recent year (2024-2029) in a non-single album
+        val hasGenericYear = Regex("""(^|-)202[4-9](-|$)""").containsMatchIn(haystack)
+        val cleanTitleOnly = cleanTrackTitleForDisplay(trackTitle).lowercase().trim()
+        val looksLikeOfficialSingle = cleanAlbum.isNotEmpty() &&
+            cleanTitleOnly.length >= 3 &&
+            cleanAlbum.lowercase().contains(cleanTitleOnly)
+        if (hasGenericYear && !looksLikeOfficialSingle && !normalizedTitle.contains("202")) {
+            return true
         }
         return false
     }
+
+    fun isCompilationArtworkUrl(url: String?, trackTitle: String = ""): Boolean =
+        isCompilationArtwork(imageUrl = url, albumName = null, trackTitle = trackTitle)
 
     suspend fun fetchOfficialOstThumb(
         trackTitle: String,
@@ -245,25 +271,32 @@ object ArtworkSanitizer {
             val currentScore = structuralCoverScore(trackTitle, "", currentThumbUrl)
             val best = matching.maxByOrNull { structuralCoverScore(trackTitle, it.album, it.thumbUrl) }
             val bestScore = best?.let { structuralCoverScore(trackTitle, it.album, it.thumbUrl) } ?: Int.MIN_VALUE
-            val isExplicitSingleMatch = best != null && run {
+            val movieFromTitle = extractMovieNameFromTitle(trackTitle).lowercase()
+            val jioHasTrustedAlbum = best != null && run {
                 val cTitle = cleanTrackTitleForDisplay(trackTitle).lowercase()
                 val aLower = best.album.trim().lowercase()
-                cTitle.length >= 4 && (aLower == cTitle || aLower.startsWith(cTitle))
+                val matchesMovie = movieFromTitle.length >= 3 && aLower.contains(movieFromTitle)
+                val matchesSingle = cTitle.length >= 4 && (aLower == cTitle || aLower.startsWith(cTitle))
+                matchesMovie || matchesSingle
             }
             val jioChosen = if (
                 best != null &&
-                bestScore > currentScore &&
-                (!isCompilationArtworkUrl(best.thumbUrl, trackTitle) || isExplicitSingleMatch)
+                jioHasTrustedAlbum &&
+                !isCompilationArtwork(best.thumbUrl, best.album, trackTitle)
             ) {
                 best.thumbUrl.trim()
             } else {
                 ""
             }
-            // Fallback to YouTube Music ATV square cover (w544-h544) when JioSaavn only has compilations
+            // Prefer YouTube Music ATV square cover (w544-h544) whenever JioSaavn doesn't prove an official OST/single
             val chosen = if (jioChosen.isNotBlank()) {
                 jioChosen
             } else if (!app.mica.config.MicaRemoteConfig.current.enableYtMusicCoverFallback) {
-                ""
+                if (best != null && bestScore > currentScore && !isCompilationArtwork(best.thumbUrl, best.album, trackTitle)) {
+                    best.thumbUrl.trim()
+                } else {
+                    ""
+                }
             } else {
                 val ytCandidates = runCatching { YtMusicClient.searchSongs(query) }
                     .getOrDefault(emptyList())
@@ -271,7 +304,7 @@ object ArtworkSanitizer {
                     val yNorm = cleanTrackTitleForDisplay(yt.title).lowercase().replace(Regex("""[^a-z0-9]"""), "")
                     yt.thumbUrl.isNotBlank() &&
                         !isArtistPortraitUrl(yt.thumbUrl) &&
-                        !isCompilationArtworkUrl(yt.thumbUrl) &&
+                        !isCompilationArtworkUrl(yt.thumbUrl, trackTitle) &&
                         (yNorm == titleNorm || yNorm.startsWith(titleNorm) || titleNorm.startsWith(yNorm))
                 }
                 ytMatch?.let {

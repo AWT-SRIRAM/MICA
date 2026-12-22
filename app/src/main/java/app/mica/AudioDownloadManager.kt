@@ -1,4 +1,4 @@
-﻿package app.mica
+package app.mica
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -32,12 +32,12 @@ data class TrackArtMeta(
  * powering Library (Liked Songs, Downloaded, My Top 50).
  */
 object TrackArtworkStore {
-    private const val META_FILE = "track_art_meta_v2.json"
+    private const val META_FILE = "track_art_meta_v3.json"
     private val lock = Any()
     private var cachedRoot: JSONObject? = null
 
     private fun coversDir(context: Context): File =
-        File(context.filesDir, "track_covers_v2").apply { if (!exists()) mkdirs() }
+        File(context.filesDir, "track_covers_v3").apply { if (!exists()) mkdirs() }
 
     private fun keyHash(raw: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(raw.lowercase().trim().toByteArray(Charsets.UTF_8))
