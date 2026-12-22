@@ -2,6 +2,14 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.69
+- Fixed widget pause/stop button and live track updates
+- Fixed missing covers and artist names inside saved playlists and Liked Songs
+- Fixed Liked Songs sync dropping tracks with missing IDs or metadata
+- Blocked more Trending collage covers (*Romantic Hits*, *Blockbuster Hits*, *Blockbuster Pongal*, *World Music Day*) and cleared old cached covers
+- Fixed stray `")` on titles like *Aeroplane")* and *Aaruyire")*
+- Synced Like and Loop/Shuffle buttons into the active Media3 session
+
 ## v1.1.0.68
 - Fixed stray `")` text on search titles (like *Aeroplane")*)
 - Bound verified cover lock directly into Music rows so covers never revert
