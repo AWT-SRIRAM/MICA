@@ -16,11 +16,38 @@ class MicaQuickPlayTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        // Trigger PlaybackService via foreground-service path (works from cold start).
+        // Trigger PlaybackService via foreground-service path; fall back gracefully on Android 12+/16+
+        // when background FGS launches are blocked (prevents ForegroundServiceStartNotAllowedException).
         val intent = Intent(this, PlaybackService::class.java).apply {
             action = "toggle"
         }
-        ContextCompat.startForegroundService(this, intent)
+        val started = runCatching {
+            ContextCompat.startForegroundService(this, intent)
+            true
+        }.getOrDefault(false)
+
+        if (!started) {
+            val openIntent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra("show_player", true)
+            }
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    val pi = android.app.PendingIntent.getActivity(
+                        this,
+                        0,
+                        openIntent,
+                        android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+                    )
+                    startActivityAndCollapse(pi)
+                } else {
+                    @Suppress("DEPRECATION")
+                    startActivityAndCollapse(openIntent)
+                }
+            }
+            syncTileState(isPlaying = PlaybackService.isCurrentlyPlaying)
+            return
+        }
 
         // Optimistically flip based on actual current playback state for instant feedback.
         syncTileState(isPlaying = !PlaybackService.isCurrentlyPlaying)

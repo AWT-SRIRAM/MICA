@@ -4581,6 +4581,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
         )
             return
         session.setShuffleMode(if (shuffleEnabled.value) PlaybackStateCompat.SHUFFLE_MODE_ALL else PlaybackStateCompat.SHUFFLE_MODE_NONE)
+        if (curItem != null && !session.isActive) {
+            session.isActive = true
+        }
         val repMode = when (repeatMode.value) {
             "one" -> PlaybackStateCompat.REPEAT_MODE_ONE
             "all" -> PlaybackStateCompat.REPEAT_MODE_ALL
