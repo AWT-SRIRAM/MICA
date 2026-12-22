@@ -211,11 +211,17 @@ object ArtworkSanitizer {
         if (isCompilationSlug(haystack, trackTitle)) return true
 
         // Structural check: if the track names a movie (From "X") and neither album nor URL contains it,
-        // it is guaranteed to be a compilation/playlist cover regardless of album title.
-        val movie = extractMovieNameFromTitle(trackTitle).lowercase()
-        if (movie.length >= 3) {
-            val movieSlug = movie.replace(Regex("""[^a-z0-9]+"""), "-").trim('-')
-            if (movieSlug.length >= 3 && !haystack.contains(movieSlug)) return true
+        // it is guaranteed to be a compilation/playlist cover on JioSaavn.
+        // Skip for YouTube Music CDN URLs (lh3.googleusercontent.com / i.ytimg.com) which use opaque hashes!
+        val isYtCdnUrl = cleanUrl.contains("googleusercontent.com", ignoreCase = true) ||
+            cleanUrl.contains("i.ytimg.com", ignoreCase = true) ||
+            cleanUrl.contains("ggpht.com", ignoreCase = true)
+        if (!isYtCdnUrl) {
+            val movie = extractMovieNameFromTitle(trackTitle).lowercase()
+            if (movie.length >= 3) {
+                val movieSlug = movie.replace(Regex("""[^a-z0-9]+"""), "-").trim('-')
+                if (movieSlug.length >= 3 && !haystack.contains(movieSlug)) return true
+            }
         }
 
         // Generic standalone recent year (2024-2029) in a non-single album
@@ -304,7 +310,6 @@ object ArtworkSanitizer {
                     val yNorm = cleanTrackTitleForDisplay(yt.title).lowercase().replace(Regex("""[^a-z0-9]"""), "")
                     yt.thumbUrl.isNotBlank() &&
                         !isArtistPortraitUrl(yt.thumbUrl) &&
-                        !isCompilationArtworkUrl(yt.thumbUrl, trackTitle) &&
                         (yNorm == titleNorm || yNorm.startsWith(titleNorm) || titleNorm.startsWith(yNorm))
                 }
                 ytMatch?.let {

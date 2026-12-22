@@ -347,7 +347,7 @@ object YtMusicClient {
                 put("context", JSONObject().apply {
                     put("client", JSONObject().apply {
                         put("clientName", "WEB_REMIX")
-                        put("clientVersion", "1.20240801.01.00")
+                        put("clientVersion", "1.20260101.01.00")
                         put("hl", "en")
                         put("gl", "IN")
                     })
