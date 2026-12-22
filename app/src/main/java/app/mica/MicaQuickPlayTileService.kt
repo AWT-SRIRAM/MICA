@@ -11,7 +11,7 @@ class MicaQuickPlayTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
-        syncTileState(isPlaying = PlaybackService.isServiceRunning)
+        syncTileState(isPlaying = PlaybackService.isCurrentlyPlaying)
     }
 
     override fun onClick() {
@@ -22,9 +22,8 @@ class MicaQuickPlayTileService : TileService() {
         }
         ContextCompat.startForegroundService(this, intent)
 
-        // Optimistically toggle tile visual state for instant feedback.
-        val nextActive = qsTile?.state != Tile.STATE_ACTIVE
-        syncTileState(isPlaying = nextActive)
+        // Optimistically flip based on actual current playback state for instant feedback.
+        syncTileState(isPlaying = !PlaybackService.isCurrentlyPlaying)
     }
 
     private fun syncTileState(isPlaying: Boolean) {

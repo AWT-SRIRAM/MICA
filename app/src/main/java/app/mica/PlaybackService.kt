@@ -485,6 +485,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
     companion object {
         private const val RECENT_MEDIA_ROOT_ID = "mica_recent_root"
         @Volatile var isServiceRunning = false
+        @Volatile var isCurrentlyPlaying = false
 
         fun normalizeSongTitle(title: String): String {
             if (title.isBlank()) return ""
@@ -1452,6 +1453,13 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     }
                 }
                 MediaPlayer.Event.Playing -> {
+                    isCurrentlyPlaying = true
+                    runCatching {
+                        android.service.quicksettings.TileService.requestListeningState(
+                            this@PlaybackService,
+                            android.content.ComponentName(this@PlaybackService, MicaQuickPlayTileService::class.java),
+                        )
+                    }
                     acquirePlaybackWakeLock()
                     bufferingWatchdog?.cancel()
                     Library.videoPlaybackActive.value = state.value.item?.audio == false
@@ -1528,6 +1536,13 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     scheduleMediaNotificationSync()
                 }
                 MediaPlayer.Event.Paused -> {
+                    isCurrentlyPlaying = false
+                    runCatching {
+                        android.service.quicksettings.TileService.requestListeningState(
+                            this@PlaybackService,
+                            android.content.ComponentName(this@PlaybackService, MicaQuickPlayTileService::class.java),
+                        )
+                    }
                     releasePlaybackWakeLock()
                     Library.videoPlaybackActive.value = videoAttached && state.value.item?.audio == false
                     state.value = state.value.copy(playing = false, buffering = false)
@@ -4636,6 +4651,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
     override fun onDestroy() {
         isServiceRunning = false
+        isCurrentlyPlaying = false
         releasePlaybackWakeLock()
         demuxJob?.cancel()
         if (!released) {
