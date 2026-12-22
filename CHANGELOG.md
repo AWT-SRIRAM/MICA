@@ -2,6 +2,10 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.67
+- Fixed notification Like and Loop/Shuffle buttons by activating the playback session
+- Fixed a crash when tapping the **MICA** Control Center tile from the background
+
 ## v1.1.0.66
 - Fixed notification Like and Loop/Shuffle buttons
 - Added a Play/Pause badge to the active tile on the Quick Picks widget
