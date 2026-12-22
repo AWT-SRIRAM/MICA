@@ -1464,8 +1464,8 @@ fun App(activity: MainActivity) {
     val splashAlpha = remember { androidx.compose.animation.core.Animatable(1f) }
     LaunchedEffect(Unit) {
         val startMs = android.os.SystemClock.elapsedRealtime()
-        val minHoldMs = 1350L
-        val maxCapMs = 3500L
+        val minHoldMs = 2350L
+        val maxCapMs = 4500L
         delay(minHoldMs)
         while (activity.scanning && (android.os.SystemClock.elapsedRealtime() - startMs) < maxCapMs) {
             delay(50L)
