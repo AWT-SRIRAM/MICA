@@ -415,6 +415,11 @@ object CloudLibrarySync {
                             existingFavTitles.add(titleLower)
                             likedCount++
                         }
+                        val artUrl = tr.optString("artworkUrl").trim()
+                        val artistName = tr.optString("artist").trim()
+                        if (artUrl.isNotBlank() || artistName.isNotBlank()) {
+                            TrackArtworkStore.saveMeta(context, uri, title, artistName, artUrl)
+                        }
                     } else {
                         nextLastLiked.remove(k)
                         existingFavs.filter { stripBaseTitle(it.title) == titleLower && isSyncableUri(it.uri) }.forEach { rem ->
@@ -483,6 +488,11 @@ object CloudLibrarySync {
                                 this.title = title
                                 this.added = now + i
                             })
+                            val artUrl = tr.optString("artworkUrl").trim()
+                            val artistName = tr.optString("artist").trim()
+                            if (artUrl.isNotBlank() || artistName.isNotBlank()) {
+                                TrackArtworkStore.saveMeta(context, uri, title, artistName, artUrl)
+                            }
                         }
                     }
                 }
