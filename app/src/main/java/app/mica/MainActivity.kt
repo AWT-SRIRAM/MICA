@@ -4270,8 +4270,57 @@ fun Thumbnail(item: MediaItem, modifier: Modifier, showDuration: Boolean = true)
                             }
                         }
                         if (meta.thumbUrl.isNotBlank() && meta.thumbUrl.startsWith("http")) {
-                            val loaded = OnlineImageCache.get(meta.thumbUrl)
-                            if (loaded != null) return@withContext loaded
+                            val cached = OnlineImageCache.get(meta.thumbUrl)
+                            if (cached != null) return@withContext cached
+                            val downloaded = runCatching {
+                                val conn = (java.net.URL(meta.thumbUrl).openConnection() as java.net.HttpURLConnection).apply {
+                                    connectTimeout = 4000
+                                    readTimeout = 4500
+                                    instanceFollowRedirects = true
+                                    setRequestProperty("User-Agent", "Mozilla/5.0")
+                                }
+                                if (conn.responseCode in 200..299) {
+                                    val bytes = conn.inputStream.use { it.readBytes() }
+                                    val opts = android.graphics.BitmapFactory.Options().apply { inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 }
+                                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.also {
+                                        OnlineImageCache.put(meta.thumbUrl, it)
+                                    }
+                                } else null
+                            }.getOrNull()
+                            if (downloaded != null) return@withContext downloaded
+                        }
+                    }
+                    // 2b. Missing cover fallback for online/synced playlist tracks (audio only)
+                    val isOnlineAudio = item.uri.startsWith("http") ||
+                        item.uri.startsWith("yt_") ||
+                        item.uri.startsWith("saavn_") ||
+                        item.uri.startsWith("jiosaavn:") ||
+                        item.uri.startsWith("resolve://")
+                    if (isOnlineAudio && item.title.isNotBlank()) {
+                        val fetchedUrl = runCatching {
+                            ArtworkSanitizer.fetchOfficialOstThumb(item.title, item.artist, "")
+                        }.getOrNull()
+                        if (!fetchedUrl.isNullOrBlank()) {
+                            TrackArtworkStore.putVerifiedCover(context, item.title, item.artist, fetchedUrl)
+                            TrackArtworkStore.saveMeta(context, item.uri, item.title, item.artist, fetchedUrl)
+                            val cached = OnlineImageCache.get(fetchedUrl)
+                            if (cached != null) return@withContext cached
+                            val downloaded = runCatching {
+                                val conn = (java.net.URL(fetchedUrl).openConnection() as java.net.HttpURLConnection).apply {
+                                    connectTimeout = 4000
+                                    readTimeout = 4500
+                                    instanceFollowRedirects = true
+                                    setRequestProperty("User-Agent", "Mozilla/5.0")
+                                }
+                                if (conn.responseCode in 200..299) {
+                                    val bytes = conn.inputStream.use { it.readBytes() }
+                                    val opts = android.graphics.BitmapFactory.Options().apply { inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 }
+                                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.also {
+                                        OnlineImageCache.put(fetchedUrl, it)
+                                    }
+                                } else null
+                            }.getOrNull()
+                            if (downloaded != null) return@withContext downloaded
                         }
                     }
                 }
