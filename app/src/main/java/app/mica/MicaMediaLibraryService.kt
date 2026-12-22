@@ -50,14 +50,22 @@ class MicaMediaLibraryService : MediaLibraryService() {
         @Volatile
         private var currentShuffle = false
 
+        @Volatile
+        private var lastAppliedLiked: Boolean? = null
+
+        @Volatile
+        private var lastAppliedShuffle: Boolean? = null
+
         fun updateCustomActions(liked: Boolean, shuffle: Boolean) {
-            if (currentLiked == liked && currentShuffle == shuffle) return
             currentLiked = liked
             currentShuffle = shuffle
             val svc = activeInstance ?: return
+            if (lastAppliedLiked == liked && lastAppliedShuffle == shuffle) return
             mainHandler.post {
                 runCatching {
                     svc.mediaLibrarySession?.setCustomLayout(svc.buildCustomLayout(liked, shuffle))
+                    lastAppliedLiked = liked
+                    lastAppliedShuffle = shuffle
                 }
             }
         }
@@ -104,6 +112,13 @@ class MicaMediaLibraryService : MediaLibraryService() {
                     playing = playing,
                     buffering = buffering,
                 )
+                if (lastAppliedLiked == null || lastAppliedShuffle == null) {
+                    runCatching {
+                        svc.mediaLibrarySession?.setCustomLayout(svc.buildCustomLayout(currentLiked, currentShuffle))
+                        lastAppliedLiked = currentLiked
+                        lastAppliedShuffle = currentShuffle
+                    }
+                }
             }
             if (Looper.myLooper() == Looper.getMainLooper()) {
                 update.run()

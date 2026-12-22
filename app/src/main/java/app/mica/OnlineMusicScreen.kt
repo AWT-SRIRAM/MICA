@@ -2412,13 +2412,20 @@ private fun OnlineTrackRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val baseThumb = remember(track.videoId, track.thumbUrl, track.title, track.artist) {
-            ArtworkSanitizer.resolveUniqueTrackThumb(track.thumbUrl, track.videoId, trackTitle = track.title, artist = track.artist)
+            val raw = ArtworkSanitizer.resolveUniqueTrackThumb(track.thumbUrl, track.videoId, trackTitle = track.title, artist = track.artist)
+            TrackArtworkStore.resolveUrl(track.title, track.artist, raw) ?: raw
         }
         var upgradedThumb by remember(track.videoId, track.title) { mutableStateOf<String?>(null) }
-        LaunchedEffect(baseThumb, track.title, track.artist) {
-            if (ArtworkSanitizer.isCompilationArtworkUrl(baseThumb, track.title)) {
+        val needsUpgrade = remember(baseThumb, track.title) {
+            baseThumb.isNotBlank() && ArtworkSanitizer.isCompilationArtworkUrl(baseThumb, track.title)
+        }
+        LaunchedEffect(needsUpgrade, baseThumb, track.title, track.artist) {
+            if (needsUpgrade) {
                 val better = ArtworkSanitizer.fetchOfficialOstThumb(track.title, track.artist, baseThumb)
-                if (better != null) upgradedThumb = better
+                if (better != null) {
+                    upgradedThumb = better
+                    TrackArtworkStore.putVerifiedCover(context, track.title, track.artist, better)
+                }
             }
         }
         val safeThumb = upgradedThumb ?: baseThumb
@@ -2448,11 +2455,7 @@ private fun OnlineTrackRow(
         Spacer(Modifier.width(12.dp))
 
         val displayTitle = remember(track.title) {
-            track.title
-                .replace(Regex("""\s*\(\s*from\s+["']?[^)]*["']?\s*\)""", RegexOption.IGNORE_CASE), "")
-                .replace(Regex("""\s*\[\s*from\s+["']?[^\]]*["']?\s*\]""", RegexOption.IGNORE_CASE), "")
-                .trim()
-                .ifBlank { track.title }
+            ArtworkSanitizer.cleanTrackTitleForDisplay(track.title)
         }
         Column(Modifier.weight(1f)) {
             Text(

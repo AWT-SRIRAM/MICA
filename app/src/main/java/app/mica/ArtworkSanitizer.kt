@@ -329,10 +329,15 @@ object ArtworkSanitizer {
         }
     }
 
+    private val stripFromParenRegex = Regex("""\s*\(\s*from\s+["'“”‘’]*[^)]*["'“”‘’]*\s*\)""", RegexOption.IGNORE_CASE)
+    private val stripFromBracketRegex = Regex("""\s*\[\s*from\s+["'“”‘’]*[^\]]*["'“”‘’]*\s*\]""", RegexOption.IGNORE_CASE)
+    private val strayTrailingCloseRegex = Regex("""["'“”‘’]+\s*[\)\]]+\s*$""")
+
     fun cleanTrackTitleForDisplay(title: String): String =
         title
-            .replace(Regex("""\s*\(\s*from\s+["']?[^)]*["']?\s*\)""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""\s*\[\s*from\s+["']?[^\]]*["']?\s*\]""", RegexOption.IGNORE_CASE), "")
+            .replace(stripFromParenRegex, "")
+            .replace(stripFromBracketRegex, "")
+            .replace(strayTrailingCloseRegex, "")
             .trim()
             .ifBlank { title }
 

@@ -2,6 +2,12 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.68
+- Fixed stray `")` text on search titles (like *Aeroplane")*)
+- Bound verified cover lock directly into Music rows so covers never revert
+- Faster scrolling by cutting per-row regex and upgrade checks
+- Synced Like and Loop/Shuffle buttons into the active Media3 session
+
 ## v1.1.0.67
 - Fixed notification Like and Loop/Shuffle buttons by activating the playback session
 - Fixed a crash when tapping the **MICA** Control Center tile from the background
