@@ -31,6 +31,7 @@
 -keep class app.mica.BitPerfectAudioController { *; }
 -keep class app.mica.MicaMusicWidgetProvider { *; }
 -keep class app.mica.widget.** { *; }
+-keep class app.mica.config.** { *; }
 -keep class app.mica.MainActivity { *; }
 -keep class app.mica.SavedMedia { *; }
 -keep class app.mica.MediaItem { *; }

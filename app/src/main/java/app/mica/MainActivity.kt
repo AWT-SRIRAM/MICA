@@ -611,6 +611,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        app.mica.config.MicaRemoteConfig.initFromCache(this)
+        lifecycleScope.launch(Dispatchers.IO) {
+            app.mica.config.MicaRemoteConfig.refreshAsync(this@MainActivity)
+        }
         FeedCacheManager.preloadAll(this)
         volumeControlStream = AudioManager.STREAM_MUSIC
         GlassTheme.init(this)

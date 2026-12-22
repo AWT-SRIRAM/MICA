@@ -196,6 +196,7 @@ object ArtworkSanitizer {
         if (clean.isEmpty()) return false
         if (artworkQualityScore(clean) < 0) return true
         if (isCompilationSlug(clean, trackTitle)) return true
+        if (app.mica.config.MicaRemoteConfig.extraCompilationRegexes().any { it.containsMatchIn(clean) }) return true
         // Structural check: if the track names a movie (From "X") and the URL does not contain it,
         // it is guaranteed to be a compilation/playlist cover regardless of album title.
         val movie = extractMovieNameFromTitle(trackTitle).lowercase()
@@ -261,6 +262,8 @@ object ArtworkSanitizer {
             // Fallback to YouTube Music ATV square cover (w544-h544) when JioSaavn only has compilations
             val chosen = if (jioChosen.isNotBlank()) {
                 jioChosen
+            } else if (!app.mica.config.MicaRemoteConfig.current.enableYtMusicCoverFallback) {
+                ""
             } else {
                 val ytCandidates = runCatching { YtMusicClient.searchSongs(query) }
                     .getOrDefault(emptyList())

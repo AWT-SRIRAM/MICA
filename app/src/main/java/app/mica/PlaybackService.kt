@@ -1148,6 +1148,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
     override fun onCreate() {
         super.onCreate()
         isServiceRunning = true
+        app.mica.config.MicaRemoteConfig.initFromCache(this)
         val nm = getSystemService(NotificationManager::class.java)
         val playbackChannel = NotificationChannel("playback", "Media Playback", NotificationManager.IMPORTANCE_LOW).apply {
             lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
@@ -2300,10 +2301,11 @@ class PlaybackService : MediaBrowserServiceCompat() {
                                 m.addOption(":audio-replay-gain-mode=none")
                             }
                             if (PlaybackRules.isStreamUrl(activeItem.uri)) {
+                                val remoteCfg = app.mica.config.MicaRemoteConfig.current
                                 val cachingMs = when {
                                     activeItem.folder == "MICA Jam Room" -> 600
-                                    activeItem.audio -> 1800
-                                    else -> 2500
+                                    activeItem.audio -> remoteCfg.remoteNetworkCachingMs
+                                    else -> maxOf(remoteCfg.remoteNetworkCachingMs, 2500)
                                 }
                                 m.addOption(":network-caching=$cachingMs")
                                 m.addOption(":live-caching=1500")
@@ -2328,7 +2330,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                                 }
                                 m.addOption(":http-user-agent=$streamUa")
                             } else {
-                                m.addOption(":file-caching=300")
+                                m.addOption(":file-caching=${app.mica.config.MicaRemoteConfig.current.localFileCachingMs}")
                                 m.addOption(":clock-jitter=0")
                                 m.addOption(":clock-synchro=0")
                             }

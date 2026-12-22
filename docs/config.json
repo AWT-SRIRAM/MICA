@@ -1,0 +1,9 @@
+{
+  "remoteNetworkCachingMs": 1800,
+  "localFileCachingMs": 300,
+  "useTextureViewDefault": false,
+  "enableYtMusicCoverFallback": true,
+  "extraCompilationPatterns": [],
+  "latestVersionCode": 142,
+  "minRequiredVersionCode": 100
+}
