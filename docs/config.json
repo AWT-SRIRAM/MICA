@@ -3,7 +3,15 @@
   "localFileCachingMs": 300,
   "useTextureViewDefault": false,
   "enableYtMusicCoverFallback": true,
-  "extraCompilationPatterns": [],
+  "extraCompilationPatterns": [
+    "beat[-_ ]the[-_ ]heat",
+    "dance[-_ ]hits",
+    "namma[-_ ]pongal",
+    "\\bpongal\\b|diwali|summer[-_ ]hits|new[-_ ]year",
+    "on[-_ ]?repeat|tamil[-_ ]on[-_ ]?repeat",
+    "202\\d[-_ ](tamil|hindi|telugu|malayalam|kannada)[-_ ]",
+    "hits[-_ ]songs"
+  ],
   "latestVersionCode": 142,
   "minRequiredVersionCode": 100
 }

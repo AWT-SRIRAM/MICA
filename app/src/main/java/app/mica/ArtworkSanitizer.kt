@@ -49,11 +49,11 @@ object ArtworkSanitizer {
         // 2. Artist Anthologies
         Regex("""best-of|hits-of|top-\d+|essentials|greatest-hits|anthology|collection|love-notes|indie-isai|magic-of|voice-of"""),
         // 3. Regional Hubs, Charts & Seasonal
-        Regex("""(kollywood|tollywood|mollywood|bollywood|sandalwood)-|on-repeat|repeat-20|chartbusters|superhits|year-ender|patriotic|geethangal"""),
+        Regex("""(kollywood|tollywood|mollywood|bollywood|sandalwood)-|on[-_ ]?repeat|repeat[-_ ]?20|chartbusters|superhits|year-ender|patriotic|geethangal|beat[-_ ]the[-_ ]heat|dance[-_ ]hits|namma[-_ ]pongal|summer[-_ ]hits|\b(pongal|diwali|christmas|new[-_ ]year)\b"""),
         // 4. Format Collages
-        Regex("""jukebox|non-stop|megamix|various-artists|compilation|\bvol(ume)?-\d+\b"""),
-        // 5. Star / Year-Slug Catch-All
-        Regex("""-(songs|hits|special|classics|melody|melodies|mix)-202\d"""),
+        Regex("""jukebox|non-stop|megamix|various-artists|compilation|\bvol(ume)?-\d+\b|hits[-_ ]songs"""),
+        // 5. Star / Year-Slug Catch-All (prefix or suffix year)
+        Regex("""-(songs|hits|special|classics|melody|melodies|mix)-202\d|202\d[-_ ](tamil|hindi|telugu|malayalam|kannada)[-_ ]"""),
     )
 
     private val contextualCompilationWords = listOf(
