@@ -1586,8 +1586,11 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     val posMs = state.value.position
                     val reachedEndOfShortLocal = !isStream && durMs > 0L && posMs >= (durMs - 1500L).coerceAtLeast(0L)
                     val isImmediateFailure = elapsedPlaybackMs in 1..2500L && !reachedEndOfShortLocal
-                    // Detect premature mid-song HTTP stream drop on flaky Wi-Fi/cellular
-                    val isPrematureStreamDrop = isStream && durMs > 15_000L && posMs in 1L..(durMs - 8_000L)
+                    // Only treat an EndReached as a mid-song drop when well before the ending.
+                    // LibVLC frequently fires EndReached 8–15s before nominal durMs on buffered/VBR streams.
+                    val endGraceMs = maxOf(20_000L, (durMs * 0.12).toLong())
+                    val isPrematureStreamDrop =
+                        isStream && durMs > 45_000L && posMs in 5_000L..(durMs - endGraceMs)
                     if (isImmediateFailure || isPrematureStreamDrop) {
                         android.util.Log.w("MSPlayer", "EndReached early (elapsed=${elapsedPlaybackMs}ms, pos=$posMs/$durMs, drop=$isPrematureStreamDrop)")
                         if (isStream && !retried) {
