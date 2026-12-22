@@ -610,6 +610,13 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                splashScreen.setOnExitAnimationListener { splashView ->
+                    splashView.remove()
+                }
+            }
+        }
         super.onCreate(savedInstanceState)
         app.mica.config.MicaRemoteConfig.initFromCache(this)
         lifecycleScope.launch(Dispatchers.IO) {
@@ -626,6 +633,11 @@ class MainActivity : ComponentActivity() {
                 withContext(Dispatchers.Main) {
                     if (videos.isEmpty()) videos = cachedV
                     if (audios.isEmpty()) audios = cachedA
+                }
+            }
+            if (hasLibraryPermission()) {
+                withContext(Dispatchers.Main) {
+                    reload(forceScan = false)
                 }
             }
         }
@@ -1445,12 +1457,19 @@ fun App(activity: MainActivity) {
         return
     }
 
-    // Instant intro screen: full branding + "THE UNIVERSE OF ENTERTAINMENT" visible on frame 1, +1s hold for initial file scan
+    // Instant intro screen: full branding + "THE UNIVERSE OF ENTERTAINMENT" visible on frame 1,
+    // minimum +1s hold gated on parallel local media scan (capped at 3500ms total).
     var splashVisible by remember { mutableStateOf(true) }
     val introProgress = remember { androidx.compose.animation.core.Animatable(1f) }
     val splashAlpha = remember { androidx.compose.animation.core.Animatable(1f) }
     LaunchedEffect(Unit) {
-        delay(1350L)
+        val startMs = android.os.SystemClock.elapsedRealtime()
+        val minHoldMs = 1350L
+        val maxCapMs = 3500L
+        delay(minHoldMs)
+        while (activity.scanning && (android.os.SystemClock.elapsedRealtime() - startMs) < maxCapMs) {
+            delay(50L)
+        }
         splashVisible = false
         splashAlpha.animateTo(0f, tween(durationMillis = 260, easing = FastOutSlowInEasing))
     }

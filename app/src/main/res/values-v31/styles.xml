@@ -4,10 +4,12 @@
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:colorAccent">#38BDF8</item>
-        <item name="android:windowBackground">#05070E</item>
-        <item name="android:statusBarColor">#05070E</item>
-        <item name="android:navigationBarColor">#05070E</item>
-        <item name="android:windowSplashScreenBackground">#05070E</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">#05070E</item>
+        <item name="android:windowBackground">#060B18</item>
+        <item name="android:statusBarColor">#060B18</item>
+        <item name="android:navigationBarColor">#090717</item>
+        <item name="android:windowSplashScreenBackground">#060B18</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#060B18</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_transparent</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
     </style>
 </resources>
