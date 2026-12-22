@@ -474,7 +474,7 @@ fun SearchHubScreen(
                 }
 
                 // 2x3 Grid with 6 colorful cards
-                items(categoryTiles.chunked(2), key = { it.first().id }) { pair ->
+                items(categoryTiles.chunked(2), key = { it.first().id }, contentType = { "category_pair" }) { pair ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -606,7 +606,7 @@ fun SearchHubScreen(
                         )
                     }
 
-                    items(searchResults, key = { it.videoId }) { track ->
+                    items(searchResults, key = { it.videoId }, contentType = { "track_row" }) { track ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

@@ -1896,7 +1896,7 @@ fun OnlineMusicScreen(
                     }
 
                     val topPicks = homeQuickPicks.take(8)
-                    items(topPicks, key = { "pick_${it.videoId}" }) { track ->
+                    items(topPicks, key = { "pick_${it.videoId}" }, contentType = { "track_row" }) { track ->
                         val dlProgress = activeDownloads[track.videoId]
                         val isPlaying = playerState.playing && playerState.item?.title == track.title
                         OnlineTrackRow(
@@ -1922,12 +1922,13 @@ fun OnlineMusicScreen(
                         }
                     }
                     item(key = "home_popular_artists_row") {
+                        val popularArtists = remember { YtMusicClient.getPopularArtists() }
                         LazyRow(
                             Modifier.fillMaxWidth(),
                             contentPadding = PaddingValues(horizontal = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            items(YtMusicClient.getPopularArtists(), key = { it.name }) { artist ->
+                            items(popularArtists, key = { it.name }, contentType = { "artist_card" }) { artist ->
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier
@@ -1970,12 +1971,13 @@ fun OnlineMusicScreen(
                         }
                     }
                     item(key = "home_playlists_carousel_row") {
+                        val curatedPlaylists = remember { YtMusicClient.getCuratedPlaylists() }
                         LazyRow(
                             Modifier.fillMaxWidth(),
                             contentPadding = PaddingValues(horizontal = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            items(YtMusicClient.getCuratedPlaylists(), key = { it.listId + it.title }) { playlist ->
+                            items(curatedPlaylists, key = { it.listId + it.title }, contentType = { "playlist_card" }) { playlist ->
                                 Column(
                                     modifier = Modifier
                                         .width(136.dp)
@@ -2055,7 +2057,7 @@ fun OnlineMusicScreen(
                         }
                     }
                     val remaining = searchResults.drop(8)
-                    items(remaining, key = { it.videoId }) { track ->
+                    items(remaining, key = { it.videoId }, contentType = { "track_row" }) { track ->
                         val dlProgress = activeDownloads[track.videoId]
                         val isPlaying = playerState.playing && playerState.item?.title == track.title
                         OnlineTrackRow(
@@ -2081,12 +2083,13 @@ fun OnlineMusicScreen(
                         }
                     }
                     item(key = "home_popular_albums_row") {
+                        val popularAlbums = remember { YtMusicClient.getPopularAlbums() }
                         LazyRow(
                             Modifier.fillMaxWidth(),
                             contentPadding = PaddingValues(horizontal = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            items(YtMusicClient.getPopularAlbums(), key = { it.title + it.artist }) { album ->
+                            items(popularAlbums, key = { it.title + it.artist }, contentType = { "album_card" }) { album ->
                                 Column(
                                     modifier = Modifier
                                         .width(130.dp)
@@ -2178,7 +2181,7 @@ fun OnlineMusicScreen(
                             }
                         }
                     }
-                    items(searchResults, key = { it.videoId }) { track ->
+                    items(searchResults, key = { it.videoId }, contentType = { "track_row" }) { track ->
                         val dlProgress = activeDownloads[track.videoId]
                         val isPlaying = playerState.playing && playerState.item?.title == track.title
                         OnlineTrackRow(
