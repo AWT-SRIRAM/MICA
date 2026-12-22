@@ -482,6 +482,7 @@ fun MusicPlayerScreen(
                     )
                     Spacer(Modifier.height(1.dp))
                     val headerTitle = when {
+                        item.folder.contains("msplayer", ignoreCase = true) -> "MICA"
                         item.folder.isNotBlank() && item.folder != "Storage" && !item.folder.equals("Playlists", ignoreCase = true) -> item.folder.uppercase()
                         item.uri.startsWith("content://") || item.uri.startsWith("file://") -> "LOCAL TRACKS"
                         else -> "MICA MUSIC"

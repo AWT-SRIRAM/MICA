@@ -180,8 +180,8 @@ fun YourLibraryScreen(
                 val base = MediaItem(
                     uri = Uri.fromFile(file).toString(),
                     title = file.nameWithoutExtension.substringBefore(" - "),
-                    artist = file.nameWithoutExtension.substringAfter(" - ", "MS Player"),
-                    folder = "MSPlayer",
+                    artist = file.nameWithoutExtension.substringAfter(" - ", "MICA"),
+                    folder = "MICA",
                     size = file.length(),
                     audio = true,
                 )
