@@ -4306,7 +4306,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
             )
             .setStyle(
                 CompatMediaStyle()
-                    .setMediaSession(MicaMediaLibraryService.activeCompatToken() ?: session.sessionToken)
+                    .setMediaSession(session.sessionToken)
                     .setShowActionsInCompactView(1, 2, 3)
             )
         sessionArtworkBitmap?.let { builder.setLargeIcon(it) }
@@ -4663,13 +4663,15 @@ class PlaybackService : MediaBrowserServiceCompat() {
     }
 
     private fun updateQuickTileState(playing: Boolean) {
-        if (isCurrentlyPlaying == playing) return
+        val changed = isCurrentlyPlaying != playing
         isCurrentlyPlaying = playing
-        runCatching {
-            android.service.quicksettings.TileService.requestListeningState(
-                applicationContext,
-                android.content.ComponentName(applicationContext, MicaQuickPlayTileService::class.java),
-            )
+        if (changed) {
+            runCatching {
+                android.service.quicksettings.TileService.requestListeningState(
+                    applicationContext,
+                    android.content.ComponentName(applicationContext, MicaQuickPlayTileService::class.java),
+                )
+            }
         }
         app.mica.widget.MicaWidgetUpdater.refreshAll(applicationContext)
     }

@@ -40,6 +40,7 @@ private val KEY_TRACK_ID = ActionParameters.Key<String>("track_id")
 
 class MicaQuickPicksWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val nowPlaying = WidgetStateRepository.loadNowPlaying(context)
         val tiles = WidgetStateRepository.loadQuickPickTiles(context, limit = 4).map { tile ->
             tile.copy(
                 coverBitmap = WidgetGradientUtil.createCroppedCoverWithScrim(
@@ -52,13 +53,17 @@ class MicaQuickPicksWidget : GlanceAppWidget() {
             )
         }
         provideContent {
-            QuickPicksWidgetContent(tiles = tiles)
+            QuickPicksWidgetContent(tiles = tiles, nowPlaying = nowPlaying)
         }
     }
 }
 
 @Composable
-private fun QuickPicksWidgetContent(tiles: List<WidgetTrackTile>) {
+private fun QuickPicksWidgetContent(
+    tiles: List<WidgetTrackTile>,
+    nowPlaying: WidgetNowPlayingState,
+) {
+    val activeTitleLower = nowPlaying.title.trim().lowercase()
     Row(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -68,15 +73,22 @@ private fun QuickPicksWidgetContent(tiles: List<WidgetTrackTile>) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         tiles.take(4).forEachIndexed { index, tile ->
+            val isThisTrack = activeTitleLower.isNotBlank() &&
+                tile.title.trim().lowercase() == activeTitleLower
+            val isThisPlaying = isThisTrack && nowPlaying.isPlaying
             Box(
                 modifier = GlanceModifier
                     .defaultWeight()
                     .fillMaxHeight()
                     .cornerRadius(15.dp)
                     .clickable(
-                        actionRunCallback<PlayTrackTileAction>(
-                            actionParametersOf(KEY_TRACK_ID to tile.id)
-                        )
+                        if (isThisTrack) {
+                            actionRunCallback<TogglePlayAction>()
+                        } else {
+                            actionRunCallback<PlayTrackTileAction>(
+                                actionParametersOf(KEY_TRACK_ID to tile.id)
+                            )
+                        }
                     ),
                 contentAlignment = Alignment.BottomStart,
             ) {
@@ -95,10 +107,36 @@ private fun QuickPicksWidgetContent(tiles: List<WidgetTrackTile>) {
                         contentAlignment = Alignment.Center,
                     ) {
                         Image(
-                            provider = ImageProvider(R.drawable.ic_notif_play),
-                            contentDescription = "Play",
+                            provider = ImageProvider(
+                                if (isThisPlaying) R.drawable.ic_notif_pause else R.drawable.ic_notif_play
+                            ),
+                            contentDescription = if (isThisPlaying) "Pause" else "Play",
                             modifier = GlanceModifier.size(20.dp),
                         )
+                    }
+                }
+                if (isThisTrack) {
+                    Box(
+                        modifier = GlanceModifier
+                            .fillMaxSize()
+                            .padding(6.dp),
+                        contentAlignment = Alignment.TopEnd,
+                    ) {
+                        Box(
+                            modifier = GlanceModifier
+                                .size(24.dp)
+                                .cornerRadius(12.dp)
+                                .background(ColorProvider(Color.Black.copy(alpha = 0.62f))),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(
+                                provider = ImageProvider(
+                                    if (isThisPlaying) R.drawable.ic_notif_pause else R.drawable.ic_notif_play
+                                ),
+                                contentDescription = if (isThisPlaying) "Pause" else "Play",
+                                modifier = GlanceModifier.size(14.dp),
+                            )
+                        }
                     }
                 }
                 Text(
