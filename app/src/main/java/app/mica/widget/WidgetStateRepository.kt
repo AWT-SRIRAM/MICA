@@ -92,7 +92,12 @@ object WidgetStateRepository {
         val intent = Intent(context, PlaybackService::class.java).apply {
             this.action = action
         }
-        runCatching { ContextCompat.startForegroundService(context, intent) }
+        if (PlaybackService.isServiceRunning) {
+            runCatching { context.startService(intent) }
+                .onFailure { runCatching { ContextCompat.startForegroundService(context, intent) } }
+        } else {
+            runCatching { ContextCompat.startForegroundService(context, intent) }
+        }
     }
 
     fun playQuickPick(context: Context, trackId: String) {
@@ -102,7 +107,12 @@ object WidgetStateRepository {
             action = "widget_play_pick"
             putExtra(app.mica.MicaMusicWidgetProvider.EXTRA_PICK_INDEX, idx)
         }
-        runCatching { ContextCompat.startForegroundService(context, intent) }
+        if (PlaybackService.isServiceRunning) {
+            runCatching { context.startService(intent) }
+                .onFailure { runCatching { ContextCompat.startForegroundService(context, intent) } }
+        } else {
+            runCatching { ContextCompat.startForegroundService(context, intent) }
+        }
     }
 
     fun openAppIntent(context: Context): Intent =
