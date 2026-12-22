@@ -2,6 +2,13 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.65
+- Fixed YouTube Music covers and movie posters not loading for movie songs
+- Blocked 2026 festival and playlist collage covers (*2026 Tamil Hits*, *Beat The Heat*, *Namma Pongal*, *Tamil on Repeat*)
+- Fixed songs skipping early near the end (e.g. stopping at 3:01 on a 3:13 track)
+- Instant full intro screen (no static logo flash) with a slightly longer hold while files load
+- Added remote settings updates so future artwork and tuning tweaks apply without a new APK
+
 ## v1.1.0.64
 - Added 3 new home screen widgets (Now Playing, Quick Play, and Quick Picks)
 - Added search suggestions under the Audio search bar

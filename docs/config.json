@@ -12,6 +12,6 @@
     "202\\d[-_ ](tamil|hindi|telugu|malayalam|kannada)[-_ ]",
     "hits[-_ ]songs"
   ],
-  "latestVersionCode": 142,
+  "latestVersionCode": 143,
   "minRequiredVersionCode": 100
 }
