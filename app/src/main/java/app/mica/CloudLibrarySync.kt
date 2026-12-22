@@ -138,6 +138,15 @@ object CloudLibrarySync {
             val cleanId = rawId.removePrefix("jiosaavn:").removePrefix("saavn_").trim()
             return "saavn_$cleanId"
         }
+        // Fallback for bare YouTube/Saavn IDs when provider field is blank or omitted
+        if (candidate.isNotBlank() && !candidate.contains("/") && !candidate.contains(":") && !candidate.contains(" ")) {
+            if (Regex("""^[A-Za-z0-9_-]{11}$""").matches(candidate)) {
+                return "yt_$candidate"
+            }
+            if (Regex("""^[A-Za-z0-9_-]{6,10}$""").matches(candidate)) {
+                return "saavn_$candidate"
+            }
+        }
         return candidate
     }
 
@@ -345,13 +354,14 @@ object CloudLibrarySync {
             }
             conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
+            val newEtag = conn.getHeaderField("ETag")
             val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             conn.disconnect()
             if (code !in 200..299) {
                 return@withContext CloudSyncResult(false, targetUser, message = "Sync failed ($code)")
             }
 
-            lastEtag = conn.getHeaderField("ETag")
+            lastEtag = newEtag
             applyMergedSnapshot(context, targetUser, JSONObject(body))
         }.getOrElse { err ->
             CloudSyncResult(false, targetUser, message = "Sync error: ${err.message ?: "offline"}")
@@ -368,16 +378,25 @@ object CloudLibrarySync {
             var likedCount = existingFavs.count { isSyncableUri(it.uri) }
             var remoteLikedCount = 0
             var parsedLikedCount = 0
+            var droppedBadUri = 0
+            var droppedBlankTitle = 0
             if (mLiked != null) {
                 val keys = mLiked.keys()
                 while (keys.hasNext()) {
                     val k = keys.next()
                     val item = mLiked.optJSONObject(k) ?: continue
-                    val tr = item.optJSONObject("track") ?: continue
+                    val tr = item.optJSONObject("track") ?: item
                     remoteLikedCount++
                     val uri = resolvePlayableUri(tr)
                     val title = tr.optString("title").trim()
-                    if (title.isBlank() || uri.isBlank() || !isSyncableUri(uri)) continue
+                    if (title.isBlank()) {
+                        droppedBlankTitle++
+                        continue
+                    }
+                    if (uri.isBlank() || !isSyncableUri(uri)) {
+                        droppedBadUri++
+                        continue
+                    }
                     parsedLikedCount++
                     val active = item.optBoolean("active", true)
                     val titleLower = stripBaseTitle(title)
@@ -407,7 +426,10 @@ object CloudLibrarySync {
                 }
             }
             Store.prefs(context).edit().putString(PREF_LAST_LIKED, nextLastLiked.toString()).apply()
-            android.util.Log.d("MicaSync", "Liked remote=$remoteLikedCount, parsed=$parsedLikedCount, localCount=$likedCount")
+            android.util.Log.d(
+                "MicaSync",
+                "Liked remote=$remoteLikedCount, parsed=$parsedLikedCount, localCount=$likedCount, droppedBadUri=$droppedBadUri, droppedBlankTitle=$droppedBlankTitle"
+            )
 
             val mPls = merged.optJSONObject("playlists")
             var plCount = 0
