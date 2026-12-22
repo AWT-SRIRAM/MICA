@@ -1445,13 +1445,12 @@ fun App(activity: MainActivity) {
         return
     }
 
-    // Fast iOS 26 intro: immediate spring entrance into MICA + Created by Sriram S (no 1.5s logo-only hold)
+    // Instant intro screen: full branding + "THE UNIVERSE OF ENTERTAINMENT" visible on frame 1, +1s hold for initial file scan
     var splashVisible by remember { mutableStateOf(true) }
-    val introProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+    val introProgress = remember { androidx.compose.animation.core.Animatable(1f) }
     val splashAlpha = remember { androidx.compose.animation.core.Animatable(1f) }
     LaunchedEffect(Unit) {
-        introProgress.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 260f))
-        delay(350L)
+        delay(1350L)
         splashVisible = false
         splashAlpha.animateTo(0f, tween(durationMillis = 260, easing = FastOutSlowInEasing))
     }
