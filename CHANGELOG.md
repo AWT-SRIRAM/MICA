@@ -2,6 +2,14 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.66
+- Fixed notification Like and Loop/Shuffle buttons
+- Added a Play/Pause badge to the active tile on the Quick Picks widget
+- Fixed verified song covers reverting back to playlist collages
+- Blocked *romantic melody* and *violin/instrumental cover* thumbnails
+- Fixed missing song versions when searching *Aeroplane*
+- Smoother timeline updates and faster, smoother scrolling
+
 ## v1.1.0.65
 - Fixed YouTube Music covers and movie posters not loading for movie songs
 - Blocked 2026 festival and playlist collage covers (*2026 Tamil Hits*, *Beat The Heat*, *Namma Pongal*, *Tamil on Repeat*)
