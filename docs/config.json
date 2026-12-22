@@ -10,7 +10,9 @@
     "\\bpongal\\b|diwali|summer[-_ ]hits|new[-_ ]year",
     "on[-_ ]?repeat|tamil[-_ ]on[-_ ]?repeat",
     "202\\d[-_ ](tamil|hindi|telugu|malayalam|kannada)[-_ ]",
-    "hits[-_ ]songs"
+    "hits[-_ ]songs",
+    "romantic[-_ ]?melod",
+    "(violin|flute|piano|guitar|instrumental)[-_ ]?cover"
   ],
   "latestVersionCode": 143,
   "minRequiredVersionCode": 100
