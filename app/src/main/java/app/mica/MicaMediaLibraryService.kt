@@ -399,6 +399,7 @@ class MicaMediaLibraryService : MediaLibraryService() {
                 val itemBuilder = MediaItemData.Builder(saved.mediaId)
                     .setMediaItem(saved)
                     .setMediaMetadata(saved.mediaMetadata)
+                    .setIsSeekable(currentDurationMs > 0L)
                 if (currentDurationMs > 0L) {
                     itemBuilder.setDurationUs(currentDurationMs * 1000L)
                 } else {
