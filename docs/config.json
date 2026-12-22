@@ -12,8 +12,11 @@
     "202\\d[-_ ](tamil|hindi|telugu|malayalam|kannada)[-_ ]",
     "hits[-_ ]songs",
     "romantic[-_ ]?melod",
+    "romantic[-_ ]?hits",
+    "blockbuster[-_ ]?hits",
+    "\\bkollywood\\b",
     "(violin|flute|piano|guitar|instrumental)[-_ ]?cover"
   ],
-  "latestVersionCode": 146,
+  "latestVersionCode": 145,
   "minRequiredVersionCode": 100
 }

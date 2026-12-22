@@ -51,8 +51,8 @@ object ArtworkSanitizer {
         Regex("""\b(70|80|90|2000)-?s\b|retro|evergreen|throwback|flashback|nostalgia|old-is-gold"""),
         // 3. Artist Anthologies
         Regex("""best-?of|hits-?of|top-?\d+|essentials|greatest-?hits|anthology|collection|love-?notes|indie-?isai|magic-?of|voice-?of"""),
-        // 4. Seasonal, weather & regional festival collages ("Beat The Heat Dance Hits", "Namma Pongal")
-        Regex("""beat-?the-?heat|dance-?hits|party-?hits|summer-?hits|monsoon-?hits|winter-?hits|romantic-?melod|(violin|flute|piano|guitar|instrumental)-?cover"""),
+        // 4. Seasonal, weather & regional festival collages ("Beat The Heat Dance Hits", "Namma Pongal", "Romantic Hits", "Blockbuster Hits")
+        Regex("""beat-?the-?heat|dance-?hits|party-?hits|summer-?hits|monsoon-?hits|winter-?hits|romantic-?melod|romantic-?hits|blockbuster-?hits|(violin|flute|piano|guitar|instrumental)-?cover"""),
         Regex("""(namma|happy|special)-?(pongal|diwali|deepavali|onam|vishu|ugadi|sankranti|navratri|holi|christmas|new-?year)"""),
         Regex("""\b(pongal|diwali|deepavali|onam|sankranti|ugadi|holi)\b.*(hits|songs|special|mix|beats)"""),
         // 5. Regional Hubs, Charts & Format Collages
