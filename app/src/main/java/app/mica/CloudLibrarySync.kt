@@ -366,15 +366,19 @@ object CloudLibrarySync {
             val existingFavs = dao.entries("Favorites")
             val existingFavTitles = existingFavs.map { stripBaseTitle(it.title) }.filter { it.isNotBlank() }.toMutableSet()
             var likedCount = existingFavs.count { isSyncableUri(it.uri) }
+            var remoteLikedCount = 0
+            var parsedLikedCount = 0
             if (mLiked != null) {
                 val keys = mLiked.keys()
                 while (keys.hasNext()) {
                     val k = keys.next()
                     val item = mLiked.optJSONObject(k) ?: continue
                     val tr = item.optJSONObject("track") ?: continue
+                    remoteLikedCount++
                     val uri = resolvePlayableUri(tr)
                     val title = tr.optString("title").trim()
                     if (title.isBlank() || uri.isBlank() || !isSyncableUri(uri)) continue
+                    parsedLikedCount++
                     val active = item.optBoolean("active", true)
                     val titleLower = stripBaseTitle(title)
                     if (active) {
@@ -403,6 +407,7 @@ object CloudLibrarySync {
                 }
             }
             Store.prefs(context).edit().putString(PREF_LAST_LIKED, nextLastLiked.toString()).apply()
+            android.util.Log.d("MicaSync", "Liked remote=$remoteLikedCount, parsed=$parsedLikedCount, localCount=$likedCount")
 
             val mPls = merged.optJSONObject("playlists")
             var plCount = 0
