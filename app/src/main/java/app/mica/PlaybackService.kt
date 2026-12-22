@@ -2292,7 +2292,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                             if (PlaybackRules.isStreamUrl(activeItem.uri)) {
                                 val cachingMs = when {
                                     activeItem.folder == "MICA Jam Room" -> 600
-                                    activeItem.audio -> 1000
+                                    activeItem.audio -> 1800
                                     else -> 2500
                                 }
                                 m.addOption(":network-caching=$cachingMs")
