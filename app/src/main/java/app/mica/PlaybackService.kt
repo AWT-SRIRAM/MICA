@@ -486,6 +486,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         private const val RECENT_MEDIA_ROOT_ID = "mica_recent_root"
         @Volatile var isServiceRunning = false
         @Volatile var isCurrentlyPlaying = false
+            private set
 
         fun normalizeSongTitle(title: String): String {
             if (title.isBlank()) return ""
@@ -1453,13 +1454,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     }
                 }
                 MediaPlayer.Event.Playing -> {
-                    isCurrentlyPlaying = true
-                    runCatching {
-                        android.service.quicksettings.TileService.requestListeningState(
-                            this@PlaybackService,
-                            android.content.ComponentName(this@PlaybackService, MicaQuickPlayTileService::class.java),
-                        )
-                    }
+                    updateQuickTileState(true)
                     acquirePlaybackWakeLock()
                     bufferingWatchdog?.cancel()
                     Library.videoPlaybackActive.value = state.value.item?.audio == false
@@ -1536,13 +1531,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     scheduleMediaNotificationSync()
                 }
                 MediaPlayer.Event.Paused -> {
-                    isCurrentlyPlaying = false
-                    runCatching {
-                        android.service.quicksettings.TileService.requestListeningState(
-                            this@PlaybackService,
-                            android.content.ComponentName(this@PlaybackService, MicaQuickPlayTileService::class.java),
-                        )
-                    }
+                    updateQuickTileState(false)
                     releasePlaybackWakeLock()
                     Library.videoPlaybackActive.value = videoAttached && state.value.item?.audio == false
                     state.value = state.value.copy(playing = false, buffering = false)
@@ -1594,6 +1583,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                         updateSubtitleTextAt(nativePosition())
                     }
                 MediaPlayer.Event.EndReached -> {
+                    updateQuickTileState(false)
                     val elapsedPlaybackMs = SystemClock.elapsedRealtime() - trackPlayStartTime
                     val currentItem = state.value.item
                     val isStream = currentItem != null && (PlaybackRules.isStreamUrl(currentItem.uri) || isLazyOnlineUri(currentItem.uri))
@@ -1688,6 +1678,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     }
                 }
                 MediaPlayer.Event.EncounteredError -> {
+                    updateQuickTileState(false)
                     val currentItem = state.value.item
                     val isOnlineAudio = currentItem?.audio == true && (PlaybackRules.isStreamUrl(currentItem.uri) || isLazyOnlineUri(currentItem.uri))
                     if (isOnlineAudio) {
@@ -4649,9 +4640,20 @@ class PlaybackService : MediaBrowserServiceCompat() {
         }
     }
 
+    private fun updateQuickTileState(playing: Boolean) {
+        if (isCurrentlyPlaying == playing) return
+        isCurrentlyPlaying = playing
+        runCatching {
+            android.service.quicksettings.TileService.requestListeningState(
+                applicationContext,
+                android.content.ComponentName(applicationContext, MicaQuickPlayTileService::class.java),
+            )
+        }
+    }
+
     override fun onDestroy() {
         isServiceRunning = false
-        isCurrentlyPlaying = false
+        updateQuickTileState(false)
         releasePlaybackWakeLock()
         demuxJob?.cancel()
         if (!released) {
