@@ -1340,7 +1340,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                             activeSubtitleText.value = null
                             dualSubtitleLines.value = SubtitleOverlayLines()
                         }
-                        if (now - lastTimelineAt >= 480L) {
+                        if (now - lastTimelineAt >= 250L) {
                             lastTimelineAt = now
                             if (state.value.videoWidth == 0 && state.value.item?.audio == false) {
                                 player.currentVideoTrack?.let { video ->

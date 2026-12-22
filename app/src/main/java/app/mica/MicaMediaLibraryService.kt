@@ -273,11 +273,13 @@ class MicaMediaLibraryService : MediaLibraryService() {
             .setDisplayName(if (liked) "Unlike" else "Like")
             .setIconResId(if (liked) R.drawable.ic_notif_liked else R.drawable.ic_notif_like_add)
             .setSessionCommand(SessionCommand(CMD_TOGGLE_LIKE, android.os.Bundle.EMPTY))
+            .setEnabled(true)
             .build()
         val loopBtn = CommandButton.Builder()
             .setDisplayName(if (shuffle) "Shuffle" else "Repeat")
             .setIconResId(if (shuffle) R.drawable.ic_notif_shuffle else R.drawable.ic_notif_repeat)
             .setSessionCommand(SessionCommand(CMD_TOGGLE_LOOP_SHUFFLE, android.os.Bundle.EMPTY))
+            .setEnabled(true)
             .build()
         return ImmutableList.of(likeBtn, loopBtn)
     }

@@ -317,6 +317,10 @@ fun SearchHubScreen(
                         if (tr.directStreamUrl.isNotBlank()) score += 8.0
                         score
                     }
+                    android.util.Log.d(
+                        "MicaSearch",
+                        "q='$query' saavn=${jioLang.size + jioRaw.size} yt=${ytLang.size + ytRaw.size} raw=${rawCombined.size} final=${combined.size}"
+                    )
                     if (combined.isNotEmpty()) combined else {
                         // Gemini Preference Recommendations Fallback
                         val geminiRecs = GeminiRecommender.recommendMusicQueries(context, emptyList(), preferredLanguage = "Tamil", mood = query)
