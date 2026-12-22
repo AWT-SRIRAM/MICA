@@ -49,16 +49,28 @@ object WidgetStateRepository {
 
     fun loadNowPlaying(context: Context): WidgetNowPlayingState {
         val saved = LastPlaybackStore.load(context)
-        val rawTitle = saved?.title?.takeIf { it.isNotBlank() } ?: "MICA"
+        val liveUri = PlaybackService.liveTrackUri
+        val liveTitle = PlaybackService.liveTrackTitle
+        val liveArtist = PlaybackService.liveTrackArtist
+        val liveThumb = PlaybackService.liveTrackThumbUri
+        val useLive = !liveTitle.isNullOrBlank() && !liveUri.isNullOrBlank()
+        val effectiveUri = if (useLive) liveUri!! else saved?.uri.orEmpty()
+        val rawTitle = (if (useLive) liveTitle else saved?.title)?.takeIf { it.isNotBlank() } ?: "MICA"
         val cleanTitle = ArtworkSanitizer.cleanTrackTitleForDisplay(rawTitle)
-        val artist = saved?.artist?.takeIf { it.isNotBlank() } ?: if (saved != null) "Tap to resume" else "Ready to play"
-        val cover = saved?.let { loadBitmapForTrack(context, it.uri, it.title, it.thumbUri) }
+        val artist = (if (useLive) liveArtist else saved?.artist)?.takeIf { it.isNotBlank() }
+            ?: if (useLive || saved != null) "Tap to resume" else "Ready to play"
+        val thumb = if (useLive) liveThumb else saved?.thumbUri
+        val cover = if (effectiveUri.isNotBlank()) {
+            loadBitmapForTrack(context, effectiveUri, rawTitle, thumb)
+        } else {
+            null
+        }
         return WidgetNowPlayingState(
             title = cleanTitle,
             artist = artist,
             isPlaying = PlaybackService.isCurrentlyPlaying,
             coverBitmap = cover,
-            hasSavedTrack = saved != null,
+            hasSavedTrack = useLive || saved != null,
         )
     }
 
