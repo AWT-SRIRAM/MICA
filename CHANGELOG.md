@@ -2,6 +2,15 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.64
+- Added search suggestions under the Audio search bar
+- Fixed missing versions when searching songs like *Aeroplane*
+- Fixed Liked Songs sync dropping tracks from Web
+- Fixed playback errors and the last-10-seconds loop
+- Fixed notification seek bar drag and brought back Like and Loop/Shuffle buttons
+- Fixed the **MICA** Control Center tile state getting reversed
+- Removed the old `MSPLAYER` label from the player header
+
 ## v1.1.0.63
 - Fixed deleted and renamed playlists coming back after sync
 
