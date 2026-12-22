@@ -16,19 +16,17 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
-import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
-import androidx.glance.layout.Column
 import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
-import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
@@ -42,94 +40,81 @@ private val KEY_TRACK_ID = ActionParameters.Key<String>("track_id")
 
 class MicaQuickPicksWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val tiles = WidgetStateRepository.loadQuickPickTiles(context, limit = 4)
-        val openIntent = WidgetStateRepository.openAppIntent(context)
+        val tiles = WidgetStateRepository.loadQuickPickTiles(context, limit = 4).map { tile ->
+            tile.copy(
+                coverBitmap = WidgetGradientUtil.createCroppedCoverWithScrim(
+                    coverBitmap = tile.coverBitmap,
+                    width = 180,
+                    height = 240,
+                    scrimBottomAlpha = 185,
+                    midnightFallback = false,
+                )
+            )
+        }
         provideContent {
-            QuickPicksWidgetContent(tiles = tiles, openIntent = openIntent)
+            QuickPicksWidgetContent(tiles = tiles)
         }
     }
 }
 
 @Composable
-private fun QuickPicksWidgetContent(
-    tiles: List<WidgetTrackTile>,
-    openIntent: android.content.Intent,
-) {
-    Column(
+private fun QuickPicksWidgetContent(tiles: List<WidgetTrackTile>) {
+    Row(
         modifier = GlanceModifier
             .fillMaxSize()
-            .cornerRadius(24.dp)
+            .cornerRadius(22.dp)
             .background(ColorProvider(Color(0xFF14161F)))
-            .clickable(actionStartActivity(openIntent))
-            .padding(14.dp),
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(
-                provider = ImageProvider(R.drawable.ic_mica_qs_tile),
-                contentDescription = "MICA",
-                modifier = GlanceModifier.size(16.dp),
-            )
-            Spacer(GlanceModifier.width(6.dp))
-            Text(
-                text = "MICA  •  Quick Picks",
-                style = TextStyle(
-                    color = ColorProvider(Color.White),
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-            )
-        }
-        Spacer(GlanceModifier.height(10.dp))
-        Row(
-            modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
-            horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            tiles.take(4).forEachIndexed { index, tile ->
-                Column(
-                    modifier = GlanceModifier
-                        .defaultWeight()
-                        .clickable(
-                            actionRunCallback<PlayTrackTileAction>(
-                                actionParametersOf(KEY_TRACK_ID to tile.id)
-                            )
-                        ),
-                    horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
-                ) {
-                    if (tile.coverBitmap != null) {
-                        Image(
-                            provider = ImageProvider(tile.coverBitmap),
-                            contentDescription = tile.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = GlanceModifier.size(62.dp).cornerRadius(14.dp),
+        tiles.take(4).forEachIndexed { index, tile ->
+            Box(
+                modifier = GlanceModifier
+                    .defaultWeight()
+                    .fillMaxHeight()
+                    .cornerRadius(15.dp)
+                    .clickable(
+                        actionRunCallback<PlayTrackTileAction>(
+                            actionParametersOf(KEY_TRACK_ID to tile.id)
                         )
-                    } else {
-                        Box(
-                            modifier = GlanceModifier
-                                .size(62.dp)
-                                .cornerRadius(14.dp)
-                                .background(ColorProvider(Color(0xFF262A38))),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Image(
-                                provider = ImageProvider(R.drawable.ic_notif_play),
-                                contentDescription = "Play",
-                                modifier = GlanceModifier.size(20.dp),
-                            )
-                        }
-                    }
-                    Spacer(GlanceModifier.height(5.dp))
-                    Text(
-                        text = tile.title,
-                        maxLines = 1,
-                        style = TextStyle(
-                            color = ColorProvider(Color(0xFFD0D5E2)),
-                            fontSize = 10.5.sp,
-                        ),
+                    ),
+                contentAlignment = Alignment.BottomStart,
+            ) {
+                if (tile.coverBitmap != null) {
+                    Image(
+                        provider = ImageProvider(tile.coverBitmap),
+                        contentDescription = tile.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = GlanceModifier.fillMaxSize(),
                     )
+                } else {
+                    Box(
+                        modifier = GlanceModifier
+                            .fillMaxSize()
+                            .background(ColorProvider(Color(0xFF262A38))),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            provider = ImageProvider(R.drawable.ic_notif_play),
+                            contentDescription = "Play",
+                            modifier = GlanceModifier.size(20.dp),
+                        )
+                    }
                 }
-                if (index < 3) Spacer(GlanceModifier.width(8.dp))
+                Text(
+                    text = tile.title,
+                    maxLines = 1,
+                    modifier = GlanceModifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 7.dp, vertical = 7.dp),
+                    style = TextStyle(
+                        color = ColorProvider(Color.White),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                )
             }
+            if (index < 3) Spacer(GlanceModifier.width(6.dp))
         }
     }
 }

@@ -25,10 +25,8 @@ import androidx.glance.layout.Column
 import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
-import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
-import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
@@ -41,15 +39,16 @@ import app.mica.R
 class MicaNowPlayingWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val state = WidgetStateRepository.loadNowPlaying(context)
-        val gradient = WidgetGradientUtil.createAlbumGradientBitmap(
+        val backdrop = WidgetGradientUtil.createCroppedCoverWithScrim(
             coverBitmap = state.coverBitmap,
-            width = 240,
-            height = 120,
+            width = 480,
+            height = 240,
+            scrimBottomAlpha = 195,
             midnightFallback = !state.hasSavedTrack,
         )
         val openIntent = WidgetStateRepository.openAppIntent(context)
         provideContent {
-            NowPlayingContent(state = state, gradient = gradient, openIntent = openIntent)
+            NowPlayingContent(state = state, backdrop = backdrop, openIntent = openIntent)
         }
     }
 }
@@ -57,40 +56,35 @@ class MicaNowPlayingWidget : GlanceAppWidget() {
 @Composable
 private fun NowPlayingContent(
     state: WidgetNowPlayingState,
-    gradient: android.graphics.Bitmap,
+    backdrop: android.graphics.Bitmap,
     openIntent: android.content.Intent,
 ) {
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .cornerRadius(26.dp)
-            .background(ImageProvider(gradient))
-            .clickable(actionStartActivity(openIntent))
-            .padding(14.dp),
+            .cornerRadius(24.dp)
+            .clickable(actionStartActivity(openIntent)),
+        contentAlignment = Alignment.BottomStart,
     ) {
-        Row(
+        Image(
+            provider = ImageProvider(backdrop),
+            contentDescription = state.title,
+            contentScale = ContentScale.Crop,
             modifier = GlanceModifier.fillMaxSize(),
-            verticalAlignment = Alignment.CenterVertically,
+        )
+        Row(
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.Bottom,
         ) {
-            Column(
-                modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (state.isPlaying) "MICA  •  PLAYING" else "MICA",
-                    style = TextStyle(
-                        color = ColorProvider(Color.White.copy(alpha = 0.8f)),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                )
-                Spacer(GlanceModifier.height(4.dp))
+            Column(modifier = GlanceModifier.defaultWeight()) {
                 Text(
                     text = state.title,
                     maxLines = 1,
                     style = TextStyle(
                         color = ColorProvider(Color.White),
-                        fontSize = 18.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                     ),
                 )
@@ -98,83 +92,57 @@ private fun NowPlayingContent(
                     text = state.artist,
                     maxLines = 1,
                     style = TextStyle(
-                        color = ColorProvider(Color.White.copy(alpha = 0.82f)),
+                        color = ColorProvider(Color.White.copy(alpha = 0.78f)),
                         fontSize = 12.sp,
                     ),
                 )
-                Spacer(GlanceModifier.height(10.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        modifier = GlanceModifier
-                            .size(34.dp)
-                            .cornerRadius(17.dp)
-                            .background(ColorProvider(Color.White.copy(alpha = 0.22f)))
-                            .clickable(actionRunCallback<PrevTrackAction>()),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Image(
-                            provider = ImageProvider(R.drawable.ic_notif_prev),
-                            contentDescription = "Previous",
-                            modifier = GlanceModifier.size(18.dp),
-                        )
-                    }
-                    Spacer(GlanceModifier.width(8.dp))
-                    Box(
-                        modifier = GlanceModifier
-                            .size(40.dp)
-                            .cornerRadius(20.dp)
-                            .background(ColorProvider(Color.White.copy(alpha = 0.34f)))
-                            .clickable(actionRunCallback<TogglePlayAction>()),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Image(
-                            provider = ImageProvider(
-                                if (state.isPlaying) R.drawable.ic_notif_pause else R.drawable.ic_notif_play
-                            ),
-                            contentDescription = if (state.isPlaying) "Pause" else "Play",
-                            modifier = GlanceModifier.size(22.dp),
-                        )
-                    }
-                    Spacer(GlanceModifier.width(8.dp))
-                    Box(
-                        modifier = GlanceModifier
-                            .size(34.dp)
-                            .cornerRadius(17.dp)
-                            .background(ColorProvider(Color.White.copy(alpha = 0.22f)))
-                            .clickable(actionRunCallback<NextTrackAction>()),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Image(
-                            provider = ImageProvider(R.drawable.ic_notif_next),
-                            contentDescription = "Next",
-                            modifier = GlanceModifier.size(18.dp),
-                        )
-                    }
-                }
             }
-            Spacer(GlanceModifier.width(12.dp))
-            if (state.coverBitmap != null) {
-                Image(
-                    provider = ImageProvider(state.coverBitmap),
-                    contentDescription = state.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = GlanceModifier.size(86.dp).cornerRadius(18.dp),
-                )
-            } else {
+            Spacer(GlanceModifier.width(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = GlanceModifier
-                        .size(86.dp)
-                        .cornerRadius(18.dp)
-                        .background(ColorProvider(Color.White.copy(alpha = 0.16f))),
+                        .size(34.dp)
+                        .cornerRadius(17.dp)
+                        .background(ColorProvider(Color.Black.copy(alpha = 0.34f)))
+                        .clickable(actionRunCallback<PrevTrackAction>()),
                     contentAlignment = Alignment.Center,
                 ) {
                     Image(
-                        provider = ImageProvider(R.drawable.ic_mica_qs_tile),
-                        contentDescription = "MICA",
-                        modifier = GlanceModifier.size(40.dp),
+                        provider = ImageProvider(R.drawable.ic_notif_prev),
+                        contentDescription = "Previous",
+                        modifier = GlanceModifier.size(16.dp),
+                    )
+                }
+                Spacer(GlanceModifier.width(6.dp))
+                Box(
+                    modifier = GlanceModifier
+                        .size(40.dp)
+                        .cornerRadius(20.dp)
+                        .background(ColorProvider(Color.White.copy(alpha = 0.28f)))
+                        .clickable(actionRunCallback<TogglePlayAction>()),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        provider = ImageProvider(
+                            if (state.isPlaying) R.drawable.ic_notif_pause else R.drawable.ic_notif_play
+                        ),
+                        contentDescription = if (state.isPlaying) "Pause" else "Play",
+                        modifier = GlanceModifier.size(20.dp),
+                    )
+                }
+                Spacer(GlanceModifier.width(6.dp))
+                Box(
+                    modifier = GlanceModifier
+                        .size(34.dp)
+                        .cornerRadius(17.dp)
+                        .background(ColorProvider(Color.Black.copy(alpha = 0.34f)))
+                        .clickable(actionRunCallback<NextTrackAction>()),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_notif_next),
+                        contentDescription = "Next",
+                        modifier = GlanceModifier.size(16.dp),
                     )
                 }
             }

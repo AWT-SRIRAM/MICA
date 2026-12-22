@@ -2,10 +2,13 @@ package app.mica.widget
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Shader
 import androidx.palette.graphics.Palette
+import kotlin.math.max
 
 object WidgetGradientUtil {
     /**
@@ -36,5 +39,48 @@ object WidgetGradientUtil {
         }
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
         return output
+    }
+
+    /**
+     * Center-crops the cover bitmap to strictly match [width]x[height] aspect ratio
+     * and applies a subtle dark scrim so minimal controls stay crisp and legible.
+     */
+    fun createCroppedCoverWithScrim(
+        coverBitmap: Bitmap?,
+        width: Int,
+        height: Int,
+        scrimBottomAlpha: Int = 185,
+        midnightFallback: Boolean = false,
+    ): Bitmap {
+        val base = if (coverBitmap != null && coverBitmap.width > 0 && coverBitmap.height > 0) {
+            val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            val scale = max(width.toFloat() / coverBitmap.width, height.toFloat() / coverBitmap.height)
+            val scaledW = coverBitmap.width * scale
+            val scaledH = coverBitmap.height * scale
+            val left = (width - scaledW) / 2f
+            val top = (height - scaledH) / 2f
+            val dst = RectF(left, top, left + scaledW, top + scaledH)
+            canvas.drawBitmap(coverBitmap, null, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            out
+        } else {
+            createAlbumGradientBitmap(null, width, height, midnightFallback)
+        }
+
+        val canvas = Canvas(base)
+        val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, height.toFloat(),
+                intArrayOf(
+                    Color.argb(24, 0, 0, 0),
+                    Color.argb((scrimBottomAlpha * 0.45f).toInt(), 0, 0, 0),
+                    Color.argb(scrimBottomAlpha, 0, 0, 0),
+                ),
+                floatArrayOf(0f, 0.48f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrimPaint)
+        return base
     }
 }

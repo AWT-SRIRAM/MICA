@@ -13,19 +13,16 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.actionRunCallback
-import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
-import androidx.glance.layout.Column
 import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
-import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
@@ -38,15 +35,15 @@ import app.mica.R
 class MicaQuickPlayWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val state = WidgetStateRepository.loadNowPlaying(context)
-        val gradient = WidgetGradientUtil.createAlbumGradientBitmap(
+        val backdrop = WidgetGradientUtil.createCroppedCoverWithScrim(
             coverBitmap = state.coverBitmap,
-            width = 160,
-            height = 160,
+            width = 280,
+            height = 280,
+            scrimBottomAlpha = 180,
             midnightFallback = !state.isPlaying,
         )
-        val openIntent = WidgetStateRepository.openAppIntent(context)
         provideContent {
-            QuickPlayContent(state = state, gradient = gradient, openIntent = openIntent)
+            QuickPlayContent(state = state, backdrop = backdrop)
         }
     }
 }
@@ -54,81 +51,52 @@ class MicaQuickPlayWidget : GlanceAppWidget() {
 @Composable
 private fun QuickPlayContent(
     state: WidgetNowPlayingState,
-    gradient: android.graphics.Bitmap,
-    openIntent: android.content.Intent,
+    backdrop: android.graphics.Bitmap,
 ) {
-    Column(
+    Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .cornerRadius(26.dp)
-            .background(ImageProvider(gradient))
-            .clickable(actionRunCallback<TogglePlayAction>())
-            .padding(12.dp),
-        verticalAlignment = Alignment.Top,
+            .cornerRadius(24.dp)
+            .clickable(actionRunCallback<TogglePlayAction>()),
+        contentAlignment = Alignment.BottomStart,
     ) {
+        Image(
+            provider = ImageProvider(backdrop),
+            contentDescription = state.title,
+            contentScale = ContentScale.Crop,
+            modifier = GlanceModifier.fillMaxSize(),
+        )
         Row(
-            modifier = GlanceModifier.fillMaxWidth(),
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = GlanceModifier
-                    .size(24.dp)
-                    .cornerRadius(8.dp)
-                    .clickable(actionStartActivity(openIntent)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    provider = ImageProvider(R.drawable.ic_mica_qs_tile),
-                    contentDescription = "Open MICA",
-                    modifier = GlanceModifier.size(20.dp),
-                )
-            }
-            Spacer(GlanceModifier.width(6.dp))
             Text(
-                text = if (state.isPlaying) "Playing" else "Resume?",
+                text = state.title,
                 maxLines = 1,
+                modifier = GlanceModifier.defaultWeight(),
                 style = TextStyle(
                     color = ColorProvider(Color.White),
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                 ),
             )
-        }
-        Spacer(GlanceModifier.height(4.dp))
-        Text(
-            text = state.title,
-            maxLines = 1,
-            style = TextStyle(
-                color = ColorProvider(Color.White.copy(alpha = 0.85f)),
-                fontSize = 11.5.sp,
-            ),
-        )
-        Spacer(GlanceModifier.defaultWeight())
-        Box(
-            modifier = GlanceModifier.fillMaxWidth(),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (state.coverBitmap != null) {
+            Spacer(GlanceModifier.width(8.dp))
+            Box(
+                modifier = GlanceModifier
+                    .size(34.dp)
+                    .cornerRadius(17.dp)
+                    .background(ColorProvider(Color.White.copy(alpha = 0.28f))),
+                contentAlignment = Alignment.Center,
+            ) {
                 Image(
-                    provider = ImageProvider(state.coverBitmap),
-                    contentDescription = state.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = GlanceModifier.size(72.dp).cornerRadius(16.dp),
+                    provider = ImageProvider(
+                        if (state.isPlaying) R.drawable.ic_notif_pause else R.drawable.ic_notif_play
+                    ),
+                    contentDescription = if (state.isPlaying) "Pause" else "Play",
+                    modifier = GlanceModifier.size(18.dp),
                 )
-            } else {
-                Box(
-                    modifier = GlanceModifier
-                        .size(72.dp)
-                        .cornerRadius(16.dp)
-                        .background(ColorProvider(Color.White.copy(alpha = 0.16f))),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(
-                        provider = ImageProvider(R.drawable.ic_notif_play),
-                        contentDescription = "Play",
-                        modifier = GlanceModifier.size(30.dp),
-                    )
-                }
             }
         }
     }
