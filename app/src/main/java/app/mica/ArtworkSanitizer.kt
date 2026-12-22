@@ -348,13 +348,17 @@ object ArtworkSanitizer {
         val key = trackCacheKey(trackTitle, artist)
         if (clean.isNotEmpty() && !isArtistPortraitUrl(clean, knownArtistUrls)) {
             if (titleOnly.length >= 4) {
-                // Keep one canonical cover per (title, primaryArtist), always letting a
-                // higher-quality official movie OST cover replace a compilation thumb.
+                // Keep one canonical cover per (title, primaryArtist) with a monotonic latch:
+                // a verified non-compilation cover can NEVER be overwritten by a compilation cover.
                 val resolved = canonicalThumbByTitle.compute(key) { _, existing ->
-                    if (existing == null || artworkQualityScore(clean) > artworkQualityScore(existing)) {
-                        clean
-                    } else {
-                        existing
+                    val existingIsComp = existing != null && isCompilationArtwork(existing, null, trackTitle)
+                    val cleanIsComp = isCompilationArtwork(clean, null, trackTitle)
+                    when {
+                        existing == null -> clean
+                        !existingIsComp && cleanIsComp -> existing
+                        existingIsComp && !cleanIsComp -> clean
+                        artworkQualityScore(clean) > artworkQualityScore(existing) -> clean
+                        else -> existing
                     }
                 }
                 if (resolved != null) return resolved

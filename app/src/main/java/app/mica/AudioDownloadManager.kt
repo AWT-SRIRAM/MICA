@@ -36,6 +36,50 @@ object TrackArtworkStore {
     private val lock = Any()
     private var cachedRoot: JSONObject? = null
 
+    /** Reactive Single Source of Truth observed across UI surfaces & Notification */
+    private val _verifiedCovers = MutableStateFlow<Map<String, String>>(emptyMap())
+    val verifiedCovers: kotlinx.coroutines.flow.StateFlow<Map<String, String>> = _verifiedCovers.asStateFlow()
+
+    /** Canonical key so Home, Search, Liked, and PlaybackService always hit the exact same slot */
+    fun canonicalKey(title: String, primaryArtist: String = ""): String {
+        val normTitle = ArtworkSanitizer.cleanTrackTitleForDisplay(title)
+            .lowercase()
+            .replace(Regex("""\([^)]*\)|\[[^\]]*\]|[^a-z0-9]+"""), " ")
+            .trim()
+        val normArtist = primaryArtist.substringBefore(",")
+            .lowercase()
+            .replace(Regex("""[^a-z0-9]+"""), " ")
+            .trim()
+        return if (normArtist.isNotBlank() && normArtist != "unknown") "$normTitle::$normArtist" else normTitle
+    }
+
+    /** Always resolve displayed artwork through the monotonic store before falling back to rawUrl */
+    fun resolveUrl(title: String, primaryArtist: String, rawUrl: String?): String? {
+        val map = _verifiedCovers.value
+        val fullKey = canonicalKey(title, primaryArtist)
+        val titleOnlyKey = canonicalKey(title, "")
+        return map[fullKey] ?: map[titleOnlyKey] ?: rawUrl
+    }
+
+    /** One-way latch: never stores a compilation URL and never downgrades a verified cover */
+    fun putVerifiedCover(context: Context, title: String, primaryArtist: String, url: String) {
+        if (url.isBlank() || ArtworkSanitizer.isCompilationArtwork(url, albumName = null, trackTitle = title)) {
+            return
+        }
+        val key = canonicalKey(title, primaryArtist)
+        val titleOnlyKey = canonicalKey(title, "")
+        val current = _verifiedCovers.value
+        if (current[key] != url || (titleOnlyKey.isNotBlank() && current[titleOnlyKey] == null)) {
+            val next = HashMap(current)
+            next[key] = url
+            if (titleOnlyKey.isNotBlank() && next[titleOnlyKey] == null) {
+                next[titleOnlyKey] = url
+            }
+            _verifiedCovers.value = next
+        }
+        saveMeta(context, key, title, primaryArtist, url)
+    }
+
     private fun coversDir(context: Context): File =
         File(context.filesDir, "track_covers_v3").apply { if (!exists()) mkdirs() }
 
@@ -54,6 +98,20 @@ object TrackArtworkStore {
             if (f.exists() && f.length() > 2) JSONObject(f.readText()) else JSONObject()
         }.getOrDefault(JSONObject())
         cachedRoot = parsed
+        // Hydrate reactive verifiedCovers map from disk on first load
+        val hydrated = HashMap<String, String>()
+        val keys = parsed.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val obj = parsed.optJSONObject(k) ?: continue
+            val u = obj.optString("thumbUrl", "")
+            if (u.startsWith("http") && !ArtworkSanitizer.isCompilationArtwork(u, albumName = null, trackTitle = k.removePrefix("title::"))) {
+                hydrated[k] = u
+            }
+        }
+        if (hydrated.isNotEmpty()) {
+            _verifiedCovers.value = hydrated + _verifiedCovers.value
+        }
         return parsed
     }
 
@@ -73,22 +131,39 @@ object TrackArtworkStore {
     ) {
         synchronized(lock) {
             val root = loadRoot(context)
+            val incomingIsCompilation = thumbUrl.isNotBlank() &&
+                ArtworkSanitizer.isCompilationArtwork(thumbUrl, albumName = null, trackTitle = title)
             fun upsert(k: String) {
                 if (k.isBlank()) return
                 val existing = root.optJSONObject(k) ?: JSONObject()
+                val existingThumb = existing.optString("thumbUrl", "")
+                val existingIsVerified = existingThumb.startsWith("http") &&
+                    !ArtworkSanitizer.isCompilationArtwork(existingThumb, albumName = null, trackTitle = title)
                 if (artist.isNotBlank() && !artist.equals("Unknown", true) && !artist.equals("Unknown Artist", true)) {
                     existing.put("artist", artist)
                 }
+                // Monotonic latch: NEVER allow a compilation URL to overwrite a verified cover
                 if (thumbUrl.isNotBlank() && (thumbUrl.startsWith("http") || thumbUrl.startsWith("spotify_track://"))) {
-                    existing.put("thumbUrl", thumbUrl)
+                    if (!existingIsVerified || !incomingIsCompilation) {
+                        existing.put("thumbUrl", thumbUrl)
+                    }
                 }
-                if (localCoverPath.isNotBlank()) {
+                if (localCoverPath.isNotBlank() && (!existingIsVerified || !incomingIsCompilation)) {
                     existing.put("localCoverPath", localCoverPath)
                 }
                 root.put(k, existing)
             }
             upsert(uri)
             if (title.isNotBlank()) upsert(titleKey(title))
+            if (title.isNotBlank() && !incomingIsCompilation && thumbUrl.startsWith("http")) {
+                val cKey = canonicalKey(title, artist)
+                upsert(cKey)
+                val next = HashMap(_verifiedCovers.value)
+                next[cKey] = thumbUrl
+                val tKey = canonicalKey(title, "")
+                if (tKey.isNotBlank() && next[tKey] == null) next[tKey] = thumbUrl
+                _verifiedCovers.value = next
+            }
             persistRoot(context, root)
         }
     }
