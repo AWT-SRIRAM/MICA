@@ -17,9 +17,12 @@ import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.SimpleBasePlayer.PositionSupplier
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.CommandButton
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -34,10 +37,30 @@ class MicaMediaLibraryService : MediaLibraryService() {
     companion object {
         private const val TAG = "MicaMediaLibraryService"
         private const val ROOT_ID = "mica_media3_root"
+        private const val CMD_TOGGLE_LIKE = "app.mica.CMD_TOGGLE_LIKE"
+        private const val CMD_TOGGLE_LOOP_SHUFFLE = "app.mica.CMD_TOGGLE_LOOP_SHUFFLE"
         private val mainHandler = Handler(Looper.getMainLooper())
 
         @Volatile
         private var activeInstance: MicaMediaLibraryService? = null
+
+        @Volatile
+        private var currentLiked = false
+
+        @Volatile
+        private var currentShuffle = false
+
+        fun updateCustomActions(liked: Boolean, shuffle: Boolean) {
+            if (currentLiked == liked && currentShuffle == shuffle) return
+            currentLiked = liked
+            currentShuffle = shuffle
+            val svc = activeInstance ?: return
+            mainHandler.post {
+                runCatching {
+                    svc.mediaLibrarySession?.setCustomLayout(svc.buildCustomLayout(liked, shuffle))
+                }
+            }
+        }
 
         fun activeCompatToken(): MediaSessionCompat.Token? {
             val platformToken = activeInstance?.mediaLibrarySession?.platformToken ?: return null
@@ -138,6 +161,47 @@ class MicaMediaLibraryService : MediaLibraryService() {
                     return Futures.immediateFuture(LibraryResult.ofItemList(items, params))
                 }
 
+                override fun onConnect(
+                    session: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                ): MediaSession.ConnectionResult {
+                    val base = super.onConnect(session, controller)
+                    val sessionCommands = base.availableSessionCommands.buildUpon()
+                        .add(SessionCommand(CMD_TOGGLE_LIKE, android.os.Bundle.EMPTY))
+                        .add(SessionCommand(CMD_TOGGLE_LOOP_SHUFFLE, android.os.Bundle.EMPTY))
+                        .build()
+                    return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                        .setAvailableSessionCommands(sessionCommands)
+                        .setAvailablePlayerCommands(base.availablePlayerCommands)
+                        .setCustomLayout(buildCustomLayout(currentLiked, currentShuffle))
+                        .build()
+                }
+
+                override fun onCustomCommand(
+                    session: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                    customCommand: SessionCommand,
+                    args: android.os.Bundle,
+                ): ListenableFuture<SessionResult> {
+                    when (customCommand.customAction) {
+                        CMD_TOGGLE_LIKE -> {
+                            currentLiked = !currentLiked
+                            dispatchPlaybackCommand(applicationContext, "like", foreground = false)
+                            session.setCustomLayout(buildCustomLayout(currentLiked, currentShuffle))
+                        }
+                        CMD_TOGGLE_LOOP_SHUFFLE -> {
+                            currentShuffle = !currentShuffle
+                            dispatchPlaybackCommand(
+                                applicationContext,
+                                if (currentShuffle) "toggle_shuffle" else "toggle_repeat",
+                                foreground = false,
+                            )
+                            session.setCustomLayout(buildCustomLayout(currentLiked, currentShuffle))
+                        }
+                    }
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+
                 override fun onPlaybackResumption(
                     mediaSession: MediaSession,
                     controller: MediaSession.ControllerInfo,
@@ -201,6 +265,21 @@ class MicaMediaLibraryService : MediaLibraryService() {
                 }
             }
         ).build()
+        mediaLibrarySession?.setCustomLayout(buildCustomLayout(currentLiked, currentShuffle))
+    }
+
+    private fun buildCustomLayout(liked: Boolean, shuffle: Boolean): ImmutableList<CommandButton> {
+        val likeBtn = CommandButton.Builder()
+            .setDisplayName(if (liked) "Unlike" else "Like")
+            .setIconResId(if (liked) R.drawable.ic_notif_liked else R.drawable.ic_notif_like_add)
+            .setSessionCommand(SessionCommand(CMD_TOGGLE_LIKE, android.os.Bundle.EMPTY))
+            .build()
+        val loopBtn = CommandButton.Builder()
+            .setDisplayName(if (shuffle) "Shuffle" else "Repeat")
+            .setIconResId(if (shuffle) R.drawable.ic_notif_shuffle else R.drawable.ic_notif_repeat)
+            .setSessionCommand(SessionCommand(CMD_TOGGLE_LOOP_SHUFFLE, android.os.Bundle.EMPTY))
+            .build()
+        return ImmutableList.of(likeBtn, loopBtn)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
@@ -386,7 +465,16 @@ class MicaMediaLibraryService : MediaLibraryService() {
                     dispatchPlaybackCommand(appContext, "previous", foreground = true)
                 }
                 else -> {
-                    if (positionMs >= 0L) currentPositionMs = positionMs
+                    if (positionMs >= 0L) {
+                        currentPositionMs = positionMs
+                        runCatching {
+                            val seekIntent = Intent(appContext, PlaybackService::class.java).apply {
+                                action = "seek"
+                                putExtra("position_ms", positionMs)
+                            }
+                            ContextCompat.startForegroundService(appContext, seekIntent)
+                        }
+                    }
                 }
             }
             invalidateState()

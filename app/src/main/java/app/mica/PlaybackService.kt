@@ -1787,6 +1787,10 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 play()
             }
             "pause" -> pause()
+            "seek" -> {
+                val posMs = intent.getLongExtra("position_ms", -1L)
+                if (posMs >= 0L) seek(posMs)
+            }
             "toggle" -> {
                 if (state.value.item == null) ensureForegroundForColdStart()
                 toggle()
@@ -4601,6 +4605,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         sessionRate = value.rate
         sessionSentAt = now
         sessionPosition = value.position
+        MicaMediaLibraryService.updateCustomActions(currentTrackLiked, shuffleEnabled.value)
         MicaMediaLibraryService.syncFromPlaybackService(
             title = title,
             artist = artist,
