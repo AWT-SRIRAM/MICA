@@ -2,6 +2,9 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.70
+- Fixed build error in Music row cover lock (`v1.1.0.69` fixes included)
+
 ## v1.1.0.69
 - Fixed widget pause/stop button and live track updates
 - Fixed missing covers and artist names inside saved playlists and Liked Songs

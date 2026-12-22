@@ -2391,6 +2391,7 @@ private fun OnlineTrackRow(
     onPlay: () -> Unit,
     onDownload: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     val rowBg = when {
         glassEnabled && palette.isLight -> Color.White.copy(alpha = 0.72f)
         glassEnabled -> Color.White.copy(alpha = 0.05f)
