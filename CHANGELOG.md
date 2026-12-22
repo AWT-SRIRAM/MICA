@@ -3,6 +3,7 @@
 Simple, easy-to-read release notes for every MICA update.
 
 ## v1.1.0.64
+- Added 3 new home screen widgets (Now Playing, Quick Play, and Quick Picks)
 - Added search suggestions under the Audio search bar
 - Fixed missing versions when searching songs like *Aeroplane*
 - Fixed Liked Songs sync dropping tracks from Web

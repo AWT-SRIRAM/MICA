@@ -1,0 +1,101 @@
+package app.mica.widget
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.core.content.ContextCompat
+import app.mica.ArtworkSanitizer
+import app.mica.FeedCacheManager
+import app.mica.LastPlaybackStore
+import app.mica.MainActivity
+import app.mica.OnlineImageCache
+import app.mica.PlaybackService
+import app.mica.TrackArtworkStore
+import java.io.File
+
+data class WidgetTrackTile(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val coverBitmap: Bitmap?,
+)
+
+data class WidgetNowPlayingState(
+    val title: String,
+    val artist: String,
+    val isPlaying: Boolean,
+    val coverBitmap: Bitmap?,
+    val hasSavedTrack: Boolean,
+)
+
+object WidgetStateRepository {
+    private fun loadBitmapForTrack(context: Context, uri: String, title: String, thumbUrl: String?): Bitmap? {
+        if (!thumbUrl.isNullOrBlank()) {
+            OnlineImageCache.get(thumbUrl)?.let { return it }
+        }
+        val meta = runCatching { TrackArtworkStore.findMeta(context, uri, title) }.getOrNull()
+        if (meta != null && meta.localCoverPath.isNotBlank()) {
+            val f = File(meta.localCoverPath)
+            if (f.exists() && f.length() > 100L) {
+                runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull()?.let { return it }
+            }
+        }
+        if (meta != null && meta.thumbUrl.isNotBlank()) {
+            OnlineImageCache.get(meta.thumbUrl)?.let { return it }
+        }
+        return null
+    }
+
+    fun loadNowPlaying(context: Context): WidgetNowPlayingState {
+        val saved = LastPlaybackStore.load(context)
+        val rawTitle = saved?.title?.takeIf { it.isNotBlank() } ?: "MICA"
+        val cleanTitle = ArtworkSanitizer.cleanTrackTitleForDisplay(rawTitle)
+        val artist = saved?.artist?.takeIf { it.isNotBlank() } ?: if (saved != null) "Tap to resume" else "Ready to play"
+        val cover = saved?.let { loadBitmapForTrack(context, it.uri, it.title, it.thumbUri) }
+        return WidgetNowPlayingState(
+            title = cleanTitle,
+            artist = artist,
+            isPlaying = PlaybackService.isCurrentlyPlaying,
+            coverBitmap = cover,
+            hasSavedTrack = saved != null,
+        )
+    }
+
+    fun loadQuickPickTiles(context: Context, limit: Int = 4): List<WidgetTrackTile> {
+        val hits = FeedCacheManager.cachedTopHits.value.ifEmpty { FeedCacheManager.defaultCuratedHits() }
+        val result = hits.take(limit).map { t ->
+            val cover = loadBitmapForTrack(context, t.videoId, t.title, t.thumbUrl)
+            WidgetTrackTile(
+                id = t.videoId,
+                title = ArtworkSanitizer.cleanTrackTitleForDisplay(t.title),
+                artist = t.artist,
+                coverBitmap = cover,
+            )
+        }
+        return result
+    }
+
+    fun sendPlaybackAction(context: Context, action: String) {
+        val intent = Intent(context, PlaybackService::class.java).apply {
+            this.action = action
+        }
+        runCatching { ContextCompat.startForegroundService(context, intent) }
+    }
+
+    fun playQuickPick(context: Context, trackId: String) {
+        val hits = FeedCacheManager.cachedTopHits.value.ifEmpty { FeedCacheManager.defaultCuratedHits() }
+        val idx = hits.indexOfFirst { it.videoId == trackId }.coerceAtLeast(0)
+        val intent = Intent(context, PlaybackService::class.java).apply {
+            action = "widget_play_pick"
+            putExtra(app.mica.MicaMusicWidgetProvider.EXTRA_PICK_INDEX, idx)
+        }
+        runCatching { ContextCompat.startForegroundService(context, intent) }
+    }
+
+    fun openAppIntent(context: Context): Intent =
+        Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("target_tab", "Audio")
+        }
+}

@@ -30,11 +30,17 @@
 -keep class app.mica.MicaMedia3MusicEngine { *; }
 -keep class app.mica.BitPerfectAudioController { *; }
 -keep class app.mica.MicaMusicWidgetProvider { *; }
+-keep class app.mica.widget.** { *; }
 -keep class app.mica.MainActivity { *; }
 -keep class app.mica.SavedMedia { *; }
 -keep class app.mica.MediaItem { *; }
 -keep class app.mica.SavedLastPlayback { *; }
 -keep class app.mica.AudioEffectSettings { *; }
+
+# Keep Jetpack Glance & Palette internals for home screen widgets
+-keep class androidx.glance.** { *; }
+-dontwarn androidx.glance.**
+-keep class androidx.palette.** { *; }
 
 # Keep Liquid Glass backdrop library internals
 -keep class com.kyant.backdrop.** { *; }

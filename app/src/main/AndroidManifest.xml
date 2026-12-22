@@ -140,6 +140,39 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/mica_music_widget_info" />
         </receiver>
+        <receiver
+            android:name=".widget.MicaNowPlayingWidgetReceiver"
+            android:exported="true"
+            android:label="MICA Now Playing">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_mica_now_playing_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.MicaQuickPlayWidgetReceiver"
+            android:exported="true"
+            android:label="MICA Quick Play">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_mica_quick_play_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.MicaQuickPicksWidgetReceiver"
+            android:exported="true"
+            android:label="MICA Quick Picks">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_mica_quick_picks_info" />
+        </receiver>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

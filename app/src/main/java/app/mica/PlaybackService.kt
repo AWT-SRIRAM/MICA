@@ -4181,12 +4181,18 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 (mood.primary.green * 255).toInt(),
                 (mood.primary.blue * 255).toInt(),
             )
+            if (targetItem.audio) {
+                app.mica.widget.MicaWidgetUpdater.refreshAll(applicationContext)
+            }
             return
         }
 
         // Clear stale artwork from the previous track immediately so old art never lingers
         sessionArtworkBitmap = null
         sessionArtworkColor = android.graphics.Color.rgb(12, 24, 42)
+        if (targetItem.audio) {
+            app.mica.widget.MicaWidgetUpdater.refreshAll(applicationContext)
+        }
 
         artworkJob = scope.launch(Dispatchers.IO) {
             try {
@@ -4232,6 +4238,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
                             sessionArtworkColor = dominantArgb
                             updateSession(forceMetadata = true)
                             updateNotification()
+                            if (active.audio) {
+                                app.mica.widget.MicaWidgetUpdater.refreshAll(applicationContext)
+                            }
                         }
                     }
                 }
@@ -4654,6 +4663,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 android.content.ComponentName(applicationContext, MicaQuickPlayTileService::class.java),
             )
         }
+        app.mica.widget.MicaWidgetUpdater.refreshAll(applicationContext)
     }
 
     override fun onDestroy() {
