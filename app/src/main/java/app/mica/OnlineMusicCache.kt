@@ -10,7 +10,7 @@ import org.json.JSONObject
  * Enables instant 0ms tab switching without repeated network fetches.
  */
 object OnlineMusicCache {
-    private const val PREFS_KEY = "online_music_cache_v6"
+    private const val PREFS_KEY = "online_music_cache_v7"
     private const val TTL_MS = 2 * 3600 * 1000L // 2 hours
     private val memoryCache = LruCache<String, Pair<List<YtTrack>, Long>>(30)
 
