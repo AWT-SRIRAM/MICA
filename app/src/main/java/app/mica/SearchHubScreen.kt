@@ -292,11 +292,12 @@ fun SearchHubScreen(
                         return (2.0 * matches) / ((s1.length - 1) + (s2.length - 1)).coerceAtLeast(1)
                     }
 
-                    // Deduplicate by collapsed-vowel (title + primary artist), keeping the best OST cover
+                    // Deduplicate identical mirrors while keeping distinct movie/artist versions (e.g. multiple Aeroplane tracks)
                     val bestByKey = LinkedHashMap<String, YtTrack>()
                     for (tr in cleaned) {
                         val aFirst = normFuzzy(tr.artist).substringBefore(" ")
-                        val key = "${normFuzzy(tr.title)}::$aFirst"
+                        val movie = ArtworkSanitizer.extractMovieNameFromTitle(tr.title).lowercase().replace(Regex("""[^a-z0-9]"""), "")
+                        val key = "${normFuzzy(tr.title)}::$aFirst::$movie"
                         val prev = bestByKey[key]
                         if (prev == null || ArtworkSanitizer.artworkQualityScore(tr.thumbUrl) > ArtworkSanitizer.artworkQualityScore(prev.thumbUrl)) {
                             bestByKey[key] = tr

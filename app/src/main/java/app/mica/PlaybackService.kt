@@ -462,14 +462,22 @@ class PlaybackService : MediaBrowserServiceCompat() {
     private var lastAutoQueueSeedKey: String? = null
 
     private fun isLazyOnlineUri(uri: String): Boolean =
-        uri.startsWith("yt_") || uri.startsWith("saavn_") || uri.startsWith("resolve://")
+        uri.startsWith("yt_") ||
+            uri.startsWith("yt:") ||
+            uri.startsWith("ytmusic:") ||
+            uri.startsWith("saavn_") ||
+            uri.startsWith("jiosaavn:") ||
+            uri.startsWith("resolve://")
 
     private fun extractVideoId(item: MediaItem): String =
         item.sourceVideoId.ifBlank {
             when {
                 item.uri.startsWith("yt_") -> item.uri.removePrefix("yt_")
+                item.uri.startsWith("yt:") -> item.uri.removePrefix("yt:")
+                item.uri.startsWith("ytmusic:") -> item.uri.removePrefix("ytmusic:")
                 item.uri.startsWith("resolve://yt/") -> item.uri.removePrefix("resolve://yt/")
                 item.uri.startsWith("saavn_") -> item.uri
+                item.uri.startsWith("jiosaavn:") -> "saavn_${item.uri.removePrefix("jiosaavn:")}"
                 else -> ""
             }
         }

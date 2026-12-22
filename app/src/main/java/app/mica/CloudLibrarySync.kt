@@ -95,7 +95,9 @@ object CloudLibrarySync {
             u.startsWith("yt_") ||
             u.startsWith("yt:") ||
             u.startsWith("ytmusic:") ||
-            u.startsWith("jiosaavn:")
+            u.startsWith("saavn_") ||
+            u.startsWith("jiosaavn:") ||
+            u.startsWith("resolve://")
     }
 
     private fun stripBaseTitle(title: String): String {
@@ -120,9 +122,11 @@ object CloudLibrarySync {
             candidate.startsWith("http://") ||
             candidate.startsWith("https://") ||
             candidate.startsWith("yt_") ||
-            candidate.startsWith("jiosaavn:")
+            candidate.startsWith("saavn_") ||
+            candidate.startsWith("jiosaavn:") ||
+            candidate.startsWith("resolve://")
         ) {
-            return candidate
+            return if (candidate.startsWith("jiosaavn:")) "saavn_${candidate.removePrefix("jiosaavn:")}" else candidate
         }
         if (candidate.startsWith("yt:") || candidate.startsWith("ytmusic:")) {
             return "yt_${candidate.substringAfter(':').trim()}"
@@ -131,7 +135,8 @@ object CloudLibrarySync {
             return if (rawId.startsWith("yt_")) rawId else "yt_${rawId.substringAfter(':').trim()}"
         }
         if (provider == "jiosaavn" && rawId.isNotBlank()) {
-            return if (rawId.startsWith("jiosaavn:")) rawId else "jiosaavn:$rawId"
+            val cleanId = rawId.removePrefix("jiosaavn:").removePrefix("saavn_").trim()
+            return "saavn_$cleanId"
         }
         return candidate
     }

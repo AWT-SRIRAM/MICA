@@ -215,7 +215,33 @@ fun OnlineMusicScreen(
     }
 
     LaunchedEffect(searchQuery, isSearchFocused) {
-        showSuggestions = false
+        val trimmed = searchQuery.trim()
+        if (!isSearchFocused || trimmed.length < 2 || trimmed.startsWith("http", ignoreCase = true)) {
+            searchSuggestions = emptyList()
+            showSuggestions = false
+            return@LaunchedEffect
+        }
+        val localMatches = FeedCacheManager.cachedTopHits.value
+            .asSequence()
+            .filter {
+                it.title.contains(trimmed, ignoreCase = true) ||
+                    it.artist.contains(trimmed, ignoreCase = true)
+            }
+            .map { ArtworkSanitizer.cleanTrackTitleForDisplay(it.title) }
+            .distinctBy { it.lowercase() }
+            .take(4)
+            .toList()
+        if (localMatches.isNotEmpty()) {
+            searchSuggestions = localMatches
+            showSuggestions = true
+        }
+        delay(140L)
+        val live = runCatching { YtMusicClient.getSearchSuggestions(trimmed) }.getOrDefault(emptyList())
+        val merged = (localMatches + live).distinctBy { it.lowercase() }.take(6)
+        if (merged.isNotEmpty() && searchQuery.trim() == trimmed && isSearchFocused) {
+            searchSuggestions = merged
+            showSuggestions = true
+        }
     }
     var showLanguageModal by remember { mutableStateOf(false) }
     var showJamDialog by remember { mutableStateOf(false) }
@@ -649,7 +675,11 @@ fun OnlineMusicScreen(
                         .distinctBy { it.videoId }
                 }
 
-                var results = FeedCacheManager.run { combined.deduplicated() }
+                var results = if (userInitiated) {
+                    combined.distinctBy { it.videoId }
+                } else {
+                    FeedCacheManager.run { combined.deduplicated() }
+                }
                 val desiredCount = if (activeCategory == "Top Hits" || activeCategory == "#trending") 50 else 25
                 // Show fast first batch immediately so chips never stall waiting for top-up pages
                 if (results.isNotEmpty()) {
@@ -1134,7 +1164,48 @@ fun OnlineMusicScreen(
             )
         }
 
-
+        AnimatedVisibility(visible = showSuggestions && searchSuggestions.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(if (palette.isLight) Color.White.copy(alpha = 0.94f) else Color(0xE6141A24))
+                    .border(
+                        1.dp,
+                        if (palette.isLight) Color(0xFFDCE3EE) else Color.White.copy(alpha = 0.14f),
+                        RoundedCornerShape(18.dp),
+                    )
+                    .padding(vertical = 4.dp),
+            ) {
+                searchSuggestions.take(6).forEach { sug ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                searchQuery = sug
+                                showSuggestions = false
+                                focusManager.clearFocus()
+                                performSearch(sug, userInitiated = true)
+                            }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(Icons.Rounded.Search, null, tint = palette.textSecondary, modifier = Modifier.size(16.dp))
+                        Text(
+                            sug,
+                            color = palette.textPrimary,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
 
         // Category & Language Chips Row with Liquid Glass Surfaces
         LazyRow(
