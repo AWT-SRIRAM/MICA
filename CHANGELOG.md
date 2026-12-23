@@ -2,6 +2,12 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.73
+- Fixed home screen widgets getting stuck on Pause or Play after toggling
+- Loaded full online playlists beyond 100–125 songs
+- Added disk caching and faster loading for playlist covers
+- Blocked social media, *Feelings Pop Songs*, *Tamil Love Vibes*, and *Pop Remix* collage covers
+
 ## v1.1.0.72
 - Removed the 150-song limit on online playlists
 - Kept notification Like and Loop/Shuffle buttons showing reliably
