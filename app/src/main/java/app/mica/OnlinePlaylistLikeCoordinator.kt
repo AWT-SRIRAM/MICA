@@ -99,17 +99,18 @@ object OnlinePlaylistLikeCoordinator {
         }
 
         var deduped = FeedCacheManager.run { collected.deduplicated() }
-        if (deduped.size < 150) {
+        // Keep EVERY track from the real playlist itself without any hard cap.
+        // Only pull supplemental matching playlists / searches if the primary playlist came back empty or sparse.
+        if (deduped.size < 30) {
             val matchingPlaylists = runCatching { JioSaavnClient.searchPlaylists(baseQuery) }.getOrDefault(emptyList())
-            for (cand in matchingPlaylists.take(6)) {
-                if (deduped.size >= 150) break
+            for (cand in matchingPlaylists.take(8)) {
                 if (cand.listId.isNotBlank() && cand.listId != playlist.listId) {
                     collected += runCatching { JioSaavnClient.fetchPlaylistTracks(cand.listId) }.getOrDefault(emptyList())
                     deduped = FeedCacheManager.run { collected.deduplicated() }
                 }
             }
         }
-        if (deduped.size < 150) {
+        if (deduped.size < 30) {
             val queries = listOf(
                 baseQuery,
                 "$baseQuery Tamil",
@@ -117,7 +118,6 @@ object OnlinePlaylistLikeCoordinator {
                 "Latest Tamil Hit Songs 2026",
             ).distinct()
             for (q in queries) {
-                if (deduped.size >= 100) break
                 val jio = runCatching {
                     JioSaavnClient.searchSongs(q).map { s ->
                         YtTrack(
