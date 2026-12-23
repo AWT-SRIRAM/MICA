@@ -4641,19 +4641,10 @@ class PlaybackService : MediaBrowserServiceCompat() {
         sessionRate = value.rate
         sessionSentAt = now
         sessionPosition = value.position
+        // Keep PlaybackService.session (app.mica/MICA) as the sole active MediaSession while playing
+        // so OriginOS 7 / Android 13+ SystemUI never hijacks the media card onto the empty Media3
+        // session (which strips the Like (+) and Loop/Shuffle icons).
         MicaMediaLibraryService.updateCustomActions(currentTrackLiked, shuffleEnabled.value)
-        MicaMediaLibraryService.syncFromPlaybackService(
-            title = title,
-            artist = artist,
-            album = album,
-            uri = curItem?.uri.orEmpty(),
-            mediaId = curItem?.let { "${it.uri.hashCode()}_${title.hashCode()}" }.orEmpty(),
-            thumbUri = curItem?.thumbUri?.takeIf { it.startsWith("http") },
-            positionMs = value.position.coerceAtLeast(0L),
-            durationMs = dur,
-            playing = value.playing,
-            buffering = value.buffering,
-        )
     }
 
     private val playbackWakeLock: android.os.PowerManager.WakeLock? by lazy {
