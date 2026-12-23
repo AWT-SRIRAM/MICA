@@ -79,6 +79,11 @@ object FeedCacheManager {
         }
     }
 
+    suspend fun forceRefreshOnlineFeeds(context: Context) {
+        SessionFeedStore.clear()
+        refreshOnlineFeeds(context)
+    }
+
     private suspend fun refreshOnlineFeeds(context: Context) = withContext(Dispatchers.IO) {
         try {
             val savedLangs = Store.prefs(context).getStringSet("online_languages_v1", setOf("Tamil")) ?: setOf("Tamil")

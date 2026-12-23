@@ -822,8 +822,8 @@ fun OnlineMusicScreen(
         }
     }
 
-    fun loadCategoryTracks(cat: String) {
-        if (cat != "Playlists") {
+    fun loadCategoryTracks(cat: String, forceRefresh: Boolean = false) {
+        if (!forceRefresh && cat != "Playlists") {
             val sessionCached = SessionFeedStore.get(cat, selectedLanguages)
             if (sessionCached != null && sessionCached.isNotEmpty()) {
                 searchResults = sessionCached
@@ -967,7 +967,10 @@ fun OnlineMusicScreen(
         }
         val primaryLang = selectedLanguages.firstOrNull() ?: "Tamil"
         val cacheKey = "${cat}_${primaryLang.lowercase()}"
-        val cached = OnlineMusicCache.get(context, cacheKey)
+        if (forceRefresh) {
+            OnlineMusicCache.clear(context, cacheKey)
+        }
+        val cached = if (!forceRefresh) OnlineMusicCache.get(context, cacheKey) else null
         if (cached != null && cached.isNotEmpty()) {
             val deduped = FeedCacheManager.run { cached.deduplicated() }
             searchResults = deduped
@@ -1008,7 +1011,7 @@ fun OnlineMusicScreen(
             "EDM" -> "EDM Party Hits 2026"
             else -> "$cat Tamil Songs 2026"
         }
-        performSearch(query, userInitiated = false)
+        performSearch(query, forceRefresh = forceRefresh, userInitiated = false)
     }
 
     // Initial load & refresh only when no session-cached feed exists for the active category & language
@@ -1072,6 +1075,46 @@ fun OnlineMusicScreen(
             activeCategory = "Home"
             loadCategoryTracks("Home")
             runCatching { chipRowState.animateScrollToItem(0) }
+        }
+    }
+
+    // Pull-to-refresh: true hard refresh that clears caches and reloads the current view
+    LaunchedEffect(activity.onlineHardRefreshTrigger) {
+        if (activity.onlineHardRefreshTrigger > 0) {
+            try {
+                SessionFeedStore.clear()
+                val primaryLang = selectedLanguages.firstOrNull() ?: "Tamil"
+                OnlineMusicCache.clear(context, "${activeCategory}_${primaryLang.lowercase()}")
+                if (searchQuery.isNotBlank()) {
+                    OnlineMusicCache.clear(context, searchQuery)
+                }
+                Library.retryFailedThumbnails()
+                withContext(Dispatchers.IO) {
+                    runCatching { app.mica.config.MicaRemoteConfig.refreshAsync(context) }
+                    runCatching { FeedCacheManager.forceRefreshOnlineFeeds(context) }
+                }
+                val currentPlaylist = selectedPlaylist
+                when {
+                    currentPlaylist != null -> {
+                        isLoadingPlaylistTracks = true
+                        val deduped = withContext(Dispatchers.IO) {
+                            OnlinePlaylistLikeCoordinator.fetchOnlinePlaylistTracks(currentPlaylist)
+                        }
+                        if (deduped.isNotEmpty()) {
+                            playlistTracks = deduped
+                        }
+                        isLoadingPlaylistTracks = false
+                    }
+                    searchQuery.isNotBlank() -> {
+                        performSearch(searchQuery, forceRefresh = true, userInitiated = false)
+                    }
+                    else -> {
+                        loadCategoryTracks(activeCategory, forceRefresh = true)
+                    }
+                }
+            } finally {
+                activity.onlineRefreshing = false
+            }
         }
     }
 

@@ -111,6 +111,8 @@ class MainActivity : ComponentActivity() {
     var showPlayer by mutableStateOf(false)
     var inPip by mutableStateOf(false)
     var onlineResetTrigger by mutableIntStateOf(0)
+    var onlineHardRefreshTrigger by mutableIntStateOf(0)
+    var onlineRefreshing by mutableStateOf(false)
     var libraryResetTrigger by mutableIntStateOf(0)
     var savedOnlineCategory by mutableStateOf("Home")
     var onlineCategoryTrigger by mutableIntStateOf(0)
@@ -1330,6 +1332,10 @@ class MainActivity : ComponentActivity() {
     fun reload(forceScan: Boolean = false): Job? {
         if (!forceScan && scanJob?.isActive == true) return scanJob
         scanJob?.cancel()
+        if ((videos.isEmpty() || forceScan) && android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            scanning = true
+            libraryError = null
+        }
         val job =
             lifecycleScope.launch(Dispatchers.IO) {
                 withContext(Dispatchers.Main) {
@@ -1933,8 +1939,8 @@ private fun LibraryHome(
     var manualRefreshing by remember { mutableStateOf(false) }
     var lastFolderNavTime by remember { mutableLongStateOf(0L) }
     var lastBackExitPressMs by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(activity.scanning) {
-        if (!activity.scanning && manualRefreshing) {
+    LaunchedEffect(activity.scanning, activity.onlineRefreshing) {
+        if (!activity.scanning && !activity.onlineRefreshing && manualRefreshing) {
             manualRefreshing = false
             onBumpRefresh()
         }
@@ -2469,8 +2475,8 @@ private fun LibraryHome(
                             val pullHaptics = LocalHapticFeedback.current
                             val pullDensity = LocalDensity.current
                             var pullHapticFired by remember { mutableStateOf(false) }
-                            LaunchedEffect(activity.scanning) {
-                                if (!activity.scanning && manualRefreshing) {
+                            LaunchedEffect(activity.scanning, activity.onlineRefreshing) {
+                                if (!activity.scanning && !activity.onlineRefreshing && manualRefreshing) {
                                     manualRefreshing = false
                                     runCatching { pullState.animateToHidden() }
                                     onBumpRefresh()
@@ -2492,7 +2498,7 @@ private fun LibraryHome(
                                     .fillMaxSize()
                                     .clipToBounds()
                                     .pullToRefresh(
-                                        isRefreshing = manualRefreshing && (activity.scanning || curTab == "Online"),
+                                        isRefreshing = manualRefreshing && (activity.scanning || activity.onlineRefreshing),
                                         state = pullState,
                                         enabled = true,
                                         threshold = 34.dp,
@@ -2500,8 +2506,13 @@ private fun LibraryHome(
                                             manualRefreshing = true
                                             scope.launch {
                                                 if (curTab == "Online") {
-                                                    activity.onlineResetTrigger++
-                                                    kotlinx.coroutines.delay(450)
+                                                    activity.onlineRefreshing = true
+                                                    activity.onlineHardRefreshTrigger++
+                                                    val startMs = android.os.SystemClock.elapsedRealtime()
+                                                    while (activity.onlineRefreshing && (android.os.SystemClock.elapsedRealtime() - startMs) < 12_000L) {
+                                                        kotlinx.coroutines.delay(100)
+                                                    }
+                                                    activity.onlineRefreshing = false
                                                     manualRefreshing = false
                                                     runCatching { pullState.animateToHidden() }
                                                 } else {
@@ -2968,7 +2979,7 @@ private fun LibraryHome(
                                 }
                                 PullToRefreshDefaults.Indicator(
                                     state = pullState,
-                                    isRefreshing = manualRefreshing && activity.scanning,
+                                    isRefreshing = manualRefreshing && (activity.scanning || activity.onlineRefreshing),
                                     modifier = Modifier.align(Alignment.TopCenter),
                                     color = palette.accent,
                                     containerColor = if (palette.isLight) Color.White else Color(0xFF141C28),
