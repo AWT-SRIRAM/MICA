@@ -2,6 +2,11 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.71
+- Fixed tapping the Now Playing widget opening a blank `CALLBACK` player
+- Now Playing and Quick Play widgets now show live album covers
+- Online playlists now fetch up to 150 songs
+
 ## v1.1.0.70
 - Fixed build error in Music row cover lock (`v1.1.0.69` fixes included)
 
