@@ -334,12 +334,23 @@ object ArtworkSanitizer {
                     yt.thumbUrl.isNotBlank() &&
                         !isArtistPortraitUrl(yt.thumbUrl) &&
                         (yNorm == titleNorm || yNorm.startsWith(titleNorm) || titleNorm.startsWith(yNorm))
+                } ?: ytCandidates.firstOrNull { yt ->
+                    // Short/generic titles like "POP" or "Popopo" may return album/single variants
+                    titleNorm.length <= 6 &&
+                        yt.thumbUrl.isNotBlank() &&
+                        !isArtistPortraitUrl(yt.thumbUrl)
                 }
-                ytMatch?.let {
+                val ytUrl = ytMatch?.let {
                     YtMusicClient.boostThumbResolution(it.thumbUrl, it.videoId)
                         .replace(Regex("""=w\d+-h\d+"""), "=w544-h544")
                         .trim()
                 }.orEmpty()
+                // Last-resort fallback: use the best non-compilation JioSaavn candidate if YT Music had no match
+                ytUrl.ifBlank {
+                    best?.thumbUrl?.trim()?.takeIf {
+                        it.isNotBlank() && !isCompilationArtwork(it, best.album, trackTitle)
+                    }.orEmpty()
+                }
             }
             // Cache positive AND negative results so scrolling never retries a track in the same session
             attemptedOstLookups[key] = chosen

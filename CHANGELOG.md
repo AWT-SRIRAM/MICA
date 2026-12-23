@@ -2,6 +2,10 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.75
+- Rebuilt the 3 new home screen widgets to match the first widget so Play/Pause updates instantly with zero stuck icons
+- Fixed missing covers on short-title tracks like *POP* and *Popopo*
+
 ## v1.1.0.74
 - Fixed missing covers on *Trending Tamil Songs* and synced playlists
 - Cleared old cached collage covers (*Social Media*, *Tamil Love Vibes*, *Feelings*, *Tamil On Repeat*)
