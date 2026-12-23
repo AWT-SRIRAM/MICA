@@ -2,6 +2,13 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.72
+- Removed the 150-song limit on online playlists
+- Kept notification Like and Loop/Shuffle buttons showing reliably
+- Fixed Play/Pause toggling and live updates on home screen widgets
+- Faster playlist cover loading and better matching for remix/trending song versions
+- Fixed pull-to-refresh so it clears old caches and reloads the current screen
+
 ## v1.1.0.71
 - Fixed tapping the Now Playing widget opening a blank `CALLBACK` player
 - Now Playing and Quick Play widgets now show live album covers
