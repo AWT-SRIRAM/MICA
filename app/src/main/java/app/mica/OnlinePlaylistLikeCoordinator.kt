@@ -99,17 +99,17 @@ object OnlinePlaylistLikeCoordinator {
         }
 
         var deduped = FeedCacheManager.run { collected.deduplicated() }
-        if (deduped.size < 100) {
+        if (deduped.size < 150) {
             val matchingPlaylists = runCatching { JioSaavnClient.searchPlaylists(baseQuery) }.getOrDefault(emptyList())
-            for (cand in matchingPlaylists.take(3)) {
-                if (deduped.size >= 100) break
+            for (cand in matchingPlaylists.take(6)) {
+                if (deduped.size >= 150) break
                 if (cand.listId.isNotBlank() && cand.listId != playlist.listId) {
                     collected += runCatching { JioSaavnClient.fetchPlaylistTracks(cand.listId) }.getOrDefault(emptyList())
                     deduped = FeedCacheManager.run { collected.deduplicated() }
                 }
             }
         }
-        if (deduped.size < 100) {
+        if (deduped.size < 150) {
             val queries = listOf(
                 baseQuery,
                 "$baseQuery Tamil",

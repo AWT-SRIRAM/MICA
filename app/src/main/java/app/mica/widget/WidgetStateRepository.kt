@@ -60,11 +60,12 @@ object WidgetStateRepository {
         val artist = (if (useLive) liveArtist else saved?.artist)?.takeIf { it.isNotBlank() }
             ?: if (useLive || saved != null) "Tap to resume" else "Ready to play"
         val thumb = if (useLive) liveThumb else saved?.thumbUri
-        val cover = if (effectiveUri.isNotBlank()) {
-            loadBitmapForTrack(context, effectiveUri, rawTitle, thumb)
-        } else {
-            null
-        }
+        val cover = (if (useLive) PlaybackService.liveTrackArtwork else null)
+            ?: if (effectiveUri.isNotBlank()) {
+                loadBitmapForTrack(context, effectiveUri, rawTitle, thumb)
+            } else {
+                null
+            }
         return WidgetNowPlayingState(
             title = cleanTitle,
             artist = artist,

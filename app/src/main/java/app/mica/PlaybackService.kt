@@ -491,6 +491,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         @Volatile var liveTrackArtist: String? = null
         @Volatile var liveTrackUri: String? = null
         @Volatile var liveTrackThumbUri: String? = null
+        @Volatile var liveTrackArtwork: Bitmap? = null
 
         fun normalizeSongTitle(title: String): String {
             if (title.isBlank()) return ""
@@ -4513,6 +4514,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
             liveTrackArtist = curItem.artist
             liveTrackUri = curItem.uri
             liveTrackThumbUri = curItem.thumbUri
+            liveTrackArtwork = sessionArtworkBitmap
         }
         // The MICA Music Widget strictly updates for music/audio playback, NEVER for video streams!
         if (curItem?.audio == true) {

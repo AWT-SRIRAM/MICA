@@ -740,6 +740,11 @@ class MainActivity : ComponentActivity() {
     private fun extractIncomingMedia(incoming: Intent?) {
         if (incoming == null) return
         if (incoming.data != null) {
+            val scheme = incoming.data?.scheme?.lowercase().orEmpty()
+            // Ignore internal Jetpack Glance widget action URIs (prevents blank "CALLBACK" video player)
+            if (scheme == "glance-action" || incoming.action?.startsWith("androidx.glance") == true) {
+                return
+            }
             pendingUri = incoming.data
             return
         }
