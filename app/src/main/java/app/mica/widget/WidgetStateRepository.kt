@@ -90,8 +90,14 @@ object WidgetStateRepository {
     }
 
     fun sendPlaybackAction(context: Context, action: String) {
+        // Resolve "toggle" explicitly to "pause" or "play" so rapid taps never invert state
+        val resolvedAction = if (action == "toggle") {
+            if (PlaybackService.isCurrentlyPlaying) "pause" else "play"
+        } else {
+            action
+        }
         val intent = Intent(context, PlaybackService::class.java).apply {
-            this.action = action
+            this.action = resolvedAction
         }
         if (PlaybackService.isServiceRunning) {
             runCatching { context.startService(intent) }
@@ -99,6 +105,7 @@ object WidgetStateRepository {
         } else {
             runCatching { ContextCompat.startForegroundService(context, intent) }
         }
+        MicaWidgetUpdater.refreshAll(context)
     }
 
     fun playQuickPick(context: Context, trackId: String) {

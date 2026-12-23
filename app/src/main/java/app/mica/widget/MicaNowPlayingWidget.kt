@@ -62,8 +62,7 @@ private fun NowPlayingContent(
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .cornerRadius(24.dp)
-            .clickable(actionStartActivity(openIntent)),
+            .cornerRadius(24.dp),
         contentAlignment = Alignment.BottomStart,
     ) {
         Image(
@@ -78,7 +77,11 @@ private fun NowPlayingContent(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
-            Column(modifier = GlanceModifier.defaultWeight()) {
+            Column(
+                modifier = GlanceModifier
+                    .defaultWeight()
+                    .clickable(actionStartActivity(openIntent)),
+            ) {
                 Text(
                     text = state.title,
                     maxLines = 1,
