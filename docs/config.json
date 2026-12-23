@@ -16,7 +16,8 @@
     "blockbuster[-_ ]?(hits?|pongal)",
     "world[-_ ]?music[-_ ]?day|mu(l)?tilingual",
     "\\bkollywood\\b",
-    "(violin|flute|piano|guitar|instrumental)[-_ ]?cover"
+    "(violin|flute|piano|guitar|instrumental)[-_ ]?cover",
+    "social[-_ ]?media|instagram|insta[-_ ]?reels?|whatsapp[-_ ]?status|tiktok|shorts[-_ ]?(songs|hits|bgm|viral)"
   ],
   "latestVersionCode": 150,
   "minRequiredVersionCode": 100

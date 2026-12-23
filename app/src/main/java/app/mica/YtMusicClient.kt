@@ -791,9 +791,22 @@ object YtMusicClient {
                 }
 
                 val contents = playlistShelf?.optJSONArray("contents")
-                if (contents != null) {
-                    for (i in 0 until contents.length()) {
-                        val card = contents.optJSONObject(i)?.optJSONObject("musicResponsiveListItemRenderer") ?: continue
+                val seenIds = mutableSetOf<String>()
+
+                fun parseItems(items: org.json.JSONArray?): String? {
+                    if (items == null) return null
+                    var nextToken: String? = null
+                    for (i in 0 until items.length()) {
+                        val entry = items.optJSONObject(i) ?: continue
+                        val contToken = entry.optJSONObject("continuationItemRenderer")
+                            ?.optJSONObject("continuationEndpoint")
+                            ?.optJSONObject("continuationCommand")
+                            ?.optString("token", "")
+                        if (!contToken.isNullOrBlank()) {
+                            nextToken = contToken
+                            continue
+                        }
+                        val card = entry.optJSONObject("musicResponsiveListItemRenderer") ?: continue
                         val flexCols = card.optJSONArray("flexColumns") ?: continue
                         val titleCol = flexCols.optJSONObject(0)?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
                         val titleRuns = titleCol?.optJSONObject("text")?.optJSONArray("runs")
@@ -829,7 +842,7 @@ object YtMusicClient {
                             thumbUrl = lastThumb?.optString("url", "") ?: ""
                         }
 
-                        if (videoId.isNotBlank() && title.isNotBlank()) {
+                        if (videoId.isNotBlank() && title.isNotBlank() && seenIds.add(videoId)) {
                             tracks.add(
                                 YtTrack(
                                     videoId = videoId,
@@ -842,6 +855,61 @@ object YtMusicClient {
                             )
                         }
                     }
+                    return nextToken
+                }
+
+                var nextContinuation = parseItems(contents)
+                if (nextContinuation.isNullOrBlank()) {
+                    nextContinuation = playlistShelf?.optJSONArray("continuations")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("nextContinuationData")
+                        ?.optString("continuation", "")
+                        ?.takeIf { it.isNotBlank() }
+                }
+
+                // Follow YouTube Music InnerTube continuation pages (up to 15 pages = ~1500+ tracks)
+                var page = 0
+                while (!nextContinuation.isNullOrBlank() && page < 15) {
+                    page++
+                    val contUrl = URL("$YT_MUSIC_BROWSE?continuation=$nextContinuation")
+                    val contConn = (contUrl.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 5000
+                        readTimeout = 6500
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("User-Agent", USER_AGENT_WEB)
+                        setRequestProperty("Origin", "https://music.youtube.com")
+                        setRequestProperty("Referer", "https://music.youtube.com/")
+                        googleAuthCookies?.let { setRequestProperty("Cookie", it) }
+                    }
+                    val contPayload = JSONObject().apply {
+                        put("context", JSONObject().apply {
+                            put("client", JSONObject().apply {
+                                put("clientName", "WEB_REMIX")
+                                put("clientVersion", "1.20241028.01.00")
+                                put("hl", "en")
+                                put("gl", "IN")
+                            })
+                        })
+                        put("continuation", nextContinuation)
+                    }
+                    OutputStreamWriter(contConn.outputStream, Charsets.UTF_8).use { it.write(contPayload.toString()) }
+                    if (contConn.responseCode !in 200..299) break
+                    val contText = BufferedReader(InputStreamReader(contConn.inputStream, Charsets.UTF_8)).use { it.readText() }
+                    val contRoot = JSONObject(contText)
+                    val contShelf = contRoot.optJSONObject("continuationContents")?.optJSONObject("musicPlaylistShelfContinuation")
+                    val contItems = contShelf?.optJSONArray("contents")
+                        ?: contRoot.optJSONArray("onResponseReceivedActions")
+                            ?.optJSONObject(0)
+                            ?.optJSONObject("appendContinuationItemsAction")
+                            ?.optJSONArray("continuationItems")
+                    val parsedNext = parseItems(contItems)
+                    nextContinuation = parsedNext ?: contShelf?.optJSONArray("continuations")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("nextContinuationData")
+                        ?.optString("continuation", "")
+                        ?.takeIf { it.isNotBlank() && it != nextContinuation }
                 }
             }
         } catch (e: Exception) {

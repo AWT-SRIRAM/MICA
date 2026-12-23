@@ -415,30 +415,47 @@ object JioSaavnClient {
     suspend fun fetchPlaylistTracks(listId: String): List<YtTrack> = withContext(Dispatchers.IO) {
         if (listId.isBlank()) return@withContext emptyList()
         val tracks = mutableListOf<YtTrack>()
+        val seenIds = mutableSetOf<String>()
         try {
-            val url = "https://www.jiosaavn.com/api.php?__call=playlist.getDetails&listid=$listId&_format=json&_marker=0&ctx=android"
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 5000
-                readTimeout = 6000
-                setRequestProperty("User-Agent", "Mozilla/5.0")
-            }
-            if (conn.responseCode in 200..299) {
+            val pageSize = 500
+            for (page in 1..10) {
+                val url = "https://www.jiosaavn.com/api.php?__call=playlist.getDetails&listid=$listId&_format=json&_marker=0&ctx=android&n=$pageSize&p=$page"
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 5000
+                    readTimeout = 7000
+                    setRequestProperty("User-Agent", "Mozilla/5.0")
+                }
+                if (conn.responseCode !in 200..299) break
                 val text = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }.trim()
                 val root = JSONObject(text)
+                var pageAdded = 0
+                var rawPageCount = 0
                 val listArr = root.optJSONArray("list") ?: root.optJSONArray("songs")
                 if (listArr != null) {
+                    rawPageCount = listArr.length()
                     for (i in 0 until listArr.length()) {
                         val s = listArr.optJSONObject(i) ?: continue
-                        parsePlaylistSongJson(s)?.let { tracks.add(it) }
+                        parsePlaylistSongJson(s)?.let { t ->
+                            if (seenIds.add(t.videoId)) {
+                                tracks.add(t)
+                                pageAdded++
+                            }
+                        }
                     }
-                }
-                if (tracks.isEmpty()) {
-                    for (i in 0 until 300) {
+                } else {
+                    for (i in 0 until pageSize) {
                         val s = root.optJSONObject(i.toString()) ?: continue
-                        parsePlaylistSongJson(s)?.let { tracks.add(it) }
+                        rawPageCount++
+                        parsePlaylistSongJson(s)?.let { t ->
+                            if (seenIds.add(t.videoId)) {
+                                tracks.add(t)
+                                pageAdded++
+                            }
+                        }
                     }
                 }
+                if (rawPageCount < pageSize || pageAdded == 0) break
             }
         } catch (e: Exception) {
             Log.e(TAG, "fetchPlaylistTracks error: ${e.message}")

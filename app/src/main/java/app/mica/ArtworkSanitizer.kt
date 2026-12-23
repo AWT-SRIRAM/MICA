@@ -55,8 +55,10 @@ object ArtworkSanitizer {
         Regex("""beat-?the-?heat|dance-?hits|party-?hits|summer-?hits|monsoon-?hits|winter-?hits|romantic-?melod|romantic-?hits|blockbuster-?(hits?|pongal)|world-?music-?day|mu(l)?tilingual|(violin|flute|piano|guitar|instrumental)-?cover"""),
         Regex("""(namma|happy|special)-?(pongal|diwali|deepavali|onam|vishu|ugadi|sankranti|navratri|holi|christmas|new-?year)"""),
         Regex("""\b(pongal|diwali|deepavali|onam|sankranti|ugadi|holi)\b.*(hits|songs|special|mix|beats)"""),
-        // 5. Regional Hubs, Charts & Format Collages
+        // 5. Regional Hubs, Charts, Social Media & Format Collages
         Regex("""(kollywood|tollywood|mollywood|bollywood|sandalwood)-|on-?repeat|repeat-?20|chartbusters|superhits|year-?ender|patriotic|geethangal|jukebox|non-?stop|megamix|various-?artists|compilation|\bvol(ume)?-\d+\b|hits-?songs"""),
+        // 5b. Social media / Reels / Status / Shorts editorial covers
+        Regex("""social-?media|instagram|insta-?reels?|reels?-?(hits|songs|trending|viral|special|mix|audio|bgm)?|whatsapp-?status|status-?(songs|video|hits|mix)|tik-?tok|yt-?shorts|youtube-?shorts|shorts-?(songs|hits|bgm|viral|mix)|snapchat|facebook-?reels?|viral-?(hits|songs|reels?|audio)"""),
         // 6. Star / Year-Slug Catch-All (prefix or suffix year)
         Regex("""-(songs|hits|special|classics|melody|melodies|mix)-202\d|202\d-(tamil|hindi|telugu|malayalam|kannada)-"""),
     )
@@ -189,6 +191,13 @@ object ArtworkSanitizer {
             lower.contains("nonstop") ||
             lower.contains("non-stop") ||
             lower.contains("mashup") ||
+            lower.contains("social-media") ||
+            lower.contains("instagram") ||
+            lower.contains("insta-reel") ||
+            lower.contains("whatsapp-status") ||
+            lower.contains("tiktok") ||
+            lower.contains("yt-shorts") ||
+            lower.contains("youtube-shorts") ||
             compilationYearSlugRegex.containsMatchIn(lower)
         ) {
             score -= 45
