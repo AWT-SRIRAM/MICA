@@ -62,20 +62,41 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object OnlineImageCache {
-    private val memoryCache = LruCache<String, Bitmap>(80)
+    // Byte-sized LRU cache (~24 MB) holds 200+ downsampled RGB_565 thumbnails without eviction flicker.
+    private const val MAX_BYTES = 24 * 1024 * 1024
+    private val memoryCache = object : LruCache<String, Bitmap>(MAX_BYTES) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount.coerceAtLeast(1)
+    }
 
     fun get(url: String): Bitmap? = memoryCache.get(url)
     fun put(url: String, bitmap: Bitmap) {
-        memoryCache.put(url, bitmap)
+        if (!bitmap.isRecycled) {
+            memoryCache.put(url, bitmap)
+        }
     }
     fun evict(url: String) {
         memoryCache.remove(url)
     }
 }
 
+private fun decodeDownsampledBitmap(bytes: ByteArray, targetPx: Int = 256): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    var sample = 1
+    while (bounds.outWidth / (sample * 2) >= targetPx && bounds.outHeight / (sample * 2) >= targetPx) {
+        sample *= 2
+    }
+    val opts = BitmapFactory.Options().apply {
+        inSampleSize = sample
+        inPreferredConfig = Bitmap.Config.RGB_565
+    }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+}
+
 @Composable
 fun rememberRemoteBitmap(url: String?): Bitmap? {
     if (url.isNullOrBlank()) return null
+    val context = LocalContext.current
     var bitmap by remember(url) { mutableStateOf(OnlineImageCache.get(url)) }
 
     LaunchedEffect(url) {
@@ -118,9 +139,24 @@ fun rememberRemoteBitmap(url: String?): Bitmap? {
                         withContext(Dispatchers.Main) { bitmap = cached }
                         return@withContext
                     }
+                    val diskDir = java.io.File(context.cacheDir, "online_thumbs_v1").apply { mkdirs() }
+                    val diskFile = java.io.File(diskDir, "${realUrl.hashCode().toUInt()}.img")
+                    if (diskFile.exists() && diskFile.length() > 128L) {
+                        val diskBmp = runCatching {
+                            decodeDownsampledBitmap(diskFile.readBytes())
+                        }.getOrNull()
+                        if (diskBmp != null) {
+                            OnlineImageCache.put(realUrl, diskBmp)
+                            OnlineImageCache.put(url, diskBmp)
+                            withContext(Dispatchers.Main) { bitmap = diskBmp }
+                            return@withContext
+                        }
+                    }
+
                     val fetchBitmap: (String) -> Bitmap? = { targetUrl ->
-                        runCatching {
-                            val conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
+                        var conn: HttpURLConnection? = null
+                        try {
+                            conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
                                 connectTimeout = 4000
                                 readTimeout = 4000
                                 instanceFollowRedirects = true
@@ -129,12 +165,17 @@ fun rememberRemoteBitmap(url: String?): Bitmap? {
                             }
                             if (conn.responseCode in 200..299) {
                                 val bytes = conn.inputStream.use { it.readBytes() }
-                                val opts = BitmapFactory.Options().apply {
-                                    inPreferredConfig = Bitmap.Config.RGB_565
+                                val decoded = decodeDownsampledBitmap(bytes)
+                                if (decoded != null && bytes.size > 128) {
+                                    runCatching { diskFile.writeBytes(bytes) }
                                 }
-                                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                                decoded
                             } else null
-                        }.getOrNull()
+                        } catch (_: Exception) {
+                            null
+                        } finally {
+                            conn?.disconnect()
+                        }
                     }
 
                     var loaded = fetchBitmap(realUrl)
@@ -1751,7 +1792,7 @@ fun OnlineMusicScreen(
                             }
                         }
                     } else {
-                        items(playlistTracks, key = { it.videoId }) { track ->
+                        items(playlistTracks, key = { it.videoId }, contentType = { "track_row" }) { track ->
                             val dlProgress = activeDownloads[track.videoId]
                             val isPlaying = playerState.playing && playerState.item?.title == track.title
                             OnlineTrackRow(
