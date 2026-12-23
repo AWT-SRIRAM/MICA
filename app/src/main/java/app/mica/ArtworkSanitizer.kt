@@ -31,7 +31,7 @@ object ArtworkSanitizer {
 
     private val canonicalThumbByTitle = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val attemptedOstLookups = java.util.concurrent.ConcurrentHashMap<String, String>()
-    private val ostLookupSemaphore = Semaphore(permits = 3)
+    private val ostLookupSemaphore = Semaphore(permits = 6)
     private val compilationYearSlugRegex = Regex("""-(songs|hits)-202\d""")
 
     private fun trackCacheKey(title: String, artist: String = ""): String {

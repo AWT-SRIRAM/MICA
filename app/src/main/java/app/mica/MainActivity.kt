@@ -4289,6 +4289,7 @@ fun Thumbnail(item: MediaItem, modifier: Modifier, showDuration: Boolean = true)
                                     val opts = android.graphics.BitmapFactory.Options().apply { inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 }
                                     android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.also {
                                         OnlineImageCache.put(meta.thumbUrl, it)
+                                        TrackArtworkStore.saveBitmap(context, item.uri, item.title, item.artist, it, meta.thumbUrl)
                                     }
                                 } else null
                             }.getOrNull()
@@ -4322,6 +4323,7 @@ fun Thumbnail(item: MediaItem, modifier: Modifier, showDuration: Boolean = true)
                                     val opts = android.graphics.BitmapFactory.Options().apply { inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 }
                                     android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.also {
                                         OnlineImageCache.put(fetchedUrl, it)
+                                        TrackArtworkStore.saveBitmap(context, item.uri, item.title, item.artist, it, fetchedUrl)
                                     }
                                 } else null
                             }.getOrNull()
