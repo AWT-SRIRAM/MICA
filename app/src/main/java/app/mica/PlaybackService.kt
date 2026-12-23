@@ -4537,6 +4537,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
     private fun updateSession(forceMetadata: Boolean = false, forceState: Boolean = false) {
         val value = state.value
         val curItem = value.item
+        if (curItem?.audio == true && !session.isActive) {
+            session.isActive = true
+        }
         val title = curItem?.title?.takeIf { it.isNotBlank() } ?: "MICA"
         val artist = curItem?.artist?.takeIf { it.isNotBlank() && !it.equals("Unknown", true) && !it.equals("Unknown Artist", true) }
             ?: "MICA"
