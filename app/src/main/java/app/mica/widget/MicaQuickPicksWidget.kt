@@ -31,7 +31,7 @@ class MicaQuickPicksWidgetReceiver : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(
                 ComponentName(context, MicaQuickPicksWidgetReceiver::class.java)
             )
-            if (ids.isNullOrEmpty()) return
+            if (ids == null || ids.isEmpty()) return
 
             val nowPlaying = WidgetStateRepository.loadNowPlaying(context)
             val activeTitleLower = nowPlaying.title.trim().lowercase()
