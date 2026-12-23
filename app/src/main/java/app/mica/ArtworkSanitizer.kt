@@ -347,8 +347,9 @@ object ArtworkSanitizer {
                 }.orEmpty()
                 // Last-resort fallback: use the best non-compilation JioSaavn candidate if YT Music had no match
                 ytUrl.ifBlank {
-                    best?.thumbUrl?.trim()?.takeIf {
-                        it.isNotBlank() && !isCompilationArtwork(it, best.album, trackTitle)
+                    best?.let { cand ->
+                        val url = cand.thumbUrl.trim()
+                        if (url.isNotBlank() && !isCompilationArtwork(url, cand.album, trackTitle)) url else ""
                     }.orEmpty()
                 }
             }
