@@ -244,7 +244,10 @@ object ArtworkSanitizer {
         artist: String,
         currentThumbUrl: String,
     ): String? {
-        val cleanTitle = cleanTrackTitleForDisplay(trackTitle).trim()
+        val cleanTitle = cleanTrackTitleForDisplay(trackTitle)
+            .replace(Regex("""\s*[\(\[]\s*(trending|afro\s*pop|hyper\s*pop|slowed|reverb|lofi|lo-?fi|remix|version|sped\s*up|nightcore|8d|bass\s*boosted)[^)\]]*[\)\]]""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s*-\s*(trending|afro\s*pop|hyper\s*pop|slowed|reverb|remix).*$""", RegexOption.IGNORE_CASE), "")
+            .trim()
         if (cleanTitle.length < 3) return null
         val key = trackCacheKey(cleanTitle, artist)
         canonicalThumbByTitle[key]?.let { existing ->
