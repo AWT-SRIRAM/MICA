@@ -2,6 +2,11 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.74
+- Fixed missing covers on *Trending Tamil Songs* and synced playlists
+- Cleared old cached collage covers (*Social Media*, *Tamil Love Vibes*, *Feelings*, *Tamil On Repeat*)
+- Stopped dropping remix and alternate song versions during playlist sync
+
 ## v1.1.0.73
 - Fixed home screen widgets getting stuck on Pause or Play after toggling
 - Loaded full online playlists beyond 100–125 songs
