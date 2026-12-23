@@ -17,7 +17,8 @@
     "world[-_ ]?music[-_ ]?day|mu(l)?tilingual",
     "\\bkollywood\\b",
     "(violin|flute|piano|guitar|instrumental)[-_ ]?cover",
-    "social[-_ ]?media|instagram|insta[-_ ]?reels?|whatsapp[-_ ]?status|tiktok|shorts[-_ ]?(songs|hits|bgm|viral)"
+    "social[-_ ]?media|instagram|insta[-_ ]?reels?|whatsapp[-_ ]?status|tiktok|shorts[-_ ]?(songs|hits|bgm|viral)",
+    "feelings[-_ ]?pop([-_ ]?songs)?|tamil[-_ ]?love[-_ ]?vibes|love[-_ ]?vibes|pop[-_ ]?remix"
   ],
   "latestVersionCode": 150,
   "minRequiredVersionCode": 100
