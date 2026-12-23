@@ -242,7 +242,7 @@ object CloudLibrarySync {
                             put("id", e.uri)
                             put("provider", "youtube")
                             put("title", e.title)
-                            put("artist", artMeta?.artist?.takeIf { it.isNotBlank() } ?: "MICA")
+                            put("artist", artMeta?.artist?.takeIf { it.isNotBlank() && !it.equals("MICA", true) } ?: "")
                             put("artworkUrl", artMeta?.thumbUrl ?: "")
                             put("durationSec", 0)
                             put("streamUrl", e.uri)
@@ -269,7 +269,7 @@ object CloudLibrarySync {
                             put("id", e.uri)
                             put("provider", "youtube")
                             put("title", e.title)
-                            put("artist", artMeta?.artist?.takeIf { it.isNotBlank() } ?: "MICA")
+                            put("artist", artMeta?.artist?.takeIf { it.isNotBlank() && !it.equals("MICA", true) } ?: "")
                             put("artworkUrl", artMeta?.thumbUrl ?: "")
                             put("durationSec", 0)
                             put("streamUrl", e.uri)
@@ -479,8 +479,7 @@ object CloudLibrarySync {
                             uri.isNotBlank() &&
                             title.isNotBlank() &&
                             isSyncableUri(uri) &&
-                            seenUris.add(uri) &&
-                            (baseTitle.isBlank() || seenBaseTitles.add(baseTitle))
+                            seenUris.add(uri)
                         ) {
                             dao.add(PlaylistEntry().apply {
                                 this.playlist = plName

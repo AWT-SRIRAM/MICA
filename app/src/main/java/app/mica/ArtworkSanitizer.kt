@@ -277,7 +277,15 @@ object ArtworkSanitizer {
                 return@withPermit cached.takeIf { it.isNotBlank() }
             }
             val primaryArtist = artist.split(",").firstOrNull()?.trim().orEmpty()
-            val query = if (primaryArtist.isNotBlank() && !primaryArtist.equals("Unknown", true)) {
+            val isGenericArtist = primaryArtist.isBlank() ||
+                primaryArtist.equals("Unknown", true) ||
+                primaryArtist.equals("MICA", true) ||
+                primaryArtist.equals("Online Stream", true) ||
+                primaryArtist.equals("YouTube Music", true) ||
+                primaryArtist.equals("Playlist", true) ||
+                primaryArtist.contains("Trending", true) ||
+                primaryArtist.contains("Tamil Songs", true)
+            val query = if (!isGenericArtist) {
                 "$cleanTitle $primaryArtist"
             } else {
                 cleanTitle
