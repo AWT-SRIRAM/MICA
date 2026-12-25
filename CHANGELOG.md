@@ -2,6 +2,13 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.77
+- Enabled full Release/R8 optimization for noticeably smoother 120 Hz scrolling and animations
+- Tabs now stay loaded in memory after first open for instant switching with no lag spikes
+- Cleaner dock bar without the capsule box behind the active icon and zero drag lag
+- Removed the "Playing from Playlist" caption from the player header
+- Tightened artwork filters for *Dance Hits*, *Beat The Heat*, *Tamil On Repeat*, and 2026 compilation covers (without blocking real 2026 movie soundtracks)
+
 ## v1.1.0.76
 - Smooth 120 Hz liquid dock bar with a full capsule pill that stretches and settles naturally when switching tabs
 - Added fling-to-switch drag momentum across the bottom dock bar
