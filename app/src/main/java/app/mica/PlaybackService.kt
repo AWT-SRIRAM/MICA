@@ -1606,8 +1606,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     if (isImmediateFailure || isPrematureStreamDrop) {
                         android.util.Log.w("MSPlayer", "EndReached early (elapsed=${elapsedPlaybackMs}ms, pos=$posMs/$durMs, drop=$isPrematureStreamDrop)")
                         if (isStream && !retried) {
-                            retried = true
                             if (isPrematureStreamDrop) {
+                                retried = true
                                 openCurrent(posMs, restore = false)
                             } else {
                                 handleOnlineAudioFallback(currentItem)
