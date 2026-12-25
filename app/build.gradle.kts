@@ -88,13 +88,14 @@ android {
     buildTypes {
         debug { manifestPlaceholders["appLabel"] = "MICA" }
         release {
+            manifestPlaceholders["appLabel"] = "MICA"
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            if (signingConfigs.findByName("localTest") != null) signingConfig = signingConfigs.getByName("localTest")
+            signingConfig = signingConfigs.findByName("localTest") ?: signingConfigs.getByName("debug")
         }
     }
     lint { abortOnError = true }

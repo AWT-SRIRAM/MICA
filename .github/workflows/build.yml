@@ -100,9 +100,9 @@ jobs:
           fi
           ./gradlew assembleDebug --no-daemon
 
-      - name: Build Signed Release APK (if keystore secret is set)
-        if: ${{ steps.keystore.outputs.keystore_path != '' }}
+      - name: Build Release APK (R8 minified)
         env:
+          MICA_DEBUG_KEYSTORE: ${{ runner.temp }}/debug.keystore
           MICA_KEYSTORE: ${{ steps.keystore.outputs.keystore_path }}
           MICA_STORE_PASSWORD: ${{ secrets.MICA_STORE_PASSWORD }}
           MSPLAYER_GEMINI_KEY: ${{ secrets.MSPLAYER_GEMINI_KEY }}
