@@ -34,10 +34,12 @@ object ArtworkSanitizer {
     private val ostLookupSemaphore = Semaphore(permits = 6)
     private val compilationYearSlugRegex = Regex("""-(songs|hits)-202\d""")
 
-    private fun trackCacheKey(title: String, artist: String = ""): String {
+    private fun trackCacheKey(title: String, artist: String = "", videoId: String = ""): String {
+        val cleanVid = videoId.trim()
+        if (cleanVid.isNotBlank()) return "vid:$cleanVid"
         val t = cleanTrackTitleForDisplay(title).lowercase().replace(Regex("""[^a-z0-9]"""), "")
         val a = artist.split(",").firstOrNull()?.trim()?.lowercase()?.replace(Regex("""[^a-z0-9]"""), "").orEmpty()
-        return if (a.isNotBlank() && a != "unknown") "$t::$a" else t
+        return if (a.isNotBlank() && a != "unknown") "$t|$a" else t
     }
 
     private val releaseYearRegex = Regex("""-(19\d{2}|20\d{2})-""")
@@ -387,7 +389,7 @@ object ArtworkSanitizer {
     ): String {
         val clean = rawUrl?.trim().orEmpty()
         val titleOnly = cleanTrackTitleForDisplay(trackTitle).lowercase().replace(Regex("""[^a-z0-9]"""), "")
-        val key = trackCacheKey(trackTitle, artist)
+        val key = trackCacheKey(trackTitle, artist, videoId)
         if (clean.isNotEmpty() && !isArtistPortraitUrl(clean, knownArtistUrls)) {
             if (titleOnly.length >= 4) {
                 // Keep one canonical cover per (title, primaryArtist) with a monotonic latch:

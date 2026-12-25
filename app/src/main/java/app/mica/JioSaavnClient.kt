@@ -220,9 +220,28 @@ object JioSaavnClient {
         }
     }
 
+    private val strictVersionModifiers = listOf(
+        "remix", "slowed", "reverb", "lofi", "lo-fi", "instrumental", "karaoke", "8d",
+    )
+
+    private val knownRecordLabelRegex = Regex(
+        """\b(sony\s*music(\s*south|\s*india)?|think\s*music(\s*india)?|saregama(\s*tamil|\s*south)?|aditya\s*music|lahari\s*music|t-?series|zee\s*music(\s*company)?|junglee\s*music|times\s*music|tips(\s*official|\s*tamil)?|yrf|dharma|sun\s*tv|topic)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val videoCutRegex = Regex(
+        """\b(lyric|lyrics|lyrical|music\s*video|video\s*song|official\s*video|full\s*video)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun stripArtistNoise(raw: String): String =
+        raw.replace(Regex("""\s*-\s*topic\b""", RegexOption.IGNORE_CASE), " ")
+            .replace(knownRecordLabelRegex, " ")
+            .trim()
+
     /**
      * Validates that a JioSaavn candidate actually matches the requested track
-     * before accepting its 320kbps stream; otherwise forces fallback to YT Music itag 251.
+     * before accepting its 320kbps stream; otherwise forces fallback to YT Music exact videoId.
      */
     fun isValidJioSaavnMatch(
         expectedTitle: String,
@@ -232,32 +251,46 @@ object JioSaavnClient {
         candidateArtist: String,
         candidateDurationSec: Int? = null,
     ): Boolean {
-        val combined = "${candidateTitle.lowercase(Locale.ROOT)} ${candidateArtist.lowercase(Locale.ROOT)}"
-        val queryCombined = "${expectedTitle.lowercase(Locale.ROOT)} ${expectedArtist.lowercase(Locale.ROOT)}"
+        val expectedTitleLower = expectedTitle.lowercase(Locale.ROOT)
+        val candidateTitleLower = candidateTitle.lowercase(Locale.ROOT)
+        val combined = "$candidateTitleLower ${candidateArtist.lowercase(Locale.ROOT)}"
+        val queryCombined = "$expectedTitleLower ${expectedArtist.lowercase(Locale.ROOT)}"
 
-        // 1. Reject karaoke / tribute / cover spam unless explicitly requested
+        // 1. Reject tribute / cover spam unless explicitly requested
         if (blockedKeywords.any { kw -> combined.contains(kw) && !queryCombined.contains(kw) }) {
             return false
         }
 
-        // 2. Require >= 60% title token overlap (blocks "Get Lucky" -> "Daftar Ki Girl")
-        val expectedTitleTokens = normalizeTokens(expectedTitle)
-        val candidateTitleTokens = normalizeTokens(candidateTitle)
-        if (expectedTitleTokens.isNotEmpty()) {
-            val overlap = expectedTitleTokens.intersect(candidateTitleTokens).size.toFloat() / expectedTitleTokens.size
-            if (overlap < 0.6f) return false
+        // 2. Hard-reject mismatched version modifiers (adds OR drops relative to source title)
+        for (mod in strictVersionModifiers) {
+            val expectedHas = expectedTitleLower.contains(mod)
+            val candidateHas = candidateTitleLower.contains(mod)
+            if (expectedHas != candidateHas) return false
         }
 
-        // 3. Require at least one matching artist token when artist is known
-        val expectedArtistTokens = normalizeTokens(expectedArtist)
-        val candidateArtistTokens = normalizeTokens(candidateArtist)
-        if (expectedArtistTokens.isNotEmpty() && expectedArtistTokens.intersect(candidateArtistTokens).isEmpty()) {
+        // 3. Title token overlap
+        val expectedTitleTokens = normalizeTokens(expectedTitle)
+        val candidateTitleTokens = normalizeTokens(candidateTitle)
+        val titleOverlap = if (expectedTitleTokens.isNotEmpty()) {
+            expectedTitleTokens.intersect(candidateTitleTokens).size.toFloat() / expectedTitleTokens.size
+        } else 1f
+        if (expectedTitleTokens.isNotEmpty() && titleOverlap < 0.6f) return false
+
+        // 4. Normalized artist matching: strip "- Topic" and record-label suffixes, check token overlap;
+        //    if the source artist is purely a label/empty, fall back to high title similarity (>= 0.85).
+        val expectedArtistClean = stripArtistNoise(expectedArtist)
+        val expectedArtistTokens = normalizeTokens(expectedArtistClean)
+        val candidateArtistTokens = normalizeTokens(stripArtistNoise(candidateArtist))
+        if (expectedArtistTokens.isNotEmpty()) {
+            if (expectedArtistTokens.intersect(candidateArtistTokens).isEmpty()) return false
+        } else if (expectedArtist.isNotBlank() && titleOverlap < 0.85f) {
             return false
         }
 
-        // 4. Reject major duration mismatches (> 12 seconds apart)
+        // 5. Smart duration guard: ±5s for clean audio, ±12s for Lyric/Music Video uploads
         if (expectedDurationSec != null && candidateDurationSec != null && expectedDurationSec > 0 && candidateDurationSec > 0) {
-            if (kotlin.math.abs(expectedDurationSec - candidateDurationSec) > 12) return false
+            val maxDiffSec = if (videoCutRegex.containsMatchIn(expectedTitle)) 12 else 5
+            if (kotlin.math.abs(expectedDurationSec - candidateDurationSec) > maxDiffSec) return false
         }
 
         return true

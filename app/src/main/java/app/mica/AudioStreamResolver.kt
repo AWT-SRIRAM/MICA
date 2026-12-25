@@ -69,6 +69,7 @@ object AudioStreamResolver {
         rawThumbUrl: String = "",
         directStreamUrl: String = "",
         context: Context? = null,
+        expectedDurationSec: Int? = null,
     ): ResolvedAudio? = withContext(Dispatchers.IO) {
         if (context != null) {
             val (_, localAudios) = LibraryCache.load(context)
@@ -121,7 +122,7 @@ object AudioStreamResolver {
             val jioDeferred = async {
                 withTimeoutOrNull(4500) {
                     try {
-                        JioSaavnClient.resolve320kbps(title, artist, preferredLangs)
+                        JioSaavnClient.resolve320kbps(title, artist, preferredLangs, expectedDurationSec = expectedDurationSec)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -215,7 +216,7 @@ object AudioStreamResolver {
         // Sequential fallback when resolving by title/artist text only (3-sec timeout for college Wi-Fi)
         withTimeoutOrNull(3000) {
             try {
-                val jio = JioSaavnClient.resolve320kbps(title, artist, preferredLangs)
+                val jio = JioSaavnClient.resolve320kbps(title, artist, preferredLangs, expectedDurationSec = expectedDurationSec)
                 val jioLang = jio?.language?.lowercase().orEmpty()
                 val ok = jio != null && jio.streamUrl.isNotBlank() && (
                     jioLang.isBlank() ||

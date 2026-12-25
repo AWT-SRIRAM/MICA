@@ -426,6 +426,13 @@ fun OnlineMusicScreen(
         activePlayJob = activity.lifecycleScope.launch {
             try {
                 // High-speed Backend Dual Engine (JioSaavn 320k primary + YT Music iOS/Android/VR fallback)
+                val expectedDurSec = track.durationText.trim().split(":").mapNotNull { it.toIntOrNull() }.let { p ->
+                    when (p.size) {
+                        2 -> (p[0] * 60 + p[1]).takeIf { it > 0 }
+                        3 -> (p[0] * 3600 + p[1] * 60 + p[2]).takeIf { it > 0 }
+                        else -> null
+                    }
+                }
                 var resolved = AudioStreamResolver.resolveBestStream(
                     title = track.title,
                     artist = track.artist,
@@ -433,7 +440,9 @@ fun OnlineMusicScreen(
                     rawThumbUrl = track.thumbUrl,
                     directStreamUrl = track.directStreamUrl,
                     context = context,
+                    expectedDurationSec = expectedDurSec,
                 )
+                if (loadingTrackId != requestId) return@launch
                 if (resolved == null) {
                     Toast.makeText(context, "Retrying alternate music engine…", Toast.LENGTH_SHORT).show()
                     resolved = AudioStreamResolver.resolveAlternateStream(
@@ -444,6 +453,7 @@ fun OnlineMusicScreen(
                         excludeUrl = track.directStreamUrl,
                     )
                 }
+                if (loadingTrackId != requestId) return@launch
                 val currentFolderName = selectedPlaylist?.title?.ifBlank { null }
                     ?: if (searchQuery.isNotBlank()) searchQuery else "Top Hits"
                 if (resolved != null) {
