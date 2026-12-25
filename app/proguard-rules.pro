@@ -60,7 +60,16 @@
 -keepattributes EnclosingMethod
 -keepattributes InnerClasses
 
-# Suppress harmless warnings for optional Android/JVM classes
+# Suppress harmless warnings for optional Android/JVM/AndroidX classes
 -dontwarn org.jetbrains.annotations.**
+-dontwarn org.jspecify.annotations.**
+-dontwarn org.checkerframework.**
+-dontwarn com.google.j2objc.annotations.**
 -dontwarn javax.annotation.**
+-dontwarn javax.lang.model.**
 -dontwarn java.lang.invoke.**
+-dontwarn org.slf4j.**
+-dontwarn sun.misc.Unsafe
+-dontwarn androidx.window.**
+-dontwarn org.codehaus.mojo.animal_sniffer.**
+-dontwarn kotlin.Metadata

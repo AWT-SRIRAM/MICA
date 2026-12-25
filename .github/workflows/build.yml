@@ -130,7 +130,16 @@ jobs:
               GRADLE_ARGS="-PVERSION_NAME=$TAG_VER"
             fi
           fi
-          ./gradlew assembleRelease $GRADLE_ARGS --no-daemon
+          ./gradlew assembleRelease $GRADLE_ARGS --no-daemon || {
+            echo "::error::assembleRelease failed — uploading missing_rules.txt if present"
+            if [ -f app/build/outputs/mapping/release/missing_rules.txt ]; then
+              echo "### R8 missing_rules.txt" >> "$GITHUB_STEP_SUMMARY"
+              echo '```' >> "$GITHUB_STEP_SUMMARY"
+              cat app/build/outputs/mapping/release/missing_rules.txt >> "$GITHUB_STEP_SUMMARY"
+              echo '```' >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 1
+          }
 
       - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
