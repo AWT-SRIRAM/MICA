@@ -816,6 +816,12 @@ class MainActivity : ComponentActivity() {
             immersive(false)
         } else if (intent.getBooleanExtra("show_player", false)) {
             showPlayer = true
+            if (intent.getBooleanExtra("auto_play", false)) {
+                service?.let {
+                    intent.removeExtra("auto_play")
+                    it.play()
+                }
+            }
         }
         intent.getStringExtra("target_tab")?.let {
             pendingTargetTab = it
