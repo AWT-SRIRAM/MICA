@@ -2,6 +2,12 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.79
+- Stricter song matching so titles, covers, and audio always belong to the same track (duration check ±5s / ±12s for lyric videos, blocks wrong remix/slowed/lofi versions)
+- Smarter artist matching for YouTube Music label uploads (*Sony Music South*, *Think Music*, `- Topic`)
+- Keyed artwork cache by track ID and cleared old broad-keyed covers (`v7`)
+- Cancelled stale background loads when tapping songs rapidly
+
 ## v1.1.0.78
 - Fixed songs getting stuck on *Playback Interrupted* (*Mutta Kalakki*, *Katchi Sera*, *Naan Un*, *Powerhouse*) by properly retrying the alternate engine
 - Improved mobile 4G stream startup reliability with longer JioSaavn and YouTube Music timeouts
