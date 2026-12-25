@@ -426,13 +426,24 @@ fun OnlineMusicScreen(
         activePlayJob = activity.lifecycleScope.launch {
             try {
                 // High-speed Backend Dual Engine (JioSaavn 320k primary + YT Music iOS/Android/VR fallback)
-                val resolved = AudioStreamResolver.resolveBestStream(
+                var resolved = AudioStreamResolver.resolveBestStream(
                     title = track.title,
                     artist = track.artist,
                     ytVideoId = track.videoId,
                     rawThumbUrl = track.thumbUrl,
-                    directStreamUrl = track.directStreamUrl
+                    directStreamUrl = track.directStreamUrl,
+                    context = context,
                 )
+                if (resolved == null) {
+                    Toast.makeText(context, "Retrying alternate music engine…", Toast.LENGTH_SHORT).show()
+                    resolved = AudioStreamResolver.resolveAlternateStream(
+                        title = track.title,
+                        artist = track.artist,
+                        ytVideoId = track.videoId,
+                        rawThumbUrl = track.thumbUrl,
+                        excludeUrl = track.directStreamUrl,
+                    )
+                }
                 val currentFolderName = selectedPlaylist?.title?.ifBlank { null }
                     ?: if (searchQuery.isNotBlank()) searchQuery else "Top Hits"
                 if (resolved != null) {
@@ -441,7 +452,7 @@ fun OnlineMusicScreen(
                         title = track.title,
                         artist = track.artist,
                         audio = true,
-                        thumbUri = resolved.hdThumbUrl.ifBlank { track.thumbUrl },
+                        thumbUri = resolved.hdThumbUrl.takeIf { it.isNotBlank() && !ArtworkSanitizer.isCompilationArtworkUrl(it, track.title) } ?: track.thumbUrl,
                         sourceVideoId = track.videoId,
                         streamUserAgent = resolved.userAgent,
                         folder = currentFolderName,
@@ -467,7 +478,7 @@ fun OnlineMusicScreen(
                     }
                     activity.startMedia(queueItems, mediaItem)
                 } else {
-                    Toast.makeText(context, "Could not stream audio track — retrying alternate engine", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Could not stream audio track — please try again", Toast.LENGTH_SHORT).show()
                 }
             } catch (e: CancellationException) {
                 throw e

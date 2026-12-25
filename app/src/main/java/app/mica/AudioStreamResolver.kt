@@ -119,7 +119,7 @@ object AudioStreamResolver {
         // Fast concurrent race when a valid YouTube ID or title is present
         if (cleanYtId.isNotBlank() || title.isNotBlank()) {
             val jioDeferred = async {
-                withTimeoutOrNull(3000) {
+                withTimeoutOrNull(4500) {
                     try {
                         JioSaavnClient.resolve320kbps(title, artist, preferredLangs)
                     } catch (e: CancellationException) {
@@ -130,7 +130,7 @@ object AudioStreamResolver {
                 }
             }
             val ytDeferred = async {
-                withTimeoutOrNull(5000) {
+                withTimeoutOrNull(6000) {
                     try {
                         if (cleanYtId.isNotBlank()) {
                             YtMusicClient.resolveStreamUrlWithUa(cleanYtId)
@@ -148,8 +148,8 @@ object AudioStreamResolver {
                 }
             }
 
-            // Give JioSaavn up to 900ms for 320k AAC audiophile quality (enforce language match for all tracks)
-            val jio = withTimeoutOrNull(900) { jioDeferred.await() }
+            // Give JioSaavn up to 1800ms on mobile 4G for 320k AAC audiophile quality (enforce language match for all tracks)
+            val jio = withTimeoutOrNull(1800) { jioDeferred.await() }
             val jioLang = jio?.language?.lowercase().orEmpty()
             val jioLangAcceptable = jio != null && (
                 jioLang.isBlank() ||

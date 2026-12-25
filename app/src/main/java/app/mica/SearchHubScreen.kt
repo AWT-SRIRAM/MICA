@@ -613,16 +613,25 @@ fun SearchHubScreen(
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable {
                                     scope.launch {
-                                        val resolved = AudioStreamResolver.resolveBestStream(
-                                            track.title, track.artist, track.videoId, track.thumbUrl, track.directStreamUrl
+                                        var resolved = AudioStreamResolver.resolveBestStream(
+                                            track.title, track.artist, track.videoId, track.thumbUrl, track.directStreamUrl, context = context
                                         )
+                                        if (resolved == null) {
+                                            resolved = AudioStreamResolver.resolveAlternateStream(
+                                                title = track.title,
+                                                artist = track.artist,
+                                                ytVideoId = track.videoId,
+                                                rawThumbUrl = track.thumbUrl,
+                                                excludeUrl = track.directStreamUrl,
+                                            )
+                                        }
                                         if (resolved != null && service != null) {
                                             val item = MediaItem(
                                                 uri = resolved.streamUrl,
                                                 title = track.title,
                                                 artist = track.artist,
                                                 audio = true,
-                                                thumbUri = resolved.hdThumbUrl.ifBlank { track.thumbUrl },
+                                                thumbUri = resolved.hdThumbUrl.takeIf { it.isNotBlank() && !ArtworkSanitizer.isCompilationArtworkUrl(it, track.title) } ?: track.thumbUrl,
                                                 folder = "Search Results",
                                                 streamUserAgent = resolved.userAgent,
                                                 sourceVideoId = track.videoId,
