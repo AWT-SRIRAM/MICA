@@ -2,6 +2,12 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.76
+- Smooth 120 Hz liquid dock bar with a full capsule pill that stretches and settles naturally when switching tabs
+- Added fling-to-switch drag momentum across the bottom dock bar
+- Added subtle icon pop, tilt, smooth color fade, and a tap pulse when re-tapping the active tab
+- Fixed double vibration when tapping tabs and made tab switching feel faster with less stutter
+
 ## v1.1.0.75
 - Rebuilt the 3 new home screen widgets to match the first widget so Play/Pause updates instantly with zero stuck icons
 - Fixed missing covers on short-title tracks like *POP* and *Popopo*
