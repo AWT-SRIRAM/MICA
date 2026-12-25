@@ -2,6 +2,12 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.78
+- Fixed songs getting stuck on *Playback Interrupted* (*Mutta Kalakki*, *Katchi Sera*, *Naan Un*, *Powerhouse*) by properly retrying the alternate engine
+- Improved mobile 4G stream startup reliability with longer JioSaavn and YouTube Music timeouts
+- Fixed the **MICA** Control Center tile to automatically resume your last song instead of only opening the app
+- Cleared old cached *Beat The Heat Dance Hits* covers
+
 ## v1.1.0.77
 - Enabled full Release/R8 optimization for noticeably smoother 120 Hz scrolling and animations
 - Tabs now stay loaded in memory after first open for instant switching with no lag spikes
