@@ -474,13 +474,6 @@ fun MusicPlayerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
                 ) {
-                    Text(
-                        "Playing from Playlist",
-                        color = Color.White.copy(alpha = 0.65f),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Spacer(Modifier.height(1.dp))
                     val headerTitle = when {
                         item.folder.contains("msplayer", ignoreCase = true) -> "MICA"
                         item.folder.isNotBlank() && item.folder != "Storage" && !item.folder.equals("Playlists", ignoreCase = true) -> item.folder.uppercase()

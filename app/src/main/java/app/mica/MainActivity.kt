@@ -2532,92 +2532,72 @@ private fun LibraryHome(
                                     )
                             ) {
                                 Box(Modifier.fillMaxSize().offset { IntOffset(0, pullOffsetPx) }) {
-                                AnimatedContent(
-                                    targetState = curTab,
-                                    transitionSpec = {
-                                        val tabOrder = listOf("Video", "Audio", "Online", "Library")
-                                        val fromIdx = tabOrder.indexOf(initialState).takeIf { it >= 0 } ?: 0
-                                        val toIdx = tabOrder.indexOf(targetState).takeIf { it >= 0 } ?: 0
-                                        val dir = if (toIdx >= fromIdx) 1 else -1
-                                        val enter = fadeIn(tween(180)) +
-                                            scaleIn(initialScale = 0.97f, animationSpec = MicaMotion.TabSpring) +
-                                            slideInHorizontally(animationSpec = spring(dampingRatio = 0.86f, stiffness = 460f)) { w -> dir * (w / 14) }
-                                        val exit = fadeOut(tween(120)) +
-                                            scaleOut(targetScale = 0.985f) +
-                                            slideOutHorizontally(animationSpec = spring(dampingRatio = 0.86f, stiffness = 460f)) { w -> -dir * (w / 18) }
-                                        enter togetherWith exit
-                                    },
-                                    label = "dockTabContent",
-                                ) { animatedTab ->
-                                when {
-                            animatedTab == "Audio" -> {
-                                OnlineMusicScreen(
-                                    activity = activity,
-                                    service = service,
-                                    palette = palette,
-                                    glassEnabled = glassEnabled,
-                                    bottomPadding = listBottomPad,
-                                    onNavigateToTab = { onTabChange(it) },
-                                )
-                            }
-                            animatedTab == "Online" -> {
-                                SearchHubScreen(
-                                    activity = activity,
-                                    service = service,
-                                    palette = palette,
-                                    glassEnabled = glassEnabled,
-                                    bottomPadding = listBottomPad,
-                                    onNavigateToTab = { onTabChange(it) },
-                                    onOpenBrowser = { url, title ->
-                                        activity.activeBrowserUrl = Pair(url, title)
-                                    }
-                                )
-                            }
-                            animatedTab == "Library" -> {
-                                YourLibraryScreen(
-                                    activity = activity,
-                                    service = service,
-                                    palette = palette,
-                                    glassEnabled = glassEnabled,
-                                    bottomPadding = listBottomPad,
-                                    onOpenPlaylist = { name ->
-                                        navigateToTab("Playlists", addHistory = true)
-                                        onActivePlaylistChange(name)
-                                    },
-                                    onOpenMedia = { queue, item ->
-                                        activity.startMedia(queue.ifEmpty { listOf(item) }, item)
-                                    },
-                                    onNavigateToOnline = {
-                                        activity.savedOnlineCategory = "#trending"
-                                        activity.onlineCategoryTrigger++
-                                        navigateToTab("Audio", addHistory = true)
-                                    },
-                                )
-                            }
-                            curTab == "Playlists" && curPlaylist == null -> {
-                                LaunchedEffect(Unit) {
-                                    onTabChange("Library")
+                                val isAudioTab = (curTab == "Audio")
+                                val isOnlineTab = (curTab == "Online")
+                                val isLibraryTab = (curTab == "Library" || (curTab == "Playlists" && curPlaylist == null))
+                                val isOtherTab = !isAudioTab && !isOnlineTab && !isLibraryTab
+                                var visitedTabs by remember { mutableStateOf(setOf(curTab)) }
+                                LaunchedEffect(curTab) {
+                                    if (curTab !in visitedTabs) visitedTabs = visitedTabs + curTab
                                 }
-                                YourLibraryScreen(
-                                    activity = activity,
-                                    service = service,
-                                    palette = palette,
-                                    glassEnabled = glassEnabled,
-                                    bottomPadding = listBottomPad,
-                                    onOpenPlaylist = { name ->
-                                        navigateToTab("Playlists", addHistory = true)
-                                        onActivePlaylistChange(name)
-                                    },
-                                    onOpenMedia = { queue, item ->
-                                        activity.startMedia(queue.ifEmpty { listOf(item) }, item)
-                                    },
-                                    onNavigateToOnline = {
-                                        activity.savedOnlineCategory = "#trending"
-                                        activity.onlineCategoryTrigger++
-                                        navigateToTab("Audio", addHistory = true)
-                                    },
-                                )
-                            }
+                                if (curTab == "Playlists" && curPlaylist == null) {
+                                    LaunchedEffect(Unit) { onTabChange("Library") }
+                                }
+                                // Keep the 4 primary tabs composed after first visit so switching is instant GPU fade (no 200-350ms rebuild spike).
+                                Box(Modifier.fillMaxSize()) {
+                                    if ("Audio" in visitedTabs) {
+                                        KeepAliveTabLayer(active = isAudioTab) {
+                                            OnlineMusicScreen(
+                                                activity = activity,
+                                                service = service,
+                                                palette = palette,
+                                                glassEnabled = glassEnabled,
+                                                bottomPadding = listBottomPad,
+                                                onNavigateToTab = { onTabChange(it) },
+                                            )
+                                        }
+                                    }
+                                    if ("Online" in visitedTabs) {
+                                        KeepAliveTabLayer(active = isOnlineTab) {
+                                            SearchHubScreen(
+                                                activity = activity,
+                                                service = service,
+                                                palette = palette,
+                                                glassEnabled = glassEnabled,
+                                                bottomPadding = listBottomPad,
+                                                onNavigateToTab = { onTabChange(it) },
+                                                onOpenBrowser = { url, title ->
+                                                    activity.activeBrowserUrl = Pair(url, title)
+                                                }
+                                            )
+                                        }
+                                    }
+                                    if ("Library" in visitedTabs || isLibraryTab) {
+                                        KeepAliveTabLayer(active = isLibraryTab) {
+                                            YourLibraryScreen(
+                                                activity = activity,
+                                                service = service,
+                                                palette = palette,
+                                                glassEnabled = glassEnabled,
+                                                bottomPadding = listBottomPad,
+                                                onOpenPlaylist = { name ->
+                                                    navigateToTab("Playlists", addHistory = true)
+                                                    onActivePlaylistChange(name)
+                                                },
+                                                onOpenMedia = { queue, item ->
+                                                    activity.startMedia(queue.ifEmpty { listOf(item) }, item)
+                                                },
+                                                onNavigateToOnline = {
+                                                    activity.savedOnlineCategory = "#trending"
+                                                    activity.onlineCategoryTrigger++
+                                                    navigateToTab("Audio", addHistory = true)
+                                                },
+                                            )
+                                        }
+                                    }
+                                    if ("Folders" in visitedTabs || isOtherTab) {
+                                        KeepAliveTabLayer(active = isOtherTab) {
+                                            when {
                             curTab == "Folders" && curFolder == null && !searching -> {
                                 val folders = remember(activity.videos, hidden, sort) {
                                     val allValidVideos = activity.videos.filter { it.folder !in hidden }
@@ -2980,6 +2960,8 @@ private fun LibraryHome(
                                     }
                                 }
                         }
+                                        }
+                                    }
                                 }
                                 }
                                 PullToRefreshDefaults.Indicator(
@@ -3286,8 +3268,9 @@ private fun LibraryHome(
                     },
                     label = "crystalDockRubber",
                 )
-                fun launchPillTo(targetSlot: Float, initialVelocitySlots: Float = 0f) {
+                fun launchPillTo(targetSlot: Float, initialVelocitySlots: Float = 0f, startFrom: Float? = null) {
                     scope.launch {
+                        if (startFrom != null) leadSlot.snapTo(startFrom)
                         leadSlot.animateTo(
                             targetValue = targetSlot,
                             animationSpec = MicaMotion.DockLeadSpring,
@@ -3295,6 +3278,7 @@ private fun LibraryHome(
                         )
                     }
                     scope.launch {
+                        if (startFrom != null) trailSlot.snapTo(startFrom)
                         trailSlot.animateTo(
                             targetValue = targetSlot,
                             animationSpec = MicaMotion.DockTrailSpring,
@@ -3307,48 +3291,15 @@ private fun LibraryHome(
                     val absVal = overshoot.absoluteValue
                     return sign * (maxStretch * (1f - 1f / (absVal * 2.2f + 1f)))
                 }
-                val pillFillBrush = remember(palette.isLight) {
-                    if (palette.isLight) {
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.94f),
-                                Color(0xFFBAE6FD).copy(alpha = 0.36f),
-                                Color.White.copy(alpha = 0.78f),
-                            )
-                        )
-                    } else {
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.24f),
-                                GlassTheme.CrystalCobalt.copy(alpha = 0.26f),
-                                Color(0xFF0A2444).copy(alpha = 0.34f),
-                            )
-                        )
-                    }
-                }
-                val pillSheenBrush = remember(palette.isLight) {
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = if (palette.isLight) 0.55f else 0.28f),
-                            Color.White.copy(alpha = 0.0f),
-                        )
-                    )
-                }
-                val pillBorderBrush = remember(palette.isLight, palette.accent) {
-                    liquidSpecularBrush(
-                        accentGlow = if (palette.isLight) 0.32f else 0.55f,
-                        accentColor = if (palette.isLight) palette.accent else GlassTheme.CrystalCobalt,
-                        isLight = palette.isLight,
-                    )
-                }
                 Box(
                     Modifier
                         .fillMaxSize()
                         .graphicsLayer {
                             val r = rubberState.value
-                            translationX = r * 20f
-                            scaleX = 1f + r.absoluteValue * 0.04f
-                            scaleY = 1f - r.absoluteValue * 0.018f
+                            val p = retapPulse.value
+                            translationX = r * 16f
+                            scaleX = 1f + r.absoluteValue * 0.03f - p * 0.015f
+                            scaleY = 1f - r.absoluteValue * 0.015f - p * 0.035f
                         }
                         .clip(innerDockShape)
                         .pointerInput(tabWidthPx, lastSlotIdx) {
@@ -3362,8 +3313,6 @@ private fun LibraryHome(
                                     dragSlot = slot
                                     dragRubberX = 0f
                                     lastHapticSlot = slot.roundToInt()
-                                    scope.launch { leadSlot.animateTo(slot, MicaMotion.DockDragSpring) }
-                                    scope.launch { trailSlot.animateTo(slot, MicaMotion.DockDragSpring) }
                                 },
                                 onHorizontalDrag = { change, _ ->
                                     change.consume()
@@ -3385,10 +3334,9 @@ private fun LibraryHome(
                                             clamped = raw
                                         }
                                     }
+                                    // Zero coroutine churn during active drag — update state directly.
                                     dragSlot = clamped
                                     dragRubberX = overshoot
-                                    scope.launch { leadSlot.animateTo(clamped, MicaMotion.DockDragSpring) }
-                                    scope.launch { trailSlot.animateTo(clamped, MicaMotion.DockDragSpring) }
                                     val nearest = clamped.roundToInt().coerceIn(0, dockTabs.lastIndex)
                                     if (nearest != lastHapticSlot) {
                                         lastHapticSlot = nearest
@@ -3405,52 +3353,15 @@ private fun LibraryHome(
                                         visualIdx = target
                                         runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
                                     }
-                                    launchPillTo(target.toFloat(), velocitySlotsPerSec)
+                                    launchPillTo(target.toFloat(), velocitySlotsPerSec, startFrom = currentSlot)
                                     switchDockTab(dockTabs[target].first)
                                 },
                                 onDragCancel = {
+                                    val currentSlot = dragSlot ?: visualIdx.toFloat()
                                     dragSlot = null
                                     dragRubberX = 0f
-                                    launchPillTo(visualIdx.toFloat(), 0f)
+                                    launchPillTo(visualIdx.toFloat(), 0f, startFrom = currentSlot)
                                 },
-                            )
-                        }
-                        .drawBehind {
-                            val slotW = size.width / dockTabs.size.toFloat()
-                            val rawLeft = minOf(leadSlot.value, trailSlot.value).coerceIn(0f, lastSlotIdx)
-                            val rawRight = maxOf(leadSlot.value, trailSlot.value).coerceIn(0f, lastSlotIdx)
-                            val stretchSpan = (rawRight - rawLeft).coerceAtLeast(0f)
-                            val squish = (stretchSpan * 0.09f).coerceAtMost(0.09f) + (retapPulse.value * 0.06f)
-                            val pillHeight = size.height * (1f - squish).coerceAtLeast(0.88f)
-                            val pillTop = (size.height - pillHeight) * 0.5f
-                            val pillLeft = rawLeft * slotW
-                            val pillWidth = ((rawRight - rawLeft) + 1f) * slotW
-                            val corner = CornerRadius(pillHeight * 0.5f, pillHeight * 0.5f)
-                            val borderPx = 1.dp.toPx()
-                            drawRoundRect(
-                                brush = pillFillBrush,
-                                topLeft = Offset(pillLeft, pillTop),
-                                size = Size(pillWidth, pillHeight),
-                                cornerRadius = corner,
-                            )
-                            drawRoundRect(
-                                brush = pillSheenBrush,
-                                topLeft = Offset(pillLeft + borderPx, pillTop + borderPx),
-                                size = Size(
-                                    (pillWidth - borderPx * 2f).coerceAtLeast(0f),
-                                    pillHeight * 0.52f,
-                                ),
-                                cornerRadius = CornerRadius((pillHeight * 0.5f - borderPx).coerceAtLeast(0f)),
-                            )
-                            drawRoundRect(
-                                brush = pillBorderBrush,
-                                topLeft = Offset(pillLeft + borderPx * 0.5f, pillTop + borderPx * 0.5f),
-                                size = Size(
-                                    (pillWidth - borderPx).coerceAtLeast(0f),
-                                    (pillHeight - borderPx).coerceAtLeast(0f),
-                                ),
-                                cornerRadius = CornerRadius((pillHeight * 0.5f - borderPx * 0.5f).coerceAtLeast(0f)),
-                                style = Stroke(width = borderPx),
                             )
                         }
                 ) {
@@ -9074,6 +8985,38 @@ fun ChaptersDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun KeepAliveTabLayer(
+    active: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val alphaState = animateFloatAsState(
+        targetValue = if (active) 1f else 0f,
+        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+        label = "keepAliveTabAlpha",
+    )
+    val gateModifier = if (active) {
+        Modifier
+    } else {
+        Modifier.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                }
+            }
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(if (active) 1f else 0f)
+            .graphicsLayer { alpha = alphaState.value }
+            .then(gateModifier),
+    ) {
+        content()
     }
 }
 
