@@ -59,6 +59,8 @@ object ArtworkSanitizer {
         Regex("""(kollywood|tollywood|mollywood|bollywood|sandalwood)-|on-?repeat|repeat-?20|chartbusters|superhits|year-?ender|patriotic|geethangal|jukebox|non-?stop|megamix|various-?artists|compilation|\bvol(ume)?-\d+\b|hits-?songs"""),
         // 5b. Social media / Reels / Status / Shorts & Pop Remix / Love Vibes / Feelings editorial covers
         Regex("""social-?media|instagram|insta-?reels?|reels?-?(hits|songs|trending|viral|special|mix|audio|bgm)?|whatsapp-?status|status-?(songs|video|hits|mix)|tik-?tok|yt-?shorts|youtube-?shorts|shorts-?(songs|hits|bgm|viral|mix)|snapchat|facebook-?reels?|viral-?(hits|songs|reels?|audio)|feelings-?pop(-?songs)?|tamil-?love-?vibes|love-?vibes|pop-?remix"""),
+        // 5c. Explicit Dance Hits, Beat The Heat, Tamil On Repeat & 2026 editorial variants (hyphen/underscore/space tolerant)
+        Regex("""dance[-_ ]?hits|beat[-_ ]?the[-_ ]?heat|tamil[-_ ]?on[-_ ]?repeat|\b2026\b"""),
         // 6. Star / Year-Slug Catch-All (prefix or suffix year)
         Regex("""-(songs|hits|special|classics|melody|melodies|mix)-202\d|202\d-(tamil|hindi|telugu|malayalam|kannada)-"""),
     )

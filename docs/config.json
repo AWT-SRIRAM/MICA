@@ -18,8 +18,9 @@
     "\\bkollywood\\b",
     "(violin|flute|piano|guitar|instrumental)[-_ ]?cover",
     "social[-_ ]?media|instagram|insta[-_ ]?reels?|whatsapp[-_ ]?status|tiktok|shorts[-_ ]?(songs|hits|bgm|viral)",
-    "feelings[-_ ]?pop([-_ ]?songs)?|tamil[-_ ]?love[-_ ]?vibes|love[-_ ]?vibes|pop[-_ ]?remix"
+    "feelings[-_ ]?pop([-_ ]?songs)?|tamil[-_ ]?love[-_ ]?vibes|love[-_ ]?vibes|pop[-_ ]?remix",
+    "dance[-_ ]?hits|beat[-_ ]?the[-_ ]?heat|tamil[-_ ]?on[-_ ]?repeat|\\b2026\\b"
   ],
-  "latestVersionCode": 153,
+  "latestVersionCode": 154,
   "minRequiredVersionCode": 100
 }
