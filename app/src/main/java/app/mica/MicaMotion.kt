@@ -1,5 +1,6 @@
 package app.mica
 
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.util.lerp
@@ -59,6 +60,28 @@ object MicaMotion {
     val TabSpring = spring<Float>(
         dampingRatio = 0.85f,
         stiffness = 500f,
+    )
+
+    // 120 Hz dual-edge liquid dock pill springs (leading edge snaps ahead, trailing edge catches up)
+    val DockLeadSpring = spring<Float>(
+        dampingRatio = 0.74f,
+        stiffness = 720f,
+        visibilityThreshold = 0.001f,
+    )
+    val DockTrailSpring = spring<Float>(
+        dampingRatio = 0.66f,
+        stiffness = 390f,
+        visibilityThreshold = 0.001f,
+    )
+    val DockDragSpring = spring<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 1600f,
+        visibilityThreshold = 0.001f,
+    )
+    val DockIconPopSpring = spring<Float>(
+        dampingRatio = 0.58f,
+        stiffness = 540f,
+        visibilityThreshold = 0.001f,
     )
 
     // Settings gear press rotation spring

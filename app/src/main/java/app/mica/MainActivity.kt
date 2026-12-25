@@ -28,6 +28,7 @@ import androidx.activity.compose.*
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -56,16 +57,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.layout.ContentScale
@@ -3208,21 +3213,21 @@ private fun LibraryHome(
         val haptics = LocalHapticFeedback.current
         fun switchDockTab(name: String) {
             val wasAlreadyCurrent = (tab == name)
-            if (!wasAlreadyCurrent) {
-                runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-            }
             lastBackExitPressMs = TabBackNavigator.recordTabSwitch(tab, name, tabHistory, addHistory = true)
-            onTabChange(name)
-            onFolderChange(null)
-            onActivePlaylistChange(null)
-            onSearchChange("")
-            onSearchingChange(false)
-            selected = emptySet()
-            if (name == "Online" && wasAlreadyCurrent) {
-                activity.onlineResetTrigger++
-            }
-            if (name == "Library" && wasAlreadyCurrent) {
-                activity.libraryResetTrigger++
+            scope.launch {
+                withFrameNanos { }
+                onTabChange(name)
+                onFolderChange(null)
+                onActivePlaylistChange(null)
+                onSearchChange("")
+                onSearchingChange(false)
+                selected = emptySet()
+                if (name == "Online" && wasAlreadyCurrent) {
+                    activity.onlineResetTrigger++
+                }
+                if (name == "Library" && wasAlreadyCurrent) {
+                    activity.libraryResetTrigger++
+                }
             }
         }
         AnimatedVisibility(
@@ -3231,8 +3236,8 @@ private fun LibraryHome(
             exit = fadeOut(tween(140)),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
-            val dockShape = remember { RoundedCornerShape(24.dp) }
-            val innerDockShape = remember { RoundedCornerShape(20.dp) }
+            val dockShape = CircleShape
+            val innerDockShape = CircleShape
             BoxWithConstraints(
                 modifier = Modifier
                     .navigationBarsPadding()
@@ -3262,37 +3267,79 @@ private fun LibraryHome(
                 var dragSlot by remember { mutableStateOf<Float?>(null) }
                 var dragRubberX by remember { mutableStateOf(0f) }
                 var visualIdx by remember { mutableIntStateOf(activeIdx) }
-                LaunchedEffect(activeIdx) { visualIdx = activeIdx }
-                val dockSpring = remember {
-                    spring<Float>(dampingRatio = 0.66f, stiffness = 520f)
+                val leadSlot = remember { Animatable(activeIdx.toFloat()) }
+                val trailSlot = remember { Animatable(activeIdx.toFloat()) }
+                val retapPulse = remember { Animatable(0f) }
+                LaunchedEffect(activeIdx) {
+                    if (dragSlot == null) {
+                        visualIdx = activeIdx
+                        launch { leadSlot.animateTo(activeIdx.toFloat(), MicaMotion.DockLeadSpring) }
+                        launch { trailSlot.animateTo(activeIdx.toFloat(), MicaMotion.DockTrailSpring) }
+                    }
                 }
-                val animatedSlotState = animateFloatAsState(
-                    targetValue = dragSlot ?: visualIdx.toFloat(),
-                    animationSpec = if (dragSlot != null) {
-                        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
-                    } else {
-                        dockSpring
-                    },
-                    label = "crystalDockSlot",
-                )
                 val rubberState = animateFloatAsState(
                     targetValue = dragRubberX,
                     animationSpec = if (dragSlot != null) {
-                        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
+                        MicaMotion.DockDragSpring
                     } else {
-                        spring(dampingRatio = 0.55f, stiffness = 480f)
+                        spring(dampingRatio = 0.58f, stiffness = 480f)
                     },
                     label = "crystalDockRubber",
                 )
-                val lensScaleState = animateFloatAsState(
-                    targetValue = if (dragSlot != null) 1.035f else 1f,
-                    animationSpec = dockSpring,
-                    label = "crystalLensScale",
-                )
+                fun launchPillTo(targetSlot: Float, initialVelocitySlots: Float = 0f) {
+                    scope.launch {
+                        leadSlot.animateTo(
+                            targetValue = targetSlot,
+                            animationSpec = MicaMotion.DockLeadSpring,
+                            initialVelocity = initialVelocitySlots,
+                        )
+                    }
+                    scope.launch {
+                        trailSlot.animateTo(
+                            targetValue = targetSlot,
+                            animationSpec = MicaMotion.DockTrailSpring,
+                            initialVelocity = initialVelocitySlots * 0.65f,
+                        )
+                    }
+                }
                 fun rubberBand(overshoot: Float, maxStretch: Float = 0.32f): Float {
                     val sign = if (overshoot >= 0f) 1f else -1f
                     val absVal = overshoot.absoluteValue
                     return sign * (maxStretch * (1f - 1f / (absVal * 2.2f + 1f)))
+                }
+                val pillFillBrush = remember(palette.isLight) {
+                    if (palette.isLight) {
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.94f),
+                                Color(0xFFBAE6FD).copy(alpha = 0.36f),
+                                Color.White.copy(alpha = 0.78f),
+                            )
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.24f),
+                                GlassTheme.CrystalCobalt.copy(alpha = 0.26f),
+                                Color(0xFF0A2444).copy(alpha = 0.34f),
+                            )
+                        )
+                    }
+                }
+                val pillSheenBrush = remember(palette.isLight) {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (palette.isLight) 0.55f else 0.28f),
+                            Color.White.copy(alpha = 0.0f),
+                        )
+                    )
+                }
+                val pillBorderBrush = remember(palette.isLight, palette.accent) {
+                    liquidSpecularBrush(
+                        accentGlow = if (palette.isLight) 0.32f else 0.55f,
+                        accentColor = if (palette.isLight) palette.accent else GlassTheme.CrystalCobalt,
+                        isLight = palette.isLight,
+                    )
                 }
                 Box(
                     Modifier
@@ -3306,27 +3353,32 @@ private fun LibraryHome(
                         .clip(innerDockShape)
                         .pointerInput(tabWidthPx, lastSlotIdx) {
                             var lastHapticSlot = -1
+                            val velocityTracker = VelocityTracker()
                             detectHorizontalDragGestures(
                                 onDragStart = { offset ->
+                                    velocityTracker.resetTracking()
                                     val raw = offset.x / tabWidthPx - 0.5f
                                     val slot = raw.coerceIn(0f, lastSlotIdx)
                                     dragSlot = slot
                                     dragRubberX = 0f
                                     lastHapticSlot = slot.roundToInt()
+                                    scope.launch { leadSlot.animateTo(slot, MicaMotion.DockDragSpring) }
+                                    scope.launch { trailSlot.animateTo(slot, MicaMotion.DockDragSpring) }
                                 },
                                 onHorizontalDrag = { change, _ ->
                                     change.consume()
+                                    velocityTracker.addPosition(change.uptimeMillis, change.position)
                                     val raw = change.position.x / tabWidthPx - 0.5f
                                     val clamped: Float
                                     val overshoot: Float
                                     when {
                                         raw < 0f -> {
                                             overshoot = rubberBand(raw)
-                                            clamped = overshoot * 0.38f
+                                            clamped = (overshoot * 0.38f).coerceIn(0f, lastSlotIdx)
                                         }
                                         raw > lastSlotIdx -> {
                                             overshoot = rubberBand(raw - lastSlotIdx)
-                                            clamped = lastSlotIdx + overshoot * 0.38f
+                                            clamped = (lastSlotIdx + overshoot * 0.38f).coerceIn(0f, lastSlotIdx)
                                         }
                                         else -> {
                                             overshoot = 0f
@@ -3335,6 +3387,8 @@ private fun LibraryHome(
                                     }
                                     dragSlot = clamped
                                     dragRubberX = overshoot
+                                    scope.launch { leadSlot.animateTo(clamped, MicaMotion.DockDragSpring) }
+                                    scope.launch { trailSlot.animateTo(clamped, MicaMotion.DockDragSpring) }
                                     val nearest = clamped.roundToInt().coerceIn(0, dockTabs.lastIndex)
                                     if (nearest != lastHapticSlot) {
                                         lastHapticSlot = nearest
@@ -3342,147 +3396,94 @@ private fun LibraryHome(
                                     }
                                 },
                                 onDragEnd = {
-                                    val target = (dragSlot ?: visualIdx.toFloat()).roundToInt().coerceIn(0, dockTabs.lastIndex)
+                                    val velocitySlotsPerSec = (velocityTracker.calculateVelocity().x / tabWidthPx).coerceIn(-12f, 12f)
+                                    val currentSlot = dragSlot ?: visualIdx.toFloat()
+                                    val target = (currentSlot + velocitySlotsPerSec * 0.08f).roundToInt().coerceIn(0, dockTabs.lastIndex)
                                     dragSlot = null
                                     dragRubberX = 0f
-                                    visualIdx = target
+                                    if (visualIdx != target) {
+                                        visualIdx = target
+                                        runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                                    }
+                                    launchPillTo(target.toFloat(), velocitySlotsPerSec)
                                     switchDockTab(dockTabs[target].first)
                                 },
                                 onDragCancel = {
                                     dragSlot = null
                                     dragRubberX = 0f
+                                    launchPillTo(visualIdx.toFloat(), 0f)
                                 },
                             )
                         }
-                ) {
-                    val dropletShape = innerDockShape
-                    Box(
-                        Modifier
-                            .width(tabWidth)
-                            .fillMaxHeight()
-                            .graphicsLayer {
-                                val slotVal = animatedSlotState.value
-                                val r = rubberState.value
-                                val lens = lensScaleState.value
-                                val velocityStretch = (slotVal - (dragSlot ?: visualIdx.toFloat())).absoluteValue.coerceAtMost(0.32f) * 0.14f
-                                val endStretch = r.absoluteValue * 0.12f
-                                translationX = slotVal * tabWidthPx
-                                scaleX = (lens + velocityStretch + endStretch).coerceAtMost(1.09f)
-                                scaleY = (lens - (velocityStretch + endStretch) * 0.35f).coerceAtLeast(0.94f)
-                            }
-                            .clip(dropletShape)
-                            .background(
-                                if (palette.isLight) {
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = 0.94f),
-                                            Color(0xFFBAE6FD).copy(alpha = 0.36f),
-                                            Color.White.copy(alpha = 0.78f),
-                                        )
-                                    )
-                                } else {
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = 0.24f),
-                                            GlassTheme.CrystalCobalt.copy(alpha = 0.26f),
-                                            Color(0xFF0A2444).copy(alpha = 0.34f),
-                                        )
-                                    )
-                                },
-                                dropletShape,
+                        .drawBehind {
+                            val slotW = size.width / dockTabs.size.toFloat()
+                            val rawLeft = minOf(leadSlot.value, trailSlot.value).coerceIn(0f, lastSlotIdx)
+                            val rawRight = maxOf(leadSlot.value, trailSlot.value).coerceIn(0f, lastSlotIdx)
+                            val stretchSpan = (rawRight - rawLeft).coerceAtLeast(0f)
+                            val squish = (stretchSpan * 0.09f).coerceAtMost(0.09f) + (retapPulse.value * 0.06f)
+                            val pillHeight = size.height * (1f - squish).coerceAtLeast(0.88f)
+                            val pillTop = (size.height - pillHeight) * 0.5f
+                            val pillLeft = rawLeft * slotW
+                            val pillWidth = ((rawRight - rawLeft) + 1f) * slotW
+                            val corner = CornerRadius(pillHeight * 0.5f, pillHeight * 0.5f)
+                            val borderPx = 1.dp.toPx()
+                            drawRoundRect(
+                                brush = pillFillBrush,
+                                topLeft = Offset(pillLeft, pillTop),
+                                size = Size(pillWidth, pillHeight),
+                                cornerRadius = corner,
                             )
-                            .border(
-                                width = if (palette.isLight) 1.1.dp else 0.9.dp,
-                                brush = liquidSpecularBrush(
-                                    accentGlow = if (palette.isLight) 0.32f else 0.55f,
-                                    accentColor = if (palette.isLight) palette.accent else GlassTheme.CrystalCobalt,
-                                    isLight = palette.isLight,
+                            drawRoundRect(
+                                brush = pillSheenBrush,
+                                topLeft = Offset(pillLeft + borderPx, pillTop + borderPx),
+                                size = Size(
+                                    (pillWidth - borderPx * 2f).coerceAtLeast(0f),
+                                    pillHeight * 0.52f,
                                 ),
-                                shape = dropletShape,
+                                cornerRadius = CornerRadius((pillHeight * 0.5f - borderPx).coerceAtLeast(0f)),
                             )
-                    )
+                            drawRoundRect(
+                                brush = pillBorderBrush,
+                                topLeft = Offset(pillLeft + borderPx * 0.5f, pillTop + borderPx * 0.5f),
+                                size = Size(
+                                    (pillWidth - borderPx).coerceAtLeast(0f),
+                                    (pillHeight - borderPx).coerceAtLeast(0f),
+                                ),
+                                cornerRadius = CornerRadius((pillHeight * 0.5f - borderPx * 0.5f).coerceAtLeast(0f)),
+                                style = Stroke(width = borderPx),
+                            )
+                        }
+                ) {
+                    val activeHighlightIdx = dragSlot?.roundToInt()?.coerceIn(0, dockTabs.lastIndex) ?: visualIdx
                     Row(
                         modifier = Modifier.fillMaxSize(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         dockTabs.forEachIndexed { idx, (name, icon, label) ->
-                            // Track finger drag live so icon highlight never lags behind the droplet pill.
-                            val activeHighlightIdx = dragSlot?.roundToInt()?.coerceIn(0, dockTabs.lastIndex) ?: visualIdx
-                            val highlighted = (idx == activeHighlightIdx)
-                            val tabSrc = remember { MutableInteractionSource() }
-                            val itemTint = when {
-                                highlighted && palette.isLight -> palette.accent
-                                highlighted -> Color(0xFF5FB0FF)
-                                palette.isLight -> Color(0xFF475569)
-                                else -> Color.White.copy(alpha = 0.84f)
-                            }
-                            val activeProgress = animateFloatAsState(
-                                targetValue = if (highlighted) 1f else 0f,
-                                animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
-                                label = "dockTabActive",
-                            )
-                            val iconLiftScale = animateFloatAsState(
-                                targetValue = if (highlighted) 1.14f else 1f,
-                                animationSpec = spring(dampingRatio = 0.56f, stiffness = 440f),
-                                label = "dockIconLiftScale",
-                            )
-                            val iconLiftOffset = animateFloatAsState(
-                                targetValue = if (highlighted) -2.0f else 0f,
-                                animationSpec = spring(dampingRatio = 0.58f, stiffness = 440f),
-                                label = "dockIconLiftOffset",
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .clip(CircleShape)
-                                    .iosLiquidPress(tabSrc, scaleDown = 0.94f, sheenAlpha = 0f)
-                                    .pointerInput(name, idx) {
-                                        awaitEachGesture {
-                                            val down = awaitFirstDown(requireUnconsumed = false)
-                                            val press = PressInteraction.Press(down.position)
-                                            scope.launch { tabSrc.emit(press) }
-                                            val up = waitForUpOrCancellation()
-                                            if (up != null && dragSlot == null) {
-                                                if (visualIdx != idx) {
-                                                    visualIdx = idx
-                                                    runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-                                                }
-                                                switchDockTab(name)
-                                            }
-                                            scope.launch {
-                                                tabSrc.emit(if (up != null) PressInteraction.Release(press) else PressInteraction.Cancel(press))
-                                            }
+                            DockTabItem(
+                                modifier = Modifier.weight(1f),
+                                name = name,
+                                icon = icon,
+                                label = label,
+                                highlighted = (idx == activeHighlightIdx),
+                                isLight = palette.isLight,
+                                accentColor = palette.accent,
+                                isDragging = (dragSlot != null),
+                                onTap = {
+                                    if (visualIdx != idx) {
+                                        visualIdx = idx
+                                        runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                                        launchPillTo(idx.toFloat(), 0f)
+                                    } else {
+                                        scope.launch {
+                                            retapPulse.snapTo(0f)
+                                            retapPulse.animateTo(1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 900f))
+                                            retapPulse.animateTo(0f, MicaMotion.DockIconPopSpring)
                                         }
                                     }
-                                    .graphicsLayer {
-                                        alpha = 0.68f + (activeProgress.value * 0.32f)
-                                    }
-                                    .padding(vertical = 3.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                Icon(
-                                    icon,
-                                    label,
-                                    tint = itemTint,
-                                    modifier = Modifier
-                                        .size(19.dp)
-                                        .graphicsLayer {
-                                            val s = iconLiftScale.value
-                                            scaleX = s
-                                            scaleY = s
-                                            translationY = iconLiftOffset.value * this.density
-                                        },
-                                )
-                                Text(
-                                    label,
-                                    color = itemTint,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1,
-                                )
-                            }
+                                    switchDockTab(name)
+                                },
+                            )
                         }
                     }
                 }
@@ -9073,5 +9074,108 @@ fun ChaptersDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DockTabItem(
+    modifier: Modifier = Modifier,
+    name: String,
+    icon: ImageVector,
+    label: String,
+    highlighted: Boolean,
+    isLight: Boolean,
+    accentColor: Color,
+    isDragging: Boolean,
+    onTap: () -> Unit,
+) {
+    val tabSrc = remember { MutableInteractionSource() }
+    val itemScope = rememberCoroutineScope()
+    val latestIsDragging by rememberUpdatedState(isDragging)
+    val latestOnTap by rememberUpdatedState(onTap)
+    val targetTint = when {
+        highlighted && isLight -> accentColor
+        highlighted -> Color(0xFF5FB0FF)
+        isLight -> Color(0xFF475569)
+        else -> Color.White.copy(alpha = 0.84f)
+    }
+    val itemTint by animateColorAsState(
+        targetValue = targetTint,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "dockTabTint",
+    )
+    val activeProgress = animateFloatAsState(
+        targetValue = if (highlighted) 1f else 0f,
+        animationSpec = MicaMotion.DockIconPopSpring,
+        label = "dockTabActive",
+    )
+    val iconLiftScale = animateFloatAsState(
+        targetValue = if (highlighted) 1.12f else 1f,
+        animationSpec = MicaMotion.DockIconPopSpring,
+        label = "dockIconLiftScale",
+    )
+    val iconLiftOffset = animateFloatAsState(
+        targetValue = if (highlighted) -1.5f else 0f,
+        animationSpec = MicaMotion.DockIconPopSpring,
+        label = "dockIconLiftOffset",
+    )
+    val targetTilt = when {
+        !highlighted -> 0f
+        name == "Audio" -> -5f
+        name == "Online" -> -8f
+        else -> 0f
+    }
+    val iconTilt = animateFloatAsState(
+        targetValue = targetTilt,
+        animationSpec = MicaMotion.DockIconPopSpring,
+        label = "dockIconTilt",
+    )
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
+            .clip(CircleShape)
+            .iosLiquidPress(tabSrc, scaleDown = 0.92f, sheenAlpha = 0f)
+            .pointerInput(name) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val press = PressInteraction.Press(down.position)
+                    itemScope.launch { tabSrc.emit(press) }
+                    val up = waitForUpOrCancellation()
+                    if (up != null && !latestIsDragging) {
+                        latestOnTap()
+                    }
+                    itemScope.launch {
+                        tabSrc.emit(if (up != null) PressInteraction.Release(press) else PressInteraction.Cancel(press))
+                    }
+                }
+            }
+            .graphicsLayer {
+                alpha = 0.70f + (activeProgress.value * 0.30f)
+            }
+            .padding(vertical = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            icon,
+            label,
+            tint = itemTint,
+            modifier = Modifier
+                .size(19.dp)
+                .graphicsLayer {
+                    val s = iconLiftScale.value
+                    scaleX = s
+                    scaleY = s
+                    translationY = iconLiftOffset.value * this.density
+                    rotationZ = iconTilt.value
+                },
+        )
+        Text(
+            label,
+            color = itemTint,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+        )
     }
 }
