@@ -76,9 +76,9 @@ android {
                 keyPassword = "android"
             }
         }
-        val ks = System.getenv("MICA_KEYSTORE") ?: System.getenv("MSPLAYER_KEYSTORE")
-        val pass = System.getenv("MICA_STORE_PASSWORD") ?: System.getenv("MSPLAYER_STORE_PASSWORD")
-        if (ks != null && pass != null) create("localTest") {
+        val ks = (System.getenv("MICA_KEYSTORE") ?: System.getenv("MSPLAYER_KEYSTORE"))?.takeIf { it.isNotBlank() }
+        val pass = (System.getenv("MICA_STORE_PASSWORD") ?: System.getenv("MSPLAYER_STORE_PASSWORD"))?.takeIf { it.isNotBlank() }
+        if (ks != null && pass != null && file(ks).exists()) create("localTest") {
             storeFile = file(ks)
             storePassword = pass
             keyAlias = "mica"
