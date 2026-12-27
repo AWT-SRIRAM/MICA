@@ -2,6 +2,12 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.80
+- New OriginOS 7 liquid glass dock bar with live frosted blur behind the capsule and real optical lens refraction while sliding or holding
+- Upgraded the player seek bar with smooth expand-on-drag liquid flow and glowing glass thumb
+- Flushed cached song covers (`v8`) so old mismatched thumbnails clear automatically
+- Includes stricter song/cover/audio matching and alternate-engine playback retry fixes
+
 ## v1.1.0.79
 - Stricter song matching so titles, covers, and audio always belong to the same track (duration check ±5s / ±12s for lyric videos, blocks wrong remix/slowed/lofi versions)
 - Smarter artist matching for YouTube Music label uploads (*Sony Music South*, *Think Music*, `- Topic`)

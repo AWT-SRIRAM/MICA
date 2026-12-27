@@ -139,7 +139,7 @@ fun rememberRemoteBitmap(url: String?): Bitmap? {
                         withContext(Dispatchers.Main) { bitmap = cached }
                         return@withContext
                     }
-                    val diskDir = java.io.File(context.cacheDir, "online_thumbs_v1").apply { mkdirs() }
+                    val diskDir = java.io.File(context.cacheDir, "online_thumbs_v2").apply { mkdirs() }
                     val diskFile = java.io.File(diskDir, "${realUrl.hashCode().toUInt()}.img")
                     if (diskFile.exists() && diskFile.length() > 128L) {
                         val diskBmp = runCatching {
