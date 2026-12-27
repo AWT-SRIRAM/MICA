@@ -823,11 +823,27 @@ fun MusicPlayerScreen(
 
             Spacer(Modifier.height(14.dp))
 
-            // 4. Smooth Spotify Seek Bar with Circular Dot Thumb (Zero vertical gesture conflict)
+            // 4. Liquid Flow Glass Seek Bar (expands & lifts on drag with pure GPU scaleY)
             var targetSeek by remember(item.uri) { mutableStateOf<Long?>(null) }
+            val isSeeking = targetSeek != null
+            val seekScaleY by animateFloatAsState(
+                targetValue = if (isSeeking) 1.75f else 1f,
+                animationSpec = MicaMotion.DockIconPopSpring,
+                label = "liquidSeekScaleY",
+            )
+            val thumbScale by animateFloatAsState(
+                targetValue = if (isSeeking) 1.38f else 1f,
+                animationSpec = MicaMotion.DockIconPopSpring,
+                label = "liquidSeekThumbScale",
+            )
             val currentPos = targetSeek ?: timeline.position
             val totalDur = timeline.duration.coerceAtLeast(1L)
             val progressFraction = (currentPos.toFloat() / totalDur.toFloat()).coerceIn(0f, 1f)
+            val seekFillBrush = remember {
+                Brush.horizontalGradient(
+                    listOf(Color(0xFF38BDF8), Color(0xFF93C5FD), Color.White)
+                )
+            }
 
             Box(
                 Modifier
@@ -835,25 +851,28 @@ fun MusicPlayerScreen(
                     .height(28.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
-                // Subtle grey background line
+                // Translucent frosted glass background rail
                 Box(
                     Modifier
                         .fillMaxWidth()
                         .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color.White.copy(alpha = 0.22f))
+                        .graphicsLayer { scaleY = seekScaleY }
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.20f))
+                        .border(0.6.dp, Color.White.copy(alpha = 0.24f), CircleShape)
                 )
 
-                // Active pure white played line
+                // Active liquid cobalt-to-white specular played line
                 Box(
                     Modifier
                         .fillMaxWidth(progressFraction)
                         .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color.White)
+                        .graphicsLayer { scaleY = seekScaleY }
+                        .clip(CircleShape)
+                        .background(seekFillBrush)
                 )
 
-                // White Circular Thumb Dot with clean accent border (Static, zero blinking)
+                // Refractive glass circular thumb dot (scales cleanly while dragging)
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -870,9 +889,13 @@ fun MusicPlayerScreen(
                             Box(
                                 Modifier
                                     .size(13.dp)
+                                    .graphicsLayer {
+                                        scaleX = thumbScale
+                                        scaleY = thumbScale
+                                    }
                                     .clip(CircleShape)
-                                    .background(Color.White)
-                                    .border(1.5.dp, Accent, CircleShape)
+                                    .background(Color.White.copy(alpha = if (isSeeking) 0.90f else 1f))
+                                    .border(if (isSeeking) 2.dp else 1.5.dp, Color(0xFF38BDF8), CircleShape)
                             )
                         }
                     }

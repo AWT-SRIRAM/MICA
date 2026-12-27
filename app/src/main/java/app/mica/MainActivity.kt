@@ -56,15 +56,20 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -3232,7 +3237,6 @@ private fun LibraryHome(
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .fillMaxWidth()
                     .height(62.dp)
-                    .clip(dockShape)
                     .liquidGlassSurface(
                         backdrop = null,
                         enabled = glassEnabled,
@@ -3297,6 +3301,55 @@ private fun LibraryHome(
                     val absVal = overshoot.absoluteValue
                     return sign * (maxStretch * (1f - 1f / (absVal * 2.2f + 1f)))
                 }
+                val lensLiftState = animateFloatAsState(
+                    targetValue = if (dragSlot != null) 1f else 0f,
+                    animationSpec = MicaMotion.DockIconPopSpring,
+                    label = "originOsLensLift",
+                )
+                val lensPath = remember { Path() }
+                val lensRestFill = remember(palette.isLight) {
+                    if (palette.isLight) Color.Black.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.09f)
+                }
+                val lensActiveFillBrush = remember(palette.isLight) {
+                    if (palette.isLight) {
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.42f),
+                                Color(0xFFBAE6FD).copy(alpha = 0.16f),
+                                Color.White.copy(alpha = 0.30f),
+                            )
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.20f),
+                                Color(0xFF38BDF8).copy(alpha = 0.10f),
+                                Color.White.copy(alpha = 0.14f),
+                            )
+                        )
+                    }
+                }
+                val lensRimBrush = remember(palette.isLight) {
+                    if (palette.isLight) {
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.92f),
+                                Color(0xFF38BDF8).copy(alpha = 0.22f),
+                                Color.White.copy(alpha = 0.78f),
+                            )
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.62f),
+                                Color(0xFF38BDF8).copy(alpha = 0.26f),
+                                Color.White.copy(alpha = 0.44f),
+                            )
+                        )
+                    }
+                }
+                val lensAccentColor = if (palette.isLight) palette.accent else Color(0xFF5FB0FF)
+                val lensInactiveColor = if (palette.isLight) Color(0xFF475569) else Color.White.copy(alpha = 0.70f)
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -3307,7 +3360,6 @@ private fun LibraryHome(
                             scaleX = 1f + r.absoluteValue * 0.03f - p * 0.015f
                             scaleY = 1f - r.absoluteValue * 0.015f - p * 0.035f
                         }
-                        .clip(innerDockShape)
                         .pointerInput(tabWidthPx, lastSlotIdx) {
                             var lastHapticSlot = -1
                             val velocityTracker = VelocityTracker()
@@ -3370,8 +3422,50 @@ private fun LibraryHome(
                                 },
                             )
                         }
+                        .drawBehind {
+                            val slotW = size.width / dockTabs.size.toFloat()
+                            val activeDrag = dragSlot
+                            val rawLeft = (activeDrag ?: minOf(leadSlot.value, trailSlot.value)).coerceIn(0f, lastSlotIdx)
+                            val rawRight = (activeDrag ?: maxOf(leadSlot.value, trailSlot.value)).coerceIn(0f, lastSlotIdx)
+                            val lift = lensLiftState.value
+                            val stretch = (rawRight - rawLeft).coerceAtLeast(0f)
+                            val extraV = (lift * 8.dp.toPx()) - (stretch * 3.dp.toPx()).coerceAtMost(4.dp.toPx())
+                            val extraH = lift * 5.dp.toPx()
+                            val pillHeight = (size.height + extraV).coerceAtLeast(size.height * 0.90f)
+                            val pillTop = (size.height - pillHeight) * 0.5f
+                            val pillLeft = rawLeft * slotW - extraH
+                            val pillWidth = ((rawRight - rawLeft) + 1f) * slotW + extraH * 2f
+                            val radius = CornerRadius(pillHeight * 0.5f, pillHeight * 0.5f)
+                            // Resting whisper-soft pill morphs into OriginOS 7 lifted liquid glass droplet on drag/glide
+                            drawRoundRect(
+                                color = lensRestFill,
+                                topLeft = Offset(pillLeft, pillTop),
+                                size = Size(pillWidth, pillHeight),
+                                cornerRadius = radius,
+                                alpha = (1f - lift * 0.65f).coerceIn(0f, 1f),
+                            )
+                            if (lift > 0.02f || stretch > 0.02f) {
+                                val glassAlpha = maxOf(lift, (stretch * 1.4f).coerceAtMost(0.95f))
+                                drawRoundRect(
+                                    brush = lensActiveFillBrush,
+                                    topLeft = Offset(pillLeft, pillTop),
+                                    size = Size(pillWidth, pillHeight),
+                                    cornerRadius = radius,
+                                    alpha = glassAlpha,
+                                )
+                                val borderPx = (0.8f + lift * 0.6f).dp.toPx()
+                                drawRoundRect(
+                                    brush = lensRimBrush,
+                                    topLeft = Offset(pillLeft + borderPx * 0.5f, pillTop + borderPx * 0.5f),
+                                    size = Size((pillWidth - borderPx).coerceAtLeast(0f), (pillHeight - borderPx).coerceAtLeast(0f)),
+                                    cornerRadius = CornerRadius((pillHeight * 0.5f - borderPx * 0.5f).coerceAtLeast(0f)),
+                                    style = Stroke(width = borderPx),
+                                    alpha = glassAlpha,
+                                )
+                            }
+                        }
                 ) {
-                    val activeHighlightIdx = dragSlot?.roundToInt()?.coerceIn(0, dockTabs.lastIndex) ?: visualIdx
+                    // Bottom layer: muted inactive icons & labels (handles taps directly)
                     Row(
                         modifier = Modifier.fillMaxSize(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -3382,9 +3476,7 @@ private fun LibraryHome(
                                 name = name,
                                 icon = icon,
                                 label = label,
-                                highlighted = (idx == activeHighlightIdx),
-                                isLight = palette.isLight,
-                                accentColor = palette.accent,
+                                fixedTint = lensInactiveColor,
                                 isDragging = (dragSlot != null),
                                 onTap = {
                                     if (visualIdx != idx) {
@@ -3401,6 +3493,61 @@ private fun LibraryHome(
                                     switchDockTab(name)
                                 },
                             )
+                        }
+                    }
+                    // Top optical refraction layer: accent-tinted icons clipped to the sliding lens capsule & magnified 1.10x inside the glass
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithContent {
+                                val slotW = size.width / dockTabs.size.toFloat()
+                                val activeDrag = dragSlot
+                                val rawLeft = (activeDrag ?: minOf(leadSlot.value, trailSlot.value)).coerceIn(0f, lastSlotIdx)
+                                val rawRight = (activeDrag ?: maxOf(leadSlot.value, trailSlot.value)).coerceIn(0f, lastSlotIdx)
+                                val lift = lensLiftState.value
+                                val stretch = (rawRight - rawLeft).coerceAtLeast(0f)
+                                val extraV = (lift * 8.dp.toPx()) - (stretch * 3.dp.toPx()).coerceAtMost(4.dp.toPx())
+                                val extraH = lift * 5.dp.toPx()
+                                val pillHeight = (size.height + extraV).coerceAtLeast(size.height * 0.90f)
+                                val pillTop = (size.height - pillHeight) * 0.5f
+                                val pillLeft = rawLeft * slotW - extraH
+                                val pillWidth = ((rawRight - rawLeft) + 1f) * slotW + extraH * 2f
+                                val r = pillHeight * 0.5f
+                                lensPath.rewind()
+                                lensPath.addRoundRect(
+                                    RoundRect(
+                                        left = pillLeft,
+                                        top = pillTop,
+                                        right = pillLeft + pillWidth,
+                                        bottom = pillTop + pillHeight,
+                                        cornerRadius = CornerRadius(r, r),
+                                    )
+                                )
+                                val mag = 1f + lift * 0.11f + (stretch * 0.04f).coerceAtMost(0.05f)
+                                val pivot = Offset(pillLeft + pillWidth * 0.5f, size.height * 0.5f)
+                                clipPath(lensPath) {
+                                    scale(scaleX = mag, scaleY = mag, pivot = pivot) {
+                                        this@drawWithContent.drawContent()
+                                    }
+                                }
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        dockTabs.forEach { (_, icon, label) ->
+                            Column(
+                                modifier = Modifier.weight(1f).fillMaxHeight().padding(vertical = 3.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(icon, null, tint = lensAccentColor, modifier = Modifier.size(19.dp))
+                                Text(
+                                    label,
+                                    color = lensAccentColor,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
@@ -9001,8 +9148,13 @@ private fun KeepAliveTabLayer(
 ) {
     val alphaState = animateFloatAsState(
         targetValue = if (active) 1f else 0f,
-        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
         label = "keepAliveTabAlpha",
+    )
+    val scaleState = animateFloatAsState(
+        targetValue = if (active) 1f else 0.985f,
+        animationSpec = MicaMotion.DockLeadSpring,
+        label = "keepAliveTabScale",
     )
     val gateModifier = if (active) {
         Modifier
@@ -9019,7 +9171,12 @@ private fun KeepAliveTabLayer(
         modifier = Modifier
             .fillMaxSize()
             .zIndex(if (active) 1f else 0f)
-            .graphicsLayer { alpha = alphaState.value }
+            .graphicsLayer {
+                alpha = alphaState.value
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
+            }
             .then(gateModifier),
     ) {
         content()
@@ -9032,9 +9189,7 @@ private fun DockTabItem(
     name: String,
     icon: ImageVector,
     label: String,
-    highlighted: Boolean,
-    isLight: Boolean,
-    accentColor: Color,
+    fixedTint: Color,
     isDragging: Boolean,
     onTap: () -> Unit,
 ) {
@@ -9042,43 +9197,6 @@ private fun DockTabItem(
     val itemScope = rememberCoroutineScope()
     val latestIsDragging by rememberUpdatedState(isDragging)
     val latestOnTap by rememberUpdatedState(onTap)
-    val targetTint = when {
-        highlighted && isLight -> accentColor
-        highlighted -> Color(0xFF5FB0FF)
-        isLight -> Color(0xFF475569)
-        else -> Color.White.copy(alpha = 0.84f)
-    }
-    val itemTint by animateColorAsState(
-        targetValue = targetTint,
-        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-        label = "dockTabTint",
-    )
-    val activeProgress = animateFloatAsState(
-        targetValue = if (highlighted) 1f else 0f,
-        animationSpec = MicaMotion.DockIconPopSpring,
-        label = "dockTabActive",
-    )
-    val iconLiftScale = animateFloatAsState(
-        targetValue = if (highlighted) 1.12f else 1f,
-        animationSpec = MicaMotion.DockIconPopSpring,
-        label = "dockIconLiftScale",
-    )
-    val iconLiftOffset = animateFloatAsState(
-        targetValue = if (highlighted) -1.5f else 0f,
-        animationSpec = MicaMotion.DockIconPopSpring,
-        label = "dockIconLiftOffset",
-    )
-    val targetTilt = when {
-        !highlighted -> 0f
-        name == "Audio" -> -5f
-        name == "Online" -> -8f
-        else -> 0f
-    }
-    val iconTilt = animateFloatAsState(
-        targetValue = targetTilt,
-        animationSpec = MicaMotion.DockIconPopSpring,
-        label = "dockIconTilt",
-    )
     Column(
         modifier = modifier
             .fillMaxHeight()
@@ -9098,9 +9216,6 @@ private fun DockTabItem(
                     }
                 }
             }
-            .graphicsLayer {
-                alpha = 0.70f + (activeProgress.value * 0.30f)
-            }
             .padding(vertical = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -9108,20 +9223,12 @@ private fun DockTabItem(
         Icon(
             icon,
             label,
-            tint = itemTint,
-            modifier = Modifier
-                .size(19.dp)
-                .graphicsLayer {
-                    val s = iconLiftScale.value
-                    scaleX = s
-                    scaleY = s
-                    translationY = iconLiftOffset.value * this.density
-                    rotationZ = iconTilt.value
-                },
+            tint = fixedTint,
+            modifier = Modifier.size(19.dp),
         )
         Text(
             label,
-            color = itemTint,
+            color = fixedTint,
             fontSize = 10.5.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
