@@ -1,143 +1,456 @@
 package app.mica
 
-import android.graphics.RenderEffect
+import android.graphics.RenderEffect as AndroidRenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.roundToInt
 
-/**
- * OriginOS 7 / iOS 26-style optical liquid glass refraction shader (Android 13+ AGSL).
- *
- * Features:
- * - Tight outer-meniscus Snell's Law UV pinch (8.5dp rim, pow(rimFactor, 3.2))
- * - Crystal-clear 1.04x center magnification (no milky wash)
- * - Micro-subtle RGB chromatic dispersion (±1.15dp) strictly along the curved rim
- * - Razor-thin directional Fresnel highlight (top-left & bottom-right)
- * - Idle shader bypass: renderEffect = null when expandProgress <= 0.005f (0% GPU cost at rest)
- *
- * Safe for 120 Hz R8 Release builds. Never wrap active LibVLC video surfaces inside this modifier.
- */
-private const val LIQUID_GLASS_AGSL = """
-    uniform shader content;
-    uniform float2 uCenter;
-    uniform float2 uHalfSize;
-    uniform float uRadius;
-    uniform float uProgress;
-    uniform float uDensity;
+data class DockTab(val route: String, val label: String, val icon: ImageVector)
 
-    float sdRoundedBox(float2 p, float2 b, float r) {
-        float2 q = abs(p) - b + r;
-        return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
-    }
+private val DockCapsule = RoundedCornerShape(50)
+private val DockHeight = 64.dp
+private val HeldLensHeight = 78.dp
 
-    float2 calcNormal(float2 p, float2 b, float r) {
-        float eps = 0.75 * uDensity;
-        float dx = sdRoundedBox(p + float2(eps, 0.0), b, r) - sdRoundedBox(p - float2(eps, 0.0), b, r);
-        float dy = sdRoundedBox(p + float2(0.0, eps), b, r) - sdRoundedBox(p - float2(0.0, eps), b, r);
-        float2 g = float2(dx, dy);
-        float len = length(g);
-        return len > 0.0001 ? g / len : float2(0.0, 0.0);
-    }
-
-    half4 main(float2 fragCoord) {
-        if (uProgress <= 0.005) {
-            return content.eval(fragCoord);
-        }
-
-        float2 p = fragCoord - uCenter;
-        float shadowSpread = 16.0 * uDensity;
-
-        if (abs(p.x) > uHalfSize.x + shadowSpread || abs(p.y) > uHalfSize.y + shadowSpread) {
-            return content.eval(fragCoord);
-        }
-
-        float d = sdRoundedBox(p, uHalfSize, uRadius);
-
-        if (d > 0.0) {
-            float shadowAlpha = exp(-d / (5.5 * uDensity)) * 0.075 * uProgress;
-            float yBias = smoothstep(-uHalfSize.y, uHalfSize.y, p.y);
-            shadowAlpha *= (0.75 + 0.45 * yBias);
-            half4 base = content.eval(fragCoord);
-            float3 darkened = base.rgb * (1.0 - shadowAlpha);
-            return half4(darkened, base.a);
-        }
-
-        float rimWidth = 8.5 * uDensity;
-        float edgeDist = clamp(-d / rimWidth, 0.0, 1.0);
-        float rimFactor = 1.0 - edgeDist;
-        float meniscus = pow(rimFactor, 3.2);
-
-        float2 n = calcNormal(p, uHalfSize, uRadius);
-
-        float magScale = mix(1.0, 1.04, uProgress);
-        float2 magPos = uCenter + (p / magScale);
-        float refractStrength = 13.5 * uDensity * uProgress;
-        float2 refractedPos = magPos - n * meniscus * refractStrength;
-
-        float chroma = 1.15 * uDensity * meniscus * uProgress;
-        half r = content.eval(refractedPos + n * chroma).r;
-        half g = content.eval(refractedPos).g;
-        half b = content.eval(refractedPos - n * chroma).b;
-        float3 glassColor = float3(r, g, b);
-
-        float rimLine = smoothstep(1.1 * uDensity, 0.0, -d);
-        float2 lightDir = normalize(float2(-0.55, -0.83));
-        float topLeftSpec = pow(max(dot(n, lightDir), 0.0), 2.2);
-        float bottomRightSpec = pow(max(dot(n, -lightDir), 0.0), 3.0) * 0.55;
-        float fresnel = (topLeftSpec + bottomRightSpec) * rimLine * 0.65 * uProgress;
-
-        float topSheen = smoothstep(0.0, -uHalfSize.y, p.y) * rimFactor * 0.045 * uProgress;
-        float hairline = smoothstep(0.7 * uDensity, 0.0, -d) * 0.04 * uProgress;
-
-        float3 finalRgb = glassColor + float3(fresnel + topSheen) - float3(hairline);
-        return half4(clamp(finalRgb, 0.0, 1.0), 1.0);
-    }
+private const val LENS_SHADER = """
+uniform shader content;
+uniform float2 size;
+uniform float band;
+uniform float amount;
+uniform float rimPx;
+uniform float rimStrength;
+half4 main(float2 p) {
+    float r = size.y * 0.5;
+    float2 d = p - float2(clamp(p.x, r, max(r, size.x - r)), r);
+    float dist = length(d);
+    float t = clamp((dist - (r - band)) / band, 0.0, 1.0);
+    float2 off = -(d / max(dist, 0.001)) * t * t * amount;
+    half4 col = content.eval(p + off);
+    col.r = content.eval(p + off * 1.18).r;
+    col.b = content.eval(p + off * 0.82).b;
+    col.rgb += half3(smoothstep(r - rimPx, r, dist) * rimStrength);
+    return col;
+}
 """
 
-fun Modifier.liquidGlassRefraction(
-    dropletCenterPx: () -> Offset,
-    dropletSizePx: () -> Size,
-    expandProgress: () -> Float,
-): Modifier = composed {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        return@composed this
+@RequiresApi(33)
+private fun buildLensEffect(
+    shader: RuntimeShader,
+    size: Size,
+    band: Float,
+    amount: Float,
+    rimPx: Float,
+    rimStrength: Float,
+): RenderEffect {
+    shader.setFloatUniform("size", size.width, size.height)
+    shader.setFloatUniform("band", band)
+    shader.setFloatUniform("amount", amount)
+    shader.setFloatUniform("rimPx", rimPx)
+    shader.setFloatUniform("rimStrength", rimStrength)
+    return AndroidRenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
+}
+
+private class DockGlassPalette(
+    val card: Color,
+    val dim: Color,
+    val accent: Color,
+    val pill: Color,
+    val edge: Color,
+    val rim: Float,
+)
+
+@Composable
+private fun rememberDockGlassPalette(isLight: Boolean, accentColor: Color): DockGlassPalette =
+    remember(isLight, accentColor) {
+        if (isLight) {
+            DockGlassPalette(
+                card = Color.White,
+                dim = Color(0xFF475569),
+                accent = accentColor,
+                pill = Color(0xFFDEDEE8),
+                edge = Color.White.copy(alpha = 0.90f),
+                rim = 0.30f,
+            )
+        } else {
+            DockGlassPalette(
+                card = Color(0xFF0C1524),
+                dim = Color(0xFFAAAAB8),
+                accent = Color(0xFF5FB0FF),
+                pill = Color(0xFF1F2B40),
+                edge = Color.White.copy(alpha = 0.20f),
+                rim = 0.16f,
+            )
+        }
     }
 
-    val density = LocalDensity.current.density
-    val shader = remember { RuntimeShader(LIQUID_GLASS_AGSL) }
+/**
+ * OriginOS 7 / iOS 26 liquid glass dock with real GraphicsLayer backdrop blur (API 31+)
+ * and AGSL optical lens refraction + RGB chromatic edge dispersion (API 33+).
+ * Zero recompositions per frame; safe for locked 120 Hz R8 Release builds.
+ */
+@Composable
+fun MicaLiquidDock(
+    tabs: List<DockTab>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    backdrop: GraphicsLayer,
+    backdropOrigin: () -> Offset,
+    isLight: Boolean,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val p = rememberDockGlassPalette(isLight = isLight, accentColor = accentColor)
+    val haptics = LocalHapticFeedback.current
+    val select by rememberUpdatedState(onSelect)
+    val current by rememberUpdatedState(selectedIndex)
+    var origin by remember { mutableStateOf(Offset.Zero) }
 
-    this.graphicsLayer {
-        val progress = expandProgress()
-        if (progress <= 0.005f) {
-            renderEffect = null
-            return@graphicsLayer
+    BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .height(DockHeight)
+            .onGloballyPositioned { origin = it.positionInRoot() }
+    ) {
+        val density = LocalDensity.current
+        val dockW = maxWidth
+        val width = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val tabW = width / tabs.size
+        fun px(dp: Dp) = with(density) { dp.toPx() }
+
+        var target by remember(width) { mutableFloatStateOf(selectedIndex * tabW) }
+        var pressed by remember { mutableStateOf(false) }
+        var popKey by remember { mutableIntStateOf(0) }
+        val x = remember(width) { Animatable(selectedIndex * tabW) }
+        val pop = remember { Animatable(1f) }
+
+        LaunchedEffect(selectedIndex, width) { target = selectedIndex * tabW }
+        LaunchedEffect(x) {
+            snapshotFlow { target }.collect { t ->
+                launch { x.animateTo(t, spring(dampingRatio = 0.73f, stiffness = 320f)) }
+            }
         }
 
-        val size = dropletSizePx()
-        if (size.width <= 1f || size.height <= 1f) {
-            renderEffect = null
-            return@graphicsLayer
+        val moving by remember(x) { derivedStateOf { pressed || abs(x.value - target) > px(3.dp) } }
+        val lift = animateFloatAsState(
+            targetValue = if (moving) 1f else 0f,
+            animationSpec = spring(dampingRatio = 0.64f, stiffness = 300f),
+            label = "micaDockLift",
+        )
+        fun up() = lift.value.coerceIn(0f, 1f)
+
+        fun lens(): IntRect {
+            if (width <= 1f) return IntRect(0, 0, 1, 1)
+            val stretch = min(abs(x.velocity) / 40f, px(26.dp))
+            val pad = px(3.dp)
+            val w = (tabW + stretch + up() * px(8.dp) - pad * 2f).coerceIn(1f, (width - pad * 2f).coerceAtLeast(1f))
+            val h = (px(54.dp) + up() * px(HeldLensHeight - 54.dp) - stretch * 0.15f).coerceAtLeast(1f)
+            val left = (x.value + tabW * 0.5f - w * 0.5f).coerceIn(pad, (width - w - pad).coerceAtLeast(pad)).roundToInt()
+            val top = (px(DockHeight) * 0.5f - h * 0.5f).roundToInt()
+            return IntRect(left, top, left + w.roundToInt(), top + h.roundToInt())
         }
 
-        val center = dropletCenterPx()
-        val halfW = size.width * 0.5f
-        val halfH = size.height * 0.5f
+        var firstRun by remember { mutableStateOf(true) }
+        LaunchedEffect(popKey, selectedIndex) {
+            if (firstRun) {
+                firstRun = false
+                return@LaunchedEffect
+            }
+            snapshotFlow { !pressed && lift.value < 0.15f && abs(x.value - selectedIndex * tabW) < px(2.dp) }
+                .first { it }
+            pop.snapTo(0.88f)
+            pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 500f))
+        }
 
-        shader.setFloatUniform("uCenter", center.x, center.y)
-        shader.setFloatUniform("uHalfSize", halfW, halfH)
-        shader.setFloatUniform("uRadius", halfH)
-        shader.setFloatUniform("uProgress", progress)
-        shader.setFloatUniform("uDensity", density)
+        // Frosted dock capsule: live blurred window onto the content behind (API 31+)
+        Box(
+            Modifier
+                .matchParentSize()
+                .shadow(10.dp, DockCapsule)
+                .clip(DockCapsule)
+        ) {
+            Canvas(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        if (Build.VERSION.SDK_INT >= 31) {
+                            renderEffect = BlurEffect(20.dp.toPx(), 20.dp.toPx(), TileMode.Clamp)
+                        }
+                    }
+            ) {
+                val shift = origin - backdropOrigin()
+                translate(-shift.x, -shift.y) { drawLayer(backdrop) }
+            }
+            val tintAlpha = if (Build.VERSION.SDK_INT >= 31) 0.60f else 0.94f
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(p.card.copy(alpha = tintAlpha))
+                    .border(1.dp, p.edge, DockCapsule)
+            )
+        }
 
-        renderEffect = RenderEffect
-            .createRuntimeShaderEffect(shader, "content")
-            .asComposeRenderEffect()
+        // Base inactive icon/label layer
+        Row(Modifier.fillMaxSize()) {
+            tabs.forEachIndexed { i, tab ->
+                val isCurrent = (i == selectedIndex)
+                LiquidDockTabItem(
+                    tab = tab,
+                    color = p.dim,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Tab
+                            selected = isCurrent
+                            onClick {
+                                popKey++
+                                select(i)
+                                true
+                            }
+                        },
+                )
+            }
+        }
+
+        // Scoped optical lens box: flat pill at rest, real AGSL refracting glass droplet while moving/held
+        val shader = remember { if (Build.VERSION.SDK_INT >= 33) RuntimeShader(LENS_SHADER) else null }
+        Box(
+            Modifier
+                .matchParentSize()
+                .layout { measurable, c ->
+                    val g = lens()
+                    val child = measurable.measure(Constraints.fixed(g.width, g.height))
+                    layout(c.maxWidth, c.maxHeight) { child.place(g.left, g.top) }
+                }
+                .clearAndSetSemantics { }
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        shape = DockCapsule
+                        clip = true
+                        if (Build.VERSION.SDK_INT >= 33) {
+                            renderEffect = if (shader != null && lift.value > 0.08f) {
+                                buildLensEffect(
+                                    shader = shader,
+                                    size = size,
+                                    band = 18.dp.toPx(),
+                                    amount = up() * 14.dp.toPx(),
+                                    rimPx = 1.2.dp.toPx(),
+                                    rimStrength = p.rim,
+                                )
+                            } else {
+                                null
+                            }
+                        }
+                    }
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val g = lens()
+                    if (lift.value > 0.08f) {
+                        val shift = origin - backdropOrigin()
+                        translate(-(shift.x + g.left), -(shift.y + g.top)) { drawLayer(backdrop) }
+                        translate(-g.left.toFloat(), -g.top.toFloat()) {
+                            val r = DockHeight.toPx() * 0.5f
+                            drawRoundRect(
+                                color = p.card.copy(alpha = 0.35f),
+                                size = Size(width, DockHeight.toPx()),
+                                cornerRadius = CornerRadius(r, r),
+                            )
+                            drawRoundRect(
+                                color = p.edge,
+                                size = Size(width, DockHeight.toPx()),
+                                cornerRadius = CornerRadius(r, r),
+                                style = Stroke(2.dp.toPx()),
+                            )
+                        }
+                    } else {
+                        drawRect(p.pill)
+                    }
+                }
+                Row(
+                    Modifier
+                        .wrapContentSize(Alignment.TopStart, unbounded = true)
+                        .offset {
+                            val g = lens()
+                            IntOffset(-g.left, -g.top)
+                        }
+                        .requiredSize(dockW, DockHeight)
+                ) {
+                    tabs.forEachIndexed { i, tab ->
+                        LiquidDockTabItem(
+                            tab = tab,
+                            color = p.accent,
+                            modifier = Modifier.weight(1f),
+                            grow = { up() },
+                            pop = { if (i == selectedIndex) pop.value else 1f },
+                        )
+                    }
+                }
+            }
+        }
+
+        // Top touch capture layer: tap or drag seamlessly with vertical-drift lock
+        Box(
+            Modifier
+                .matchParentSize()
+                .pointerInput(width, tabs.size) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        fun slotAt(posX: Float) = (posX / tabW).toInt().coerceIn(0, tabs.lastIndex)
+                        fun follow(posX: Float) {
+                            target = (posX - tabW * 0.5f).coerceIn(0f, width - tabW)
+                        }
+                        var lastHapticSlot = slotAt(down.position.x)
+                        pressed = true
+                        follow(down.position.x)
+                        var completed = false
+                        try {
+                            while (true) {
+                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    completed = !change.isConsumed
+                                    break
+                                }
+                                follow(change.position.x)
+                                val hovered = slotAt(change.position.x)
+                                if (hovered != lastHapticSlot) {
+                                    lastHapticSlot = hovered
+                                    runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                                }
+                                change.consume()
+                            }
+                        } finally {
+                            pressed = false
+                            val finalIdx = if (completed) (target / tabW).roundToInt().coerceIn(0, tabs.lastIndex) else current
+                            target = finalIdx * tabW
+                            if (completed) {
+                                if (finalIdx != current) {
+                                    runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                                }
+                                popKey++
+                                select(finalIdx)
+                            }
+                        }
+                    }
+                }
+        )
+    }
+}
+
+@Composable
+private fun LiquidDockTabItem(
+    tab: DockTab,
+    color: Color,
+    modifier: Modifier,
+    grow: () -> Float = { 0f },
+    pop: () -> Float = { 1f },
+) {
+    Column(
+        modifier = modifier.fillMaxHeight(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            tab.icon,
+            null,
+            tint = color,
+            modifier = Modifier
+                .size(21.dp)
+                .graphicsLayer {
+                    val s = (1f + 0.08f * grow()) * pop()
+                    scaleX = s
+                    scaleY = s
+                },
+        )
+        Text(
+            tab.label,
+            color = color,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            modifier = Modifier.graphicsLayer {
+                val s = 1f + 0.08f * grow()
+                scaleX = s
+                scaleY = s
+            },
+        )
     }
 }
