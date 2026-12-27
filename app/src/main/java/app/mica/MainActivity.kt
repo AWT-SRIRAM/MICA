@@ -3350,9 +3350,15 @@ private fun LibraryHome(
                 }
                 val lensAccentColor = if (palette.isLight) palette.accent else Color(0xFF5FB0FF)
                 val lensInactiveColor = if (palette.isLight) Color(0xFF475569) else Color.White.copy(alpha = 0.70f)
+                var dockTrackSize by remember { mutableStateOf(IntSize.Zero) }
+                val extraVPx = with(density) { 8.dp.toPx() }
+                val extraHPx = with(density) { 5.dp.toPx() }
+                val stretchSquishPx = with(density) { 3.dp.toPx() }
+                val maxStretchSquishPx = with(density) { 4.dp.toPx() }
                 Box(
                     Modifier
                         .fillMaxSize()
+                        .onGloballyPositioned { dockTrackSize = it.size }
                         .graphicsLayer {
                             val r = rubberState.value
                             val p = retapPulse.value
@@ -3360,6 +3366,40 @@ private fun LibraryHome(
                             scaleX = 1f + r.absoluteValue * 0.03f - p * 0.015f
                             scaleY = 1f - r.absoluteValue * 0.015f - p * 0.035f
                         }
+                        .liquidGlassRefraction(
+                            dropletCenterPx = {
+                                val w = dockTrackSize.width.toFloat()
+                                val h = dockTrackSize.height.toFloat()
+                                val slotW = w / dockTabs.size.toFloat()
+                                val activeDrag = dragSlot
+                                val rawLeft = (activeDrag ?: minOf(leadSlot.value, trailSlot.value)).coerceIn(0f, lastSlotIdx)
+                                val rawRight = (activeDrag ?: maxOf(leadSlot.value, trailSlot.value)).coerceIn(0f, lastSlotIdx)
+                                val centerSlot = (rawLeft + rawRight + 1f) * 0.5f
+                                Offset(centerSlot * slotW, h * 0.5f)
+                            },
+                            dropletSizePx = {
+                                val w = dockTrackSize.width.toFloat()
+                                val h = dockTrackSize.height.toFloat()
+                                val slotW = w / dockTabs.size.toFloat()
+                                val activeDrag = dragSlot
+                                val rawLeft = (activeDrag ?: minOf(leadSlot.value, trailSlot.value)).coerceIn(0f, lastSlotIdx)
+                                val rawRight = (activeDrag ?: maxOf(leadSlot.value, trailSlot.value)).coerceIn(0f, lastSlotIdx)
+                                val lift = lensLiftState.value
+                                val stretch = (rawRight - rawLeft).coerceAtLeast(0f)
+                                val extraV = (lift * extraVPx) - (stretch * stretchSquishPx).coerceAtMost(maxStretchSquishPx)
+                                val extraH = lift * extraHPx
+                                val pillH = (h + extraV).coerceAtLeast(h * 0.90f)
+                                val pillW = ((rawRight - rawLeft) + 1f) * slotW + extraH * 2f
+                                Size(pillW, pillH)
+                            },
+                            expandProgress = {
+                                val activeDrag = dragSlot
+                                val rawLeft = (activeDrag ?: minOf(leadSlot.value, trailSlot.value)).coerceIn(0f, lastSlotIdx)
+                                val rawRight = (activeDrag ?: maxOf(leadSlot.value, trailSlot.value)).coerceIn(0f, lastSlotIdx)
+                                val stretch = (rawRight - rawLeft).coerceAtLeast(0f)
+                                maxOf(lensLiftState.value, (stretch * 1.4f).coerceAtMost(1f))
+                            },
+                        )
                         .pointerInput(tabWidthPx, lastSlotIdx) {
                             var lastHapticSlot = -1
                             val velocityTracker = VelocityTracker()
