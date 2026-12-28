@@ -1253,8 +1253,12 @@ object YtMusicClient {
             }
         }
 
-        // Prefer ANDROID_VR / ANDROID before IOS (Google CDN frequently returns HTTP 403 to LibVLC on c=IOS URLs)
-        val clients = orderedClients(listOf("ANDROID_VR", "ANDROID", "VISIONOS", "VISIONOS_1_04", "IOS"))
+        // NEVER try IOS for LibVLC (Google CDN rejects c=IOS URLs with HTTP 403 inside LibVLC).
+        // Keep ANDROID_VR / ANDROID / VISIONOS strictly ahead.
+        if (excludeClients.isNotEmpty()) {
+            excludeClients.forEach { markClientRefused(it) }
+        }
+        val clients = orderedClients(listOf("ANDROID_VR", "ANDROID", "VISIONOS", "VISIONOS_1_04"))
             .filterNot { it in excludeClients }
         for (client in clients) {
             val resolved = fetchStreamWithClient(videoId, client)
