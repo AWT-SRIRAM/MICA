@@ -332,12 +332,14 @@ object AudioStreamResolver {
                 resolutionCache.put(cacheKey(title, artist, ytVideoId), resolved)
                 return@withContext resolved
             }
-            // Retry YouTube with fresh uncached client token
+            // Retry YouTube while blacklisting the exact InnerTube client (e.g. c=IOS) that returned HTTP 403 in LibVLC
+            val failedClient = Regex("""[?&]c=([A-Z0-9_]+)""").find(excludeUrl)?.groupValues?.getOrNull(1)
+            val excluded = if (!failedClient.isNullOrBlank()) setOf(failedClient) else emptySet()
             val ytFresh = withTimeoutOrNull(5500) {
                 val vid = cleanYtId.ifBlank {
                     YtMusicClient.searchSongs("$cleanTitle $artist").firstOrNull()?.videoId ?: ""
                 }
-                if (vid.isNotBlank()) YtMusicClient.resolveStreamUrlWithUa(vid, forceRefresh = true) else null
+                if (vid.isNotBlank()) YtMusicClient.resolveStreamUrlWithUa(vid, forceRefresh = true, excludeClients = excluded) else null
             }
             if (ytFresh != null && ytFresh.url.isNotBlank() && ytFresh.url != excludeUrl) {
                 val resolved = ResolvedAudio(

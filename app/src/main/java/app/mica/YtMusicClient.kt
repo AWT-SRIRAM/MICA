@@ -1239,17 +1239,23 @@ object YtMusicClient {
      * Ultra-fast direct audio stream resolution returning stream URL + exact matching User-Agent.
      * 3-tier fallback: iOS -> Android -> Android VR.
      */
-    suspend fun resolveStreamUrlWithUa(videoId: String, forceRefresh: Boolean = false): YtResolvedStream? = withContext(Dispatchers.IO) {
+    suspend fun resolveStreamUrlWithUa(
+        videoId: String,
+        forceRefresh: Boolean = false,
+        excludeClients: Set<String> = emptySet(),
+    ): YtResolvedStream? = withContext(Dispatchers.IO) {
         if (videoId.isBlank()) return@withContext null
 
         val now = System.currentTimeMillis()
-        if (!forceRefresh) {
+        if (!forceRefresh && excludeClients.isEmpty()) {
             streamUrlCache.get(videoId)?.let { (cached, expiry) ->
                 if (now < expiry) return@withContext cached
             }
         }
 
-        val clients = orderedClients(listOf("VISIONOS", "VISIONOS_1_04", "ANDROID_VR", "IOS", "ANDROID"))
+        // Prefer ANDROID_VR / ANDROID before IOS (Google CDN frequently returns HTTP 403 to LibVLC on c=IOS URLs)
+        val clients = orderedClients(listOf("ANDROID_VR", "ANDROID", "VISIONOS", "VISIONOS_1_04", "IOS"))
+            .filterNot { it in excludeClients }
         for (client in clients) {
             val resolved = fetchStreamWithClient(videoId, client)
             if (resolved != null && resolved.url.isNotBlank() && verifyStreamReachable(resolved.url, resolved.userAgent, client)) {
