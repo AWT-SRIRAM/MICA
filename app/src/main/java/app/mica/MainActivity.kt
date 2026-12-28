@@ -3250,7 +3250,7 @@ private fun LibraryHome(
                 backdropOrigin = { dockBackdropOrigin },
                 isLight = palette.isLight,
                 accentColor = palette.accent,
-                enableRefraction = (glassEnabled || palette.isLight),
+                enableRefraction = palette.isLight,
                 modifier = Modifier
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
