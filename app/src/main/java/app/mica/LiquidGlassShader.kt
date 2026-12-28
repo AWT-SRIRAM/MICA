@@ -85,27 +85,40 @@ import kotlin.math.roundToInt
 
 data class DockTab(val route: String, val label: String, val icon: ImageVector)
 
-private val DockCapsule = RoundedCornerShape(50)
+// v1.1.0.58 concentric rounded-rectangle dock silhouette (24dp outer - 4dp pad = 20dp inner lens)
+private val DockOuterRadiusDp = 24.dp
+private val DockInnerRadiusDp = 20.dp
+private val DockInnerPadDp = 4.dp
+private val DockOuterShape = RoundedCornerShape(DockOuterRadiusDp)
+private val DockInnerShape = RoundedCornerShape(DockInnerRadiusDp)
 private val DockHeight = 64.dp
-private val HeldLensHeight = 78.dp
+private val HeldLensHeight = 56.dp // strictly inside dock bar (64 - 4*2 = 56dp)
 
+// Rounded-rectangle SDF refraction shader (corner radius synced with 20dp inner lens, zero corner artifacts)
 private const val LENS_SHADER = """
 uniform shader content;
 uniform float2 size;
+uniform float uRadius;
 uniform float band;
 uniform float amount;
 uniform float rimPx;
 uniform float rimStrength;
 half4 main(float2 p) {
-    float r = size.y * 0.5;
-    float2 d = p - float2(clamp(p.x, r, max(r, size.x - r)), r);
-    float dist = length(d);
-    float t = clamp((dist - (r - band)) / band, 0.0, 1.0);
-    float2 off = -(d / max(dist, 0.001)) * t * t * amount;
+    float2 halfSize = size * 0.5;
+    float r = clamp(uRadius, 1.0, min(halfSize.x, halfSize.y));
+    float2 rel = p - halfSize;
+    float2 q = abs(rel) - (halfSize - r);
+    float2 qMax = max(q, 0.0);
+    float sd = length(qMax) + min(max(q.x, q.y), 0.0) - r;
+    float2 grad = qMax.x > 0.0 || qMax.y > 0.0
+        ? normalize(qMax) * sign(rel)
+        : (q.x > q.y ? float2(sign(rel.x), 0.0) : float2(0.0, sign(rel.y)));
+    float t = clamp((sd + band) / band, 0.0, 1.0);
+    float2 off = -grad * t * t * amount;
     half4 col = content.eval(p + off);
     col.r = content.eval(p + off * 1.18).r;
     col.b = content.eval(p + off * 0.82).b;
-    col.rgb += half3(smoothstep(r - rimPx, r, dist) * rimStrength);
+    col.rgb += half3(smoothstep(-rimPx, 0.0, sd) * rimStrength);
     return col;
 }
 """
@@ -114,12 +127,14 @@ half4 main(float2 p) {
 private fun buildLensEffect(
     shader: RuntimeShader,
     size: Size,
+    radiusPx: Float,
     band: Float,
     amount: Float,
     rimPx: Float,
     rimStrength: Float,
 ): RenderEffect {
     shader.setFloatUniform("size", size.width, size.height)
+    shader.setFloatUniform("uRadius", radiusPx)
     shader.setFloatUniform("band", band)
     shader.setFloatUniform("amount", amount)
     shader.setFloatUniform("rimPx", rimPx)
@@ -146,7 +161,7 @@ private fun rememberDockGlassPalette(isLight: Boolean, accentColor: Color): Dock
                 accent = accentColor,
                 pill = Color(0xFFDEDEE8),
                 edge = Color.White.copy(alpha = 0.90f),
-                rim = 0.30f,
+                rim = 0.28f,
             )
         } else {
             DockGlassPalette(
@@ -161,9 +176,9 @@ private fun rememberDockGlassPalette(isLight: Boolean, accentColor: Color): Dock
     }
 
 /**
- * OriginOS 7 / iOS 26 liquid glass dock with real GraphicsLayer backdrop blur (API 31+)
- * and AGSL optical lens refraction + RGB chromatic edge dispersion (API 33+).
- * Zero recompositions per frame; safe for locked 120 Hz R8 Release builds.
+ * v1.1.0.58 rounded-rectangle dock (24dp outer / 20dp inner lens strictly inside the dock).
+ * Live GraphicsLayer BlurEffect (API 31+) and AGSL rounded-box refraction (API 33+)
+ * run ONLY when enableRefraction is true (Liquid Glass & Light themes), keeping Dark mode ultra-light.
  */
 @Composable
 fun MicaLiquidDock(
@@ -174,6 +189,7 @@ fun MicaLiquidDock(
     backdropOrigin: () -> Offset,
     isLight: Boolean,
     accentColor: Color,
+    enableRefraction: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val p = rememberDockGlassPalette(isLight = isLight, accentColor = accentColor)
@@ -203,26 +219,28 @@ fun MicaLiquidDock(
         LaunchedEffect(selectedIndex, width) { target = selectedIndex * tabW }
         LaunchedEffect(x) {
             snapshotFlow { target }.collect { t ->
-                launch { x.animateTo(t, spring(dampingRatio = 0.73f, stiffness = 320f)) }
+                launch { x.animateTo(t, spring(dampingRatio = 0.74f, stiffness = 360f)) }
             }
         }
 
         val moving by remember(x) { derivedStateOf { pressed || abs(x.value - target) > px(3.dp) } }
         val lift = animateFloatAsState(
             targetValue = if (moving) 1f else 0f,
-            animationSpec = spring(dampingRatio = 0.64f, stiffness = 300f),
+            animationSpec = spring(dampingRatio = 0.68f, stiffness = 340f),
             label = "micaDockLift",
         )
         fun up() = lift.value.coerceIn(0f, 1f)
 
+        // Lens stays strictly inside the dock bar (4dp concentric padding on all sides)
         fun lens(): IntRect {
             if (width <= 1f) return IntRect(0, 0, 1, 1)
-            val stretch = min(abs(x.velocity) / 40f, px(26.dp))
-            val pad = px(3.dp)
-            val w = (tabW + stretch + up() * px(8.dp) - pad * 2f).coerceIn(1f, (width - pad * 2f).coerceAtLeast(1f))
-            val h = (px(54.dp) + up() * px(HeldLensHeight - 54.dp) - stretch * 0.15f).coerceAtLeast(1f)
+            val pad = px(DockInnerPadDp)
+            val maxLensW = (width - pad * 2f).coerceAtLeast(1f)
+            val stretch = min(abs(x.velocity) / 48f, px(22.dp))
+            val w = (tabW + stretch - pad * 2f).coerceIn(1f, maxLensW)
+            val h = px(HeldLensHeight).coerceAtLeast(1f)
             val left = (x.value + tabW * 0.5f - w * 0.5f).coerceIn(pad, (width - w - pad).coerceAtLeast(pad)).roundToInt()
-            val top = (px(DockHeight) * 0.5f - h * 0.5f).roundToInt()
+            val top = ((px(DockHeight) - h) * 0.5f).roundToInt()
             return IntRect(left, top, left + w.roundToInt(), top + h.roundToInt())
         }
 
@@ -234,35 +252,35 @@ fun MicaLiquidDock(
             }
             snapshotFlow { !pressed && lift.value < 0.15f && abs(x.value - selectedIndex * tabW) < px(2.dp) }
                 .first { it }
-            pop.snapTo(0.88f)
-            pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 500f))
+            pop.snapTo(0.90f)
+            pop.animateTo(1f, spring(dampingRatio = 0.50f, stiffness = 520f))
         }
 
-        // Frosted dock capsule: live blurred window onto the content behind (API 31+)
+        // Outer rounded-rectangle dock (24dp) — live blur only on Liquid Glass / Light themes
         Box(
             Modifier
                 .matchParentSize()
-                .shadow(10.dp, DockCapsule)
-                .clip(DockCapsule)
+                .shadow(10.dp, DockOuterShape)
+                .clip(DockOuterShape)
         ) {
-            Canvas(
-                Modifier
-                    .matchParentSize()
-                    .graphicsLayer {
-                        if (Build.VERSION.SDK_INT >= 31) {
+            if (enableRefraction && Build.VERSION.SDK_INT >= 31) {
+                Canvas(
+                    Modifier
+                        .matchParentSize()
+                        .graphicsLayer {
                             renderEffect = BlurEffect(20.dp.toPx(), 20.dp.toPx(), TileMode.Clamp)
                         }
-                    }
-            ) {
-                val shift = origin - backdropOrigin()
-                translate(-shift.x, -shift.y) { drawLayer(backdrop) }
+                ) {
+                    val shift = origin - backdropOrigin()
+                    translate(-shift.x, -shift.y) { drawLayer(backdrop) }
+                }
             }
-            val tintAlpha = if (Build.VERSION.SDK_INT >= 31) 0.60f else 0.94f
+            val tintAlpha = if (enableRefraction && Build.VERSION.SDK_INT >= 31) 0.62f else 0.94f
             Box(
                 Modifier
                     .matchParentSize()
                     .background(p.card.copy(alpha = tintAlpha))
-                    .border(1.dp, p.edge, DockCapsule)
+                    .border(1.dp, p.edge, DockOuterShape)
             )
         }
 
@@ -288,8 +306,10 @@ fun MicaLiquidDock(
             }
         }
 
-        // Scoped optical lens box: flat pill at rest, real AGSL refracting glass droplet while moving/held
-        val shader = remember { if (Build.VERSION.SDK_INT >= 33) RuntimeShader(LENS_SHADER) else null }
+        // Inner concentric rounded-rectangle lens (20dp) strictly inside the dock bar
+        val shader = remember(enableRefraction) {
+            if (enableRefraction && Build.VERSION.SDK_INT >= 33) RuntimeShader(LENS_SHADER) else null
+        }
         Box(
             Modifier
                 .matchParentSize()
@@ -304,41 +324,44 @@ fun MicaLiquidDock(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        shape = DockCapsule
+                        shape = DockInnerShape
                         clip = true
-                        if (Build.VERSION.SDK_INT >= 33) {
+                        if (enableRefraction && Build.VERSION.SDK_INT >= 33) {
                             renderEffect = if (shader != null && lift.value > 0.08f) {
                                 buildLensEffect(
                                     shader = shader,
                                     size = size,
-                                    band = 18.dp.toPx(),
-                                    amount = up() * 14.dp.toPx(),
-                                    rimPx = 1.2.dp.toPx(),
+                                    radiusPx = DockInnerRadiusDp.toPx(),
+                                    band = 14.dp.toPx(),
+                                    amount = up() * 11.dp.toPx(),
+                                    rimPx = 1.1.dp.toPx(),
                                     rimStrength = p.rim,
                                 )
                             } else {
                                 null
                             }
+                        } else {
+                            renderEffect = null
                         }
                     }
             ) {
                 Canvas(Modifier.fillMaxSize()) {
                     val g = lens()
-                    if (lift.value > 0.08f) {
+                    if (enableRefraction && lift.value > 0.08f) {
                         val shift = origin - backdropOrigin()
                         translate(-(shift.x + g.left), -(shift.y + g.top)) { drawLayer(backdrop) }
                         translate(-g.left.toFloat(), -g.top.toFloat()) {
-                            val r = DockHeight.toPx() * 0.5f
+                            val outerR = DockOuterRadiusDp.toPx()
                             drawRoundRect(
-                                color = p.card.copy(alpha = 0.35f),
+                                color = p.card.copy(alpha = 0.34f),
                                 size = Size(width, DockHeight.toPx()),
-                                cornerRadius = CornerRadius(r, r),
+                                cornerRadius = CornerRadius(outerR, outerR),
                             )
                             drawRoundRect(
                                 color = p.edge,
                                 size = Size(width, DockHeight.toPx()),
-                                cornerRadius = CornerRadius(r, r),
-                                style = Stroke(2.dp.toPx()),
+                                cornerRadius = CornerRadius(outerR, outerR),
+                                style = Stroke(1.5.dp.toPx()),
                             )
                         }
                     } else {
@@ -367,7 +390,7 @@ fun MicaLiquidDock(
             }
         }
 
-        // Top touch capture layer: tap or drag seamlessly with vertical-drift lock
+        // Top touch capture layer: tap or drag with vertical-drift lock & single haptic detent
         Box(
             Modifier
                 .matchParentSize()

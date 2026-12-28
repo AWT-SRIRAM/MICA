@@ -610,9 +610,29 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     else (ytRecs + JioSaavnClient.fetchSimilarSongs("", seed.title, seed.artist))
                         .distinctBy { it.title.lowercase().trim() }
                 }
-                val similarTracks = rawSimilar.filter { tr ->
+                val langTags = listOf("telugu", "hindi", "malayalam", "kannada", "punjabi", "bhojpuri", "bengali", "marathi")
+                val nonPrefLangRegex = Regex("""\b(telugu|hindi|malayalam|kannada|punjabi|bhojpuri|bengali|marathi)\b""", RegexOption.IGNORE_CASE)
+                val savedLangLower = savedLangs.map { it.lowercase() }.toSet()
+                val seedText = "${seed.title} ${seed.artist} ${seed.folder}".lowercase()
+                val allowedNonPref = langTags.filter { it in savedLangLower || nonPrefLangRegex.findAll(seedText).any { m -> m.value.lowercase() == it } }.toSet()
+                val strictFiltered = rawSimilar.filter { tr ->
+                    val trLang = tr.language.trim().lowercase()
+                    if (trLang.isNotBlank() && trLang in langTags && trLang !in allowedNonPref) return@filter false
+                    val trMeta = "${tr.title} ${tr.artist}".lowercase()
+                    val taggedLangs = nonPrefLangRegex.findAll(trMeta).map { it.value.lowercase() }.toSet()
+                    if (taggedLangs.any { it !in allowedNonPref }) return@filter false
                     savedLangs.any { lang -> YtMusicClient.isPreferredLanguageTrack(tr, lang) }
-                }.ifEmpty { rawSimilar }
+                }
+                val similarTracks = strictFiltered.ifEmpty {
+                    // Never fall back to unfiltered rawSimilar (prevents Telugu/Hindi dubs leaking into Tamil queues).
+                    rawSimilar.filter { tr ->
+                        val trLang = tr.language.trim().lowercase()
+                        if (trLang.isNotBlank() && trLang in langTags && trLang !in allowedNonPref) return@filter false
+                        val trMeta = "${tr.title} ${tr.artist}".lowercase()
+                        nonPrefLangRegex.findAll(trMeta).none { it.value.lowercase() !in allowedNonPref }
+                    }
+                }
+                android.util.Log.i("MicaAutoQueue", "seed='${seed.title}' langs=$savedLangLower raw=${rawSimilar.size} strict=${strictFiltered.size} final=${similarTracks.size}")
 
                 val mediaItems = similarTracks.mapNotNull { t ->
                     if (isDuplicateTrack(seed.title, seed.artist, t.title, t.artist)) return@mapNotNull null
