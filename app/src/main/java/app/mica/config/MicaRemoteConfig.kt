@@ -13,6 +13,7 @@ data class MicaConfig(
     val useTextureViewDefault: Boolean = false,
     val enableYtMusicCoverFallback: Boolean = true,
     val extraCompilationPatterns: List<String> = emptyList(),
+    val altInvidiousHosts: List<String> = emptyList(),
     val latestVersionCode: Int = 142,
     val minRequiredVersionCode: Int = 100,
 )
@@ -96,12 +97,23 @@ object MicaRemoteConfig {
             }
         }
 
+        val altHostsArray = json.optJSONArray("altInvidiousHosts")
+        val altHosts = buildList {
+            if (altHostsArray != null) {
+                for (i in 0 until altHostsArray.length()) {
+                    val item = altHostsArray.optString(i).trim().trimEnd('/')
+                    if (item.startsWith("https://")) add(item)
+                }
+            }
+        }
+
         return MicaConfig(
             remoteNetworkCachingMs = json.optInt("remoteNetworkCachingMs", 1800).coerceIn(300, 10_000),
             localFileCachingMs = json.optInt("localFileCachingMs", 300).coerceIn(100, 5_000),
             useTextureViewDefault = json.optBoolean("useTextureViewDefault", false),
             enableYtMusicCoverFallback = json.optBoolean("enableYtMusicCoverFallback", true),
             extraCompilationPatterns = patterns,
+            altInvidiousHosts = altHosts,
             latestVersionCode = json.optInt("latestVersionCode", 142),
             minRequiredVersionCode = json.optInt("minRequiredVersionCode", 100),
         )

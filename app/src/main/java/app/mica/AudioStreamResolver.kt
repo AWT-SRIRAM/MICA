@@ -273,8 +273,8 @@ object AudioStreamResolver {
             null
         }?.let { return@withContext it }
 
-        // Automatic fallback to alternative public music engines (Invidious / Audius)
-        withTimeoutOrNull(4500) {
+        // Automatic fallback to remotely configured alternative music engines (empty by default to avoid dead-host stalls)
+        withTimeoutOrNull(8500) {
             AltMusicEngineClient.resolveAudioStream(title, artist, ytVideoId)?.also {
                 resolutionCache.put(key, it)
             }

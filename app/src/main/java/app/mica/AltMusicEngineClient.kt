@@ -1,6 +1,7 @@
 package app.mica
 
 import android.util.Log
+import app.mica.config.MicaRemoteConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -16,15 +17,12 @@ import java.net.URLEncoder
 object AltMusicEngineClient {
     private const val TAG = "AltMusicEngine"
 
-    private val invidiousHosts = listOf(
-        "https://inv.nadeko.net",
-        "https://invidious.nerdvpn.de",
-        "https://yewtu.be",
-    )
+    private const val ALT_TIMEOUT_MS = 7000
 
-    private const val AUDIUS_DISCOVERY = "https://discoveryprovider.audius.co/v1"
+    private fun activeInvidiousHosts(): List<String> =
+        MicaRemoteConfig.current.altInvidiousHosts.filter { it.startsWith("https://") }
 
-    private fun fetchJson(urlStr: String, timeoutMs: Int = 3500): String? = runCatching {
+    private fun fetchJson(urlStr: String, timeoutMs: Int = ALT_TIMEOUT_MS): String? = runCatching {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             connectTimeout = timeoutMs
             readTimeout = timeoutMs
@@ -32,12 +30,21 @@ object AltMusicEngineClient {
             setRequestProperty("User-Agent", "MICA-Android/1.0")
             setRequestProperty("Accept", "application/json")
         }
-        val code = conn.responseCode
-        if (code in 200..299) {
+        try {
+            val code = conn.responseCode
+            // Fail fast on auth/block responses so we never stall fallback resolution
+            if (code == 401 || code == 403 || code !in 200..299) {
+                Log.w(TAG, "Alt host rejected ($code): $urlStr")
+                return@runCatching null
+            }
+            val contentType = conn.contentType.orEmpty().lowercase()
+            if (contentType.isNotBlank() && !contentType.contains("json")) {
+                Log.w(TAG, "Alt host returned non-JSON ($contentType): $urlStr")
+                return@runCatching null
+            }
             conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } else {
+        } finally {
             conn.disconnect()
-            null
         }
     }.getOrNull()
 
@@ -46,8 +53,9 @@ object AltMusicEngineClient {
         if (cleanQ.isBlank()) return@withContext emptyList()
         val enc = URLEncoder.encode(cleanQ, "UTF-8")
 
-        // 1. Try public Invidious search API
-        for (host in invidiousHosts) {
+        val hosts = activeInvidiousHosts()
+        if (hosts.isEmpty()) return@withContext emptyList()
+        for (host in hosts) {
             val body = fetchJson("$host/api/v1/search?q=$enc&type=video") ?: continue
             val arr = runCatching { JSONArray(body) }.getOrNull() ?: continue
             val out = mutableListOf<YtTrack>()
@@ -73,55 +81,26 @@ object AltMusicEngineClient {
             if (out.isNotEmpty()) return@withContext out
         }
 
-        // 2. Fallback to Audius public discovery API
-        val audiusBody = fetchJson("$AUDIUS_DISCOVERY/tracks/search?query=$enc&app_name=MICA") ?: return@withContext emptyList()
-        val data = runCatching { JSONObject(audiusBody).optJSONArray("data") }.getOrNull() ?: return@withContext emptyList()
-        val out = mutableListOf<YtTrack>()
-        for (i in 0 until minOf(data.length(), limit)) {
-            val obj = data.optJSONObject(i) ?: continue
-            val id = obj.optString("id", "").trim()
-            val title = obj.optString("title", "").trim()
-            val artist = obj.optJSONObject("user")?.optString("name", "")?.trim().orEmpty()
-            if (id.isBlank() || title.isBlank()) continue
-            val artwork = obj.optJSONObject("artwork")
-            val thumb = artwork?.optString("480x480", "")?.ifBlank { artwork.optString("150x150", "") }.orEmpty()
-            out.add(
-                YtTrack(
-                    videoId = "audius_$id",
-                    title = title,
-                    artist = artist.ifBlank { "Audius" },
-                    thumbUrl = thumb,
-                    directStreamUrl = "$AUDIUS_DISCOVERY/tracks/$id/stream?app_name=MICA",
-                )
-            )
-        }
-        out
+        emptyList()
     }
 
     suspend fun resolveAudioStream(title: String, artist: String, videoId: String = ""): ResolvedAudio? = withContext(Dispatchers.IO) {
-        if (videoId.startsWith("audius_")) {
-            val id = videoId.removePrefix("audius_")
-            return@withContext ResolvedAudio(
-                streamUrl = "$AUDIUS_DISCOVERY/tracks/$id/stream?app_name=MICA",
-                sourceQuality = "Audius MP3 Stream",
-                hdThumbUrl = "",
-                userAgent = "MICA-Android/1.0",
-            )
-        }
+        val hosts = activeInvidiousHosts()
+        if (hosts.isEmpty()) return@withContext null
 
         val cleanVid = videoId.takeIf { it.isNotBlank() && !it.startsWith("saavn_") && !it.startsWith("audius_") }.orEmpty()
         val q = "$title $artist".trim()
         val enc = URLEncoder.encode(q, "UTF-8")
 
-        for (host in invidiousHosts) {
+        for (host in hosts) {
             try {
                 val targetVid = cleanVid.ifBlank {
-                    val sBody = fetchJson("$host/api/v1/search?q=$enc&type=video", 3000) ?: ""
+                    val sBody = fetchJson("$host/api/v1/search?q=$enc&type=video", ALT_TIMEOUT_MS) ?: ""
                     runCatching { JSONArray(sBody).optJSONObject(0)?.optString("videoId", "") }.getOrNull().orEmpty()
                 }
                 if (targetVid.isBlank()) continue
 
-                val vBody = fetchJson("$host/api/v1/videos/$targetVid", 3500) ?: continue
+                val vBody = fetchJson("$host/api/v1/videos/$targetVid", ALT_TIMEOUT_MS) ?: continue
                 val vJson = JSONObject(vBody)
                 val adaptive = vJson.optJSONArray("adaptiveFormats")
                 var bestAudioUrl = ""
@@ -151,25 +130,17 @@ object AltMusicEngineClient {
             } catch (_: Exception) {}
         }
 
-        // Last-resort Audius search
-        val audiusMatch = searchTracks(q, limit = 1).firstOrNull { it.directStreamUrl.isNotBlank() }
-        if (audiusMatch != null) {
-            return@withContext ResolvedAudio(
-                streamUrl = audiusMatch.directStreamUrl,
-                sourceQuality = "Audius MP3 Stream",
-                hdThumbUrl = audiusMatch.thumbUrl,
-                userAgent = "MICA-Android/1.0",
-            )
-        }
         null
     }
 
     suspend fun resolveVideoStream(videoId: String): YtResolvedStream? = withContext(Dispatchers.IO) {
+        val hosts = activeInvidiousHosts()
+        if (hosts.isEmpty()) return@withContext null
         val cleanVid = videoId.trim()
         if (cleanVid.isBlank()) return@withContext null
-        for (host in invidiousHosts) {
+        for (host in hosts) {
             try {
-                val vBody = fetchJson("$host/api/v1/videos/$cleanVid", 4000) ?: continue
+                val vBody = fetchJson("$host/api/v1/videos/$cleanVid", ALT_TIMEOUT_MS) ?: continue
                 val vJson = JSONObject(vBody)
                 val vTitle = vJson.optString("title", "").trim()
                 val vAuthor = vJson.optString("author", "").trim()

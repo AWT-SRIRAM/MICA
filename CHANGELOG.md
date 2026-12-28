@@ -2,6 +2,11 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.81
+- Updated the dock bar to the smooth `.58` rounded-rectangle style with the sliding glass lens strictly inside the dock (refraction enabled on Liquid Glass & Light themes only)
+- Fixed Telugu and other-language songs leaking into Tamil auto-queues
+- Removed dead/blocked fallback hosts that slowed down playback retries and made alternative hosts remotely configurable via `config.json`
+
 ## v1.1.0.80
 - New OriginOS 7 liquid glass dock bar with live frosted blur behind the capsule and real optical lens refraction while sliding or holding
 - Upgraded the player seek bar with smooth expand-on-drag liquid flow and glowing glass thumb
