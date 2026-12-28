@@ -2,6 +2,10 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.82
+- Fixed YouTube Music `HTTP 403` playback errors by preferring `ANDROID_VR` / `ANDROID` streams over `IOS`
+- On retry, automatically skips the exact YouTube client (`c=IOS`) that failed instead of retrying the same blocked URL
+
 ## v1.1.0.81
 - Updated the dock bar to the smooth `.58` rounded-rectangle style with the sliding glass lens strictly inside the dock (refraction enabled on Liquid Glass & Light themes only)
 - Fixed Telugu and other-language songs leaking into Tamil auto-queues
