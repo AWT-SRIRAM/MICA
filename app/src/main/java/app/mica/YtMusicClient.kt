@@ -70,23 +70,118 @@ object YtMusicClient {
 
     fun boostThumbResolution(rawUrl: String, videoId: String = ""): String {
         if (rawUrl.isBlank()) {
-            return if (videoId.isNotBlank()) "https://i.ytimg.com/vi/$videoId/hqdefault.jpg" else ""
+            return if (videoId.isNotBlank()) "https://i.ytimg.com/vi/$videoId/maxresdefault.jpg" else ""
         }
         var url = rawUrl
         if (url.contains("googleusercontent.com") || url.contains("ggpht.com")) {
-            url = url.replace(Regex("""=w\d+-h\d+.*"""), "=w800-h800-l90-rj")
-                .replace(Regex("""=s\d+.*"""), "=s800-c")
+            // Force crisp 1:1 square artwork crop for album art rows
+            url = url.replace(Regex("""=w\d+-h\d+.*"""), "=w544-h544-l90-rj")
+                .replace(Regex("""=s\d+.*"""), "=w544-h544-l90-rj")
         }
         if (url.contains("saavncdn.com")) {
             url = url.replace("150x150.jpg", "500x500.jpg")
                 .replace("50x50.jpg", "500x500.jpg")
         }
         if (url.contains("i.ytimg.com") && videoId.isNotBlank()) {
-            if (url.endsWith("default.jpg") && !url.endsWith("hqdefault.jpg") && !url.endsWith("maxresdefault.jpg")) {
-                url = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+            // Prefer 16:9 maxresdefault (no baked-in 4:3 black bars) over default/hqdefault/sddefault
+            if (url.endsWith("/default.jpg") || url.endsWith("/hqdefault.jpg") || url.endsWith("/sddefault.jpg")) {
+                url = "https://i.ytimg.com/vi/$videoId/maxresdefault.jpg"
             }
         }
         return url
+    }
+
+    internal fun isNonSongLeak(title: String, artistOrSubtitle: String, pageType: String = ""): Boolean {
+        if (pageType.contains("PODCAST", ignoreCase = true) || pageType.contains("EPISODE", ignoreCase = true)) {
+            return true
+        }
+        val sub = artistOrSubtitle.trim()
+        if (sub.startsWith("Episode,", ignoreCase = true) ||
+            sub.contains("Episode, ", ignoreCase = true) ||
+            sub.contains("Podcast", ignoreCase = true)
+        ) {
+            return true
+        }
+        val t = title.trim()
+        if (t.contains(Regex("""tamil\s+hits\s+songs\s*\|""", RegexOption.IGNORE_CASE)) ||
+            t.contains(Regex("""\bjukebox\b""", RegexOption.IGNORE_CASE)) ||
+            t.contains(Regex("""\bnon[\s-]?stop\b""", RegexOption.IGNORE_CASE))
+        ) {
+            return true
+        }
+        return false
+    }
+
+    private fun isLyricOrChannelUpload(t: YtTrack): Boolean {
+        val titleLower = t.title.lowercase()
+        val artistLower = t.artist.lowercase()
+        return titleLower.contains("|") ||
+            titleLower.contains("lyric") ||
+            artistLower.contains("musicaspace")
+    }
+
+    private fun canonicalBaseTitleForDedupe(rawTitle: String): String {
+        val beforePipe = rawTitle.substringBefore("|").substringBefore("•")
+        val ascii = beforePipe
+            .replace(Regex("""\([^)]*\)|\[[^\]]*\]"""), " ")
+            .replace(Regex("""[^a-zA-Z0-9\s]"""), " ")
+            .lowercase()
+            .replace(Regex("""\s+"""), "")
+            .trim()
+        return ascii.ifBlank { beforePipe.lowercase().replace(Regex("""\s+"""), "").trim() }
+    }
+
+    private fun primaryArtistKeyForDedupe(rawArtist: String): String {
+        val first = rawArtist
+            .split(",", "&", "•", "feat.", "Feat.", "ft.")
+            .firstOrNull { it.isNotBlank() }
+            ?.trim()
+            .orEmpty()
+        val norm = first.lowercase().replace(Regex("""[^a-z0-9]"""), "")
+        return if (norm in setOf("unknown", "song", "video", "variousartists", "various", "")) "" else norm
+    }
+
+    private fun trackPriorityScore(t: YtTrack): Int {
+        var score = 0
+        val thumb = t.thumbUrl.lowercase()
+        val title = t.title.lowercase()
+        val artist = t.artist.lowercase()
+        if (thumb.contains("googleusercontent.com") || thumb.contains("saavncdn.com")) score += 80
+        else if (thumb.contains("maxresdefault.jpg") || thumb.contains("mqdefault.jpg")) score += 30
+        if (title.contains("lyric") || title.contains("|") || artist.contains("musicaspace")) score -= 45
+        if (artist.contains("episode") || artist.contains("podcast")) score -= 120
+        if (artist.contains("ilaiyaraaja") || artist.contains("rahman") || artist.contains("anirudh") || artist.contains("shweta")) score += 10
+        return score
+    }
+
+    /**
+     * Collapses duplicate uploads of the same song+artist (e.g. multiple Shweta Mohan "Muthumani"
+     * uploads) to 1 highest-priority entry, and drops third-party lyric/channel uploads
+     * (e.g. "Muthumani முத்துமணி | Tamil L..." by Musicaspace) when a cleaner non-lyric entry
+     * with the same canonical base title exists, while keeping distinct clean songs sharing a title
+     * separate (e.g. SPB/S. Janaki "Muthu Mani").
+     */
+    fun dedupeTracksBySongAndArtist(tracks: List<YtTrack>): List<YtTrack> {
+        val bestByKey = LinkedHashMap<String, YtTrack>()
+        for (t in tracks) {
+            if (isNonSongLeak(t.title, t.artist)) continue
+            val baseTitle = canonicalBaseTitleForDedupe(t.title)
+            val primaryArt = primaryArtistKeyForDedupe(t.artist)
+            val key = if (baseTitle.isNotBlank()) "$baseTitle::$primaryArt" else "id:${t.videoId}"
+            val existing = bestByKey[key]
+            if (existing == null || trackPriorityScore(t) > trackPriorityScore(existing)) {
+                bestByKey[key] = t
+            }
+        }
+        val merged = bestByKey.values.toList()
+        val cleanBaseTitles = merged
+            .filterNot { isLyricOrChannelUpload(it) }
+            .map { canonicalBaseTitleForDedupe(it.title) }
+            .filter { it.isNotBlank() }
+            .toSet()
+        return merged.filterNot { t ->
+            isLyricOrChannelUpload(t) && canonicalBaseTitleForDedupe(t.title) in cleanBaseTitles
+        }
     }
 
     fun getPopularArtists(): List<ArtistCard> = listOf(
@@ -444,7 +539,10 @@ object YtMusicClient {
                             }
                             cardThumb = ArtworkSanitizer.resolveUniqueTrackThumb(cardThumb, cardVid, trackTitle = cardTitle)
 
-                            if (cardVid.isNotBlank() && cardTitle.isNotBlank() && seenVids.add(cardVid)) {
+                            if (cardVid.isNotBlank() && cardTitle.isNotBlank() &&
+                                !isNonSongLeak(cardTitle, cardArtist, cardPageType) &&
+                                seenVids.add(cardVid)
+                            ) {
                                 results.add(
                                     YtTrack(
                                         videoId = cardVid,
@@ -592,7 +690,10 @@ object YtMusicClient {
                                 thumbUrl = boostThumbResolution(thumbUrl, vid)
                             }
 
-                            if (vid.isNotBlank() && trackTitle != "Unknown" && seenVids.add(vid)) {
+                            if (vid.isNotBlank() && trackTitle != "Unknown" &&
+                                !isNonSongLeak(trackTitle, artistName) &&
+                                seenVids.add(vid)
+                            ) {
                                 results.add(
                                     YtTrack(
                                         videoId = vid,
@@ -609,10 +710,11 @@ object YtMusicClient {
             }
         } catch (_: Exception) {}
 
-        if (results.isNotEmpty()) {
-            searchCache.put(cleanQuery.lowercase(), results)
+        val deduped = dedupeTracksBySongAndArtist(results)
+        if (deduped.isNotEmpty()) {
+            searchCache.put(cleanQuery.lowercase(), deduped)
         }
-        results
+        deduped
     }
 
     /**

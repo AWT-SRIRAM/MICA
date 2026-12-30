@@ -79,6 +79,61 @@ object OnlineImageCache {
     }
 }
 
+/**
+ * Strips solid dark letterbox / pillarbox bars baked into fallback video thumbnails
+ * before scaling to a uniform 1:1 square row slot. Safe on dark album covers (caps trim at 22%).
+ */
+private fun trimDarkBorders(src: Bitmap): Bitmap {
+    val w = src.width
+    val h = src.height
+    if (w < 32 || h < 32) return src
+
+    fun isSolidDarkLine(isRow: Boolean, fixedIdx: Int): Boolean {
+        val len = if (isRow) w else h
+        val step = (len / 16).coerceAtLeast(1)
+        var sum = 0L
+        var sumSq = 0L
+        var minLum = 255
+        var maxLum = 0
+        var count = 0
+        var i = 0
+        while (i < len) {
+            val px = if (isRow) src.getPixel(i, fixedIdx) else src.getPixel(fixedIdx, i)
+            val lum = (((px shr 16) and 0xFF) * 3 + ((px shr 8) and 0xFF) * 6 + (px and 0xFF)) / 10
+            sum += lum
+            sumSq += lum.toLong() * lum.toLong()
+            if (lum < minLum) minLum = lum
+            if (lum > maxLum) maxLum = lum
+            count++
+            i += step
+        }
+        if (count == 0) return false
+        val mean = sum.toDouble() / count
+        if (mean >= 18.0) return false
+        val variance = (sumSq.toDouble() / count) - (mean * mean)
+        // Low-variance + tight min/max spread protects moody dark square covers from accidental zooming
+        return variance <= 25.0 && (maxLum - minLum) <= 20
+    }
+
+    val maxTrimY = (h * 0.22f).toInt()
+    val maxTrimX = (w * 0.22f).toInt()
+    var top = 0
+    while (top < maxTrimY && isSolidDarkLine(isRow = true, fixedIdx = top)) top++
+    var bottom = h - 1
+    while (bottom > h - 1 - maxTrimY && isSolidDarkLine(isRow = true, fixedIdx = bottom)) bottom--
+    var left = 0
+    while (left < maxTrimX && isSolidDarkLine(isRow = false, fixedIdx = left)) left++
+    var right = w - 1
+    while (right > w - 1 - maxTrimX && isSolidDarkLine(isRow = false, fixedIdx = right)) right--
+
+    // Require at least 4px meaningful bar removal so clean covers stay untouched
+    if (top < 4 && (h - 1 - bottom) < 4 && left < 4 && (w - 1 - right) < 4) return src
+    val newW = (right - left + 1).coerceAtLeast(1)
+    val newH = (bottom - top + 1).coerceAtLeast(1)
+    if (newW < w / 2 || newH < h / 2) return src
+    return runCatching { Bitmap.createBitmap(src, left, top, newW, newH) }.getOrDefault(src)
+}
+
 private fun decodeDownsampledBitmap(bytes: ByteArray, targetPx: Int = 256): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
@@ -90,7 +145,28 @@ private fun decodeDownsampledBitmap(bytes: ByteArray, targetPx: Int = 256): Bitm
         inSampleSize = sample
         inPreferredConfig = Bitmap.Config.RGB_565
     }
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
+    return trimDarkBorders(decoded)
+}
+
+/** Matches currently playing row strictly by unique videoId / directStreamUrl / uri (never title alone). */
+private fun isTrackCurrentlyPlaying(playerState: PlayerState, track: YtTrack): Boolean {
+    if (!playerState.playing) return false
+    val active = playerState.item ?: return false
+    val activeVid = active.sourceVideoId.trim()
+    val trackVid = track.videoId.trim()
+    val activeUri = active.uri.trim()
+    val trackUrl = track.directStreamUrl.trim()
+    if (activeVid.isNotBlank() && trackVid.isNotBlank()) {
+        return activeVid == trackVid
+    }
+    if (trackUrl.isNotBlank() && activeUri.isNotBlank() && activeUri == trackUrl) {
+        return true
+    }
+    if (trackVid.isNotBlank() && activeUri.isNotBlank() && (activeUri == trackVid || activeUri.contains(trackVid))) {
+        return true
+    }
+    return false
 }
 
 @Composable
@@ -106,12 +182,13 @@ fun rememberRemoteBitmap(url: String?): Bitmap? {
                     val trId = url.removePrefix("spotify_track://")
                     SpotifyClient.resolveTrackThumbnail(trId)
                 } else url
-                // Always prefer HD artwork variants (falls back cleanly to 150x150 / hqdefault on 404)
+                // Prefer square 1:1 / border-free 16:9 artwork (avoid 4:3 hqdefault/sddefault black bars)
                 val realUrl = rawUrl
                     ?.replace("_50x50.jpg", "_500x500.jpg")
                     ?.replace("_150x150.jpg", "_500x500.jpg")
-                    ?.replace("/default.jpg", "/hqdefault.jpg")
-                    ?.replace("/mqdefault.jpg", "/hqdefault.jpg")
+                    ?.replace("/default.jpg", "/maxresdefault.jpg")
+                    ?.replace("/hqdefault.jpg", "/maxresdefault.jpg")
+                    ?.replace("/sddefault.jpg", "/maxresdefault.jpg")
 
                 val localFilePath = when {
                     realUrl?.startsWith("file://") == true -> realUrl.removePrefix("file://")
@@ -139,7 +216,7 @@ fun rememberRemoteBitmap(url: String?): Bitmap? {
                         withContext(Dispatchers.Main) { bitmap = cached }
                         return@withContext
                     }
-                    val diskDir = java.io.File(context.cacheDir, "online_thumbs_v2").apply { mkdirs() }
+                    val diskDir = java.io.File(context.cacheDir, "online_thumbs_v3").apply { mkdirs() }
                     val diskFile = java.io.File(diskDir, "${realUrl.hashCode().toUInt()}.img")
                     if (diskFile.exists() && diskFile.length() > 128L) {
                         val diskBmp = runCatching {
@@ -183,9 +260,10 @@ fun rememberRemoteBitmap(url: String?): Bitmap? {
                     if (loaded == null && realUrl.contains("500x500.jpg")) {
                         loaded = fetchBitmap(realUrl.replace("500x500.jpg", "150x150.jpg"))
                     }
-                    // If YouTube maxresdefault fails, fallback to hqdefault
+                    // If YouTube maxresdefault fails, fallback to mqdefault (16:9, no 4:3 black bars) before hqdefault
                     if (loaded == null && realUrl.contains("maxresdefault.jpg")) {
-                        loaded = fetchBitmap(realUrl.replace("maxresdefault.jpg", "hqdefault.jpg"))
+                        loaded = fetchBitmap(realUrl.replace("maxresdefault.jpg", "mqdefault.jpg"))
+                            ?: fetchBitmap(realUrl.replace("maxresdefault.jpg", "hqdefault.jpg"))
                     }
 
                     if (loaded != null) {
@@ -231,8 +309,16 @@ fun OnlineMusicScreen(
         val saved = Store.prefs(context).getStringSet("online_languages_v1", setOf("Tamil")) ?: setOf("Tamil")
         mutableStateOf(saved)
     }
-    var searchResults by remember { mutableStateOf<List<YtTrack>>(SessionFeedStore.get(activity.savedOnlineCategory, selectedLanguages) ?: FeedCacheManager.cachedTopHits.value.ifEmpty { FeedCacheManager.defaultCuratedHits() }.let { FeedCacheManager.run { it.deduplicated() } }) }
-    var homeQuickPicks by remember { mutableStateOf<List<YtTrack>>(SessionFeedStore.get("Home", selectedLanguages) ?: FeedCacheManager.cachedTopHits.value.ifEmpty { FeedCacheManager.defaultCuratedHits() }.let { FeedCacheManager.run { it.deduplicated() } }) }
+    var searchResults by remember {
+        val raw = SessionFeedStore.get(activity.savedOnlineCategory, selectedLanguages)
+            ?: FeedCacheManager.cachedTopHits.value.ifEmpty { FeedCacheManager.defaultCuratedHits() }.let { FeedCacheManager.run { it.deduplicated() } }
+        mutableStateOf(YtMusicClient.dedupeTracksBySongAndArtist(raw))
+    }
+    var homeQuickPicks by remember {
+        val raw = SessionFeedStore.get("Home", selectedLanguages)
+            ?: FeedCacheManager.cachedTopHits.value.ifEmpty { FeedCacheManager.defaultCuratedHits() }.let { FeedCacheManager.run { it.deduplicated() } }
+        mutableStateOf(YtMusicClient.dedupeTracksBySongAndArtist(raw))
+    }
     var activeCategory by rememberSaveable { mutableStateOf(activity.savedOnlineCategory) }
     LaunchedEffect(activeCategory) { activity.savedOnlineCategory = activeCategory }
 
@@ -738,9 +824,9 @@ fun OnlineMusicScreen(
                 }
 
                 var results = if (userInitiated) {
-                    combined.distinctBy { it.videoId }
+                    YtMusicClient.dedupeTracksBySongAndArtist(combined.distinctBy { it.videoId })
                 } else {
-                    FeedCacheManager.run { combined.deduplicated() }
+                    YtMusicClient.dedupeTracksBySongAndArtist(FeedCacheManager.run { combined.deduplicated() })
                 }
                 val desiredCount = if (activeCategory == "Top Hits" || activeCategory == "#trending") 50 else 25
                 // Show fast first batch immediately so chips never stall waiting for top-up pages
@@ -815,21 +901,21 @@ fun OnlineMusicScreen(
                         extra += clean.filter { YtMusicClient.isPreferredLanguageTrack(it, primaryLang) }
                         unfilteredFallback += clean
                     }
-                    var merged = FeedCacheManager.run { extra.deduplicated() }
+                    var merged = YtMusicClient.dedupeTracksBySongAndArtist(FeedCacheManager.run { extra.deduplicated() })
                     // Backfill remaining slots for Top 50 so chart never stops at 19-27 songs
                     if (merged.size < desiredCount && unfilteredFallback.isNotEmpty()) {
-                        merged = FeedCacheManager.run { (merged + unfilteredFallback).deduplicated() }
+                        merged = YtMusicClient.dedupeTracksBySongAndArtist(FeedCacheManager.run { (merged + unfilteredFallback).deduplicated() })
                     }
                     if (merged.size < desiredCount && desiredCount >= 50) {
                         val curated = FeedCacheManager.cachedTopHits.value + FeedCacheManager.defaultCuratedHits()
-                        merged = FeedCacheManager.run { (merged + curated).deduplicated() }
+                        merged = YtMusicClient.dedupeTracksBySongAndArtist(FeedCacheManager.run { (merged + curated).deduplicated() })
                     }
                     results = merged.take(desiredCount)
                 }
                 if (results.isEmpty()) {
                     val altHits = runCatching { AltMusicEngineClient.searchTracks(q) }.getOrDefault(emptyList())
                     if (altHits.isNotEmpty()) {
-                        results = FeedCacheManager.run { altHits.deduplicated() }
+                        results = YtMusicClient.dedupeTracksBySongAndArtist(FeedCacheManager.run { altHits.deduplicated() })
                     }
                 }
                 if (results.isEmpty() && userInitiated) {
@@ -852,7 +938,7 @@ fun OnlineMusicScreen(
                             }
                         }.getOrDefault(emptyList())
                             .filter { tr -> selectedLanguages.any { lang -> YtMusicClient.isPreferredLanguageTrack(tr, lang) } }
-                        results = FeedCacheManager.run { (recJio + recYt).deduplicated() }
+                        results = YtMusicClient.dedupeTracksBySongAndArtist(FeedCacheManager.run { (recJio + recYt).deduplicated() })
                     }
                 }
                 if (results.isNotEmpty()) {
@@ -888,8 +974,9 @@ fun OnlineMusicScreen(
         if (!forceRefresh && cat != "Playlists") {
             val sessionCached = SessionFeedStore.get(cat, selectedLanguages)
             if (sessionCached != null && sessionCached.isNotEmpty()) {
-                searchResults = sessionCached
-                if (cat == "Home") homeQuickPicks = sessionCached
+                val cleanCached = YtMusicClient.dedupeTracksBySongAndArtist(sessionCached)
+                searchResults = cleanCached
+                if (cat == "Home") homeQuickPicks = cleanCached
                 isSearching = false
                 return
             }
@@ -1034,7 +1121,7 @@ fun OnlineMusicScreen(
         }
         val cached = if (!forceRefresh) OnlineMusicCache.get(context, cacheKey) else null
         if (cached != null && cached.isNotEmpty()) {
-            val deduped = FeedCacheManager.run { cached.deduplicated() }
+            val deduped = YtMusicClient.dedupeTracksBySongAndArtist(FeedCacheManager.run { cached.deduplicated() })
             searchResults = deduped
             SessionFeedStore.put(cat, selectedLanguages, deduped)
             if (cat == "Home") homeQuickPicks = deduped
@@ -1082,8 +1169,9 @@ fun OnlineMusicScreen(
         if (existing == null || existing.isEmpty()) {
             loadCategoryTracks(activeCategory)
         } else {
-            searchResults = existing
-            if (activeCategory == "Home") homeQuickPicks = existing
+            val cleanExisting = YtMusicClient.dedupeTracksBySongAndArtist(existing)
+            searchResults = cleanExisting
+            if (activeCategory == "Home") homeQuickPicks = cleanExisting
         }
     }
 
@@ -1636,9 +1724,12 @@ fun OnlineMusicScreen(
             }
         }
 
+        // Extra bottom clearance when mini-player sits above the dock bar so bottom rows scroll fully clear
+        val effectiveBottomPadding = if (playerState.item != null) bottomPadding + 84.dp else bottomPadding + 16.dp
+
         // Loading or Results
         if (isSearching && searchResults.isEmpty() && searchedPlaylists.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(bottom = bottomPadding), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().padding(bottom = effectiveBottomPadding), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator(
                         color = palette.accent,
@@ -1656,7 +1747,7 @@ fun OnlineMusicScreen(
         } else {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = bottomPadding),
+                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = effectiveBottomPadding),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (selectedPlaylist != null) {
@@ -1815,7 +1906,7 @@ fun OnlineMusicScreen(
                     } else {
                         items(playlistTracks, key = { it.videoId }, contentType = { "track_row" }) { track ->
                             val dlProgress = activeDownloads[track.videoId]
-                            val isPlaying = playerState.playing && playerState.item?.title == track.title
+                            val isPlaying = isTrackCurrentlyPlaying(playerState, track)
                             OnlineTrackRow(
                                 track = track,
                                 palette = palette,
@@ -1863,6 +1954,7 @@ fun OnlineMusicScreen(
                             Box(
                                 Modifier
                                     .size(60.dp)
+                                    .aspectRatio(1f)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(if (palette.isLight) Color(0xFFE0F2FE) else Color(0xFF222B38)),
                                 contentAlignment = Alignment.Center
@@ -1947,7 +2039,7 @@ fun OnlineMusicScreen(
                     itemsIndexed(searchResults, key = { idx, trk -> "top_chart_${idx}_${trk.videoId}" }) { index, track ->
                         val rank = index + 1
                         val dlProgress = activeDownloads[track.videoId]
-                        val isPlaying = playerState.playing && playerState.item?.title == track.title
+                        val isPlaying = isTrackCurrentlyPlaying(playerState, track)
                         val rankColor = when (rank) {
                             1 -> Color(0xFFFFD700) // Gold
                             2 -> Color(0xFFC0C0C0) // Silver
@@ -2000,10 +2092,12 @@ fun OnlineMusicScreen(
                         }
                     }
 
-                    val topPicks = homeQuickPicks.take(8)
+                    val topPicks = remember(homeQuickPicks) {
+                        YtMusicClient.dedupeTracksBySongAndArtist(homeQuickPicks).take(8)
+                    }
                     items(topPicks, key = { "pick_${it.videoId}" }, contentType = { "track_row" }) { track ->
                         val dlProgress = activeDownloads[track.videoId]
-                        val isPlaying = playerState.playing && playerState.item?.title == track.title
+                        val isPlaying = isTrackCurrentlyPlaying(playerState, track)
                         OnlineTrackRow(
                             track = track,
                             palette = palette,
@@ -2164,7 +2258,7 @@ fun OnlineMusicScreen(
                     val remaining = searchResults.drop(8)
                     items(remaining, key = { it.videoId }, contentType = { "track_row" }) { track ->
                         val dlProgress = activeDownloads[track.videoId]
-                        val isPlaying = playerState.playing && playerState.item?.title == track.title
+                        val isPlaying = isTrackCurrentlyPlaying(playerState, track)
                         OnlineTrackRow(
                             track = track,
                             palette = palette,
@@ -2288,7 +2382,7 @@ fun OnlineMusicScreen(
                     }
                     items(searchResults, key = { it.videoId }, contentType = { "track_row" }) { track ->
                         val dlProgress = activeDownloads[track.videoId]
-                        val isPlaying = playerState.playing && playerState.item?.title == track.title
+                        val isPlaying = isTrackCurrentlyPlaying(playerState, track)
                         OnlineTrackRow(
                             track = track,
                             palette = palette,
@@ -2539,6 +2633,7 @@ private fun OnlineTrackRow(
         Box(
             Modifier
                 .size(54.dp)
+                .aspectRatio(1f)
                 .clip(RoundedCornerShape(12.dp))
                 .background(if (palette.isLight) Color(0xFFE0F2FE) else Color(0xFF222B38)),
             contentAlignment = Alignment.Center
