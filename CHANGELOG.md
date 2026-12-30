@@ -2,6 +2,14 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
+## v1.1.0.83
+- Added on-device YouTube Opus (`itag=251`) extraction with dubbed-track filtering
+- Removed EQ and compressor from the Media3 music engine for cleaner, attenuation-only `-14 LUFS` playback
+- Added Audio Source selector (`Auto`, `YT Opus`, `Saavn 320k`) and Auto Volume Leveling toggle in Settings
+- Fixed Track Info showing wrong formats for song titles containing dots (like *O.M: Operation Mole*)
+- Fully removed YouTube `IOS` client from LibVLC stream resolution to stop `HTTP 403` loops (*Mutta Kalakki*, *Muththa Mazhai*, and other tracks)
+- Added *Top Tamil Hits* to the cover collage filter
+
 ## v1.1.0.82
 - Fixed YouTube Music `HTTP 403` playback errors by preferring `ANDROID_VR` / `ANDROID` streams over `IOS`
 - On retry, automatically skips the exact YouTube client (`c=IOS`) that failed instead of retrying the same blocked URL
