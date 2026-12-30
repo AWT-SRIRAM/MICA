@@ -1,8 +1,9 @@
 package app.mica
 
 import android.content.Context
-import android.media.audiofx.DynamicsProcessing
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -11,29 +12,49 @@ import androidx.media3.common.MediaItem as Media3Item
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import kotlin.math.abs
+import kotlin.math.log10
+import kotlin.math.pow
 
 /**
- * Dedicated Phase 5/6 music playback engine running alongside LibVLC.
- * - Lossy streams (AAC/Opus): 32-bit float PCM -> DynamicsProcessing
- *   (InputGain -> 3-Band Pre-EQ -> -1.5 dB Limiter)
- * - Lossless masters (FLAC/ALAC/WAV/RAW): automatic DSP bypass + Android 14+
- *   USB-C DAC MIXER_BEHAVIOR_BIT_PERFECT when supported.
+ * Clean zero-grain music playback engine (ExoPlayer).
+ * - Zero DynamicsProcessing, zero 3-band EQ, zero compressor, zero LoudnessEnhancer.
+ * - Attenuation-only -14 LUFS leveling via player.volume = (duckMultiplier * gainSafe).coerceIn(0f, 1f)
+ *   with a 30 ms ramp only when the gain jump exceeds 3 dB.
+ * - Lossless masters (FLAC/ALAC/WAV/RAW): automatic Android 14+ USB-C DAC
+ *   MIXER_BEHAVIOR_BIT_PERFECT when supported via BitPerfectAudioController.
  */
 @OptIn(UnstableApi::class)
 class MicaMedia3MusicEngine(private val context: Context) {
 
     companion object {
         private const val TAG = "MicaMedia3MusicEngine"
+        private const val DEFAULT_WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        private const val RAMP_DURATION_MS = 30L
+        private const val RAMP_THRESHOLD_DB = 3.0f
     }
 
     private val bitPerfect = BitPerfectAudioController(context)
-    private var dynamicsProcessing: DynamicsProcessing? = null
-    private var currentLoudnessDb: Float = 0.0f
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var rampRunnable: Runnable? = null
+
+    private var normalizationEnabled: Boolean = true
+    private var currentGainSafe: Float = 1.0f
+    private var duckMultiplier: Float = 1.0f
     private var isLosslessBypassActive: Boolean = false
+    private var activeUserAgent: String = DEFAULT_WEB_UA
+
+    private val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+        .setUserAgent(DEFAULT_WEB_UA)
+        .setConnectTimeoutMs(8_000)
+        .setReadTimeoutMs(10_000)
+        .setAllowCrossProtocolRedirects(true)
 
     private val renderersFactory = object : DefaultRenderersFactory(context) {
         override fun buildAudioSink(
@@ -50,6 +71,7 @@ class MicaMedia3MusicEngine(private val context: Context) {
     }
 
     val player: ExoPlayer = ExoPlayer.Builder(context, renderersFactory)
+        .setMediaSourceFactory(DefaultMediaSourceFactory(httpDataSourceFactory))
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -62,16 +84,84 @@ class MicaMedia3MusicEngine(private val context: Context) {
 
     init {
         player.addListener(object : Player.Listener {
-            override fun onAudioSessionIdChanged(audioSessionId: Int) {
-                if (audioSessionId != C.AUDIO_SESSION_ID_UNSET && !isLosslessBypassActive) {
-                    attachDynamicsProcessing(audioSessionId, currentLoudnessDb)
-                }
-            }
-
             override fun onTracksChanged(tracks: Tracks) {
                 inspectFormatForLosslessBypass(tracks)
             }
         })
+    }
+
+    /** Attenuation-only gain multiplier for -14 LUFS target (zero boost when peak unknown). */
+    private fun computeSafeGain(loudnessDb: Float?, peak: Float? = null): Float {
+        if (!normalizationEnabled) return 1.0f
+        val deltaDb = if (loudnessDb != null && loudnessDb.isFinite()) -loudnessDb else -1.5f
+        val raw = 10.0.pow(deltaDb / 20.0).toFloat()
+        return if (peak != null && peak > 0f) {
+            minOf(raw, 0.98f / peak, 1.5f)
+        } else {
+            minOf(raw, 1.0f)
+        }.coerceIn(0.05f, 1.0f)
+    }
+
+    fun setNormalizationEnabled(enabled: Boolean) {
+        normalizationEnabled = enabled
+        applyVolume(if (enabled) currentGainSafe else 1.0f)
+    }
+
+    fun setDuckMultiplier(multiplier: Float) {
+        duckMultiplier = multiplier.coerceIn(0f, 1f)
+        applyVolume(currentGainSafe, immediate = true)
+    }
+
+    private fun applyVolume(targetGainSafe: Float, immediate: Boolean = false) {
+        val targetVol = (duckMultiplier * targetGainSafe).coerceIn(0f, 1f)
+        val currentVol = player.volume.coerceIn(0.0001f, 1f)
+        rampRunnable?.let { mainHandler.removeCallbacks(it) }
+        rampRunnable = null
+
+        val jumpDb = if (targetVol > 0.0001f) {
+            abs(20.0 * log10((targetVol / currentVol).toDouble())).toFloat()
+        } else {
+            0f
+        }
+
+        if (immediate || jumpDb <= RAMP_THRESHOLD_DB) {
+            player.volume = targetVol
+            return
+        }
+
+        val startVol = player.volume
+        val startTime = System.currentTimeMillis()
+        val runnable = object : Runnable {
+            override fun run() {
+                val t = ((System.currentTimeMillis() - startTime).toFloat() / RAMP_DURATION_MS).coerceIn(0f, 1f)
+                player.volume = (startVol + (targetVol - startVol) * t).coerceIn(0f, 1f)
+                if (t < 1f) {
+                    mainHandler.postDelayed(this, 8L)
+                } else {
+                    rampRunnable = null
+                }
+            }
+        }
+        rampRunnable = runnable
+        mainHandler.post(runnable)
+    }
+
+    private fun applyHeadersForStream(streamUrl: String, userAgent: String) {
+        val ua = userAgent.ifBlank { DEFAULT_WEB_UA }
+        activeUserAgent = ua
+        httpDataSourceFactory.setUserAgent(ua)
+        val headers = when {
+            streamUrl.contains("googlevideo", ignoreCase = true) ||
+                streamUrl.contains("youtube", ignoreCase = true) -> mapOf(
+                "Referer" to "https://music.youtube.com/",
+                "Origin" to "https://music.youtube.com",
+            )
+            streamUrl.contains("saavn", ignoreCase = true) -> mapOf(
+                "Referer" to "https://www.jiosaavn.com/",
+            )
+            else -> emptyMap()
+        }
+        httpDataSourceFactory.setDefaultRequestProperties(headers)
     }
 
     private fun inspectFormatForLosslessBypass(tracks: Tracks) {
@@ -82,92 +172,42 @@ class MicaMedia3MusicEngine(private val context: Context) {
 
         if (isLossless) {
             isLosslessBypassActive = true
-            runCatching { dynamicsProcessing?.enabled = false }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && format != null && format.sampleRate > 0) {
                 val enabled = bitPerfect.enableBitPerfectUsbIfAvailable(format.sampleRate)
-                Log.i(TAG, "Lossless DSP bypass active (${format.sampleMimeType}, ${format.sampleRate} Hz, usbBitPerfect=$enabled)")
-            } else {
-                Log.i(TAG, "Lossless DSP bypass active (${format?.sampleMimeType})")
+                Log.i(TAG, "Lossless bit-perfect path (${format.sampleMimeType}, ${format.sampleRate} Hz, usbBitPerfect=$enabled)")
             }
         } else {
             isLosslessBypassActive = false
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 bitPerfect.clearBitPerfectPreference()
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                val sessionId = player.audioSessionId
-                if (sessionId != C.AUDIO_SESSION_ID_UNSET) {
-                    if (dynamicsProcessing == null) {
-                        attachDynamicsProcessing(sessionId, currentLoudnessDb)
-                    } else {
-                        runCatching {
-                            dynamicsProcessing?.setInputGainAllChannelsTo((-currentLoudnessDb - 2.0f).coerceIn(-12.0f, 6.0f))
-                            dynamicsProcessing?.enabled = true
-                        }
-                    }
-                }
-            }
         }
     }
 
-    private fun attachDynamicsProcessing(sessionId: Int, lufsDb: Float) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
-        runCatching {
-            dynamicsProcessing?.release()
-            val config = DynamicsProcessing.Config.Builder(
-                DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-                2,
-                true, 3,
-                false, 0,
-                false, 0,
-                true,
-            ).build()
-
-            dynamicsProcessing = DynamicsProcessing(0, sessionId, config).apply {
-                // 1. -14 LUFS Normalization + -2.0 dB headroom
-                setInputGainAllChannelsTo((-lufsDb - 2.0f).coerceIn(-12.0f, 6.0f))
-
-                // 2. 3-Band Mastering Pre-EQ (matching Mica Web Phase 3A)
-                val preEq = DynamicsProcessing.Eq(true, true, 3).apply {
-                    getBand(0).apply { isEnabled = true; cutoffFrequency = 80f; gain = 2.0f }
-                    getBand(1).apply { isEnabled = true; cutoffFrequency = 300f; gain = -1.2f }
-                    getBand(2).apply { isEnabled = true; cutoffFrequency = 10500f; gain = 1.5f }
-                }
-                setPreEqAllChannelsTo(preEq)
-
-                // 3. True-Peak Safety Limiter (-1.5 dB, 20:1, 2 ms attack, 150 ms release)
-                val limiter = DynamicsProcessing.Limiter(
-                    true, true, 0,
-                    2.0f,
-                    150.0f,
-                    20.0f,
-                    -1.5f,
-                    0.0f,
-                )
-                setLimiterAllChannelsTo(limiter)
-                enabled = true
-            }
-            Log.i(TAG, "Attached DynamicsProcessing on session=$sessionId (loudnessDb=$lufsDb)")
-        }.onFailure { err ->
-            Log.w(TAG, "DynamicsProcessing unavailable on session=$sessionId", err)
-        }
-    }
-
-    fun playTrack(streamUrl: String, trackLoudnessDb: Float = 0.0f) {
-        currentLoudnessDb = trackLoudnessDb
-        if (!isLosslessBypassActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            runCatching {
-                dynamicsProcessing?.setInputGainAllChannelsTo((-trackLoudnessDb - 2.0f).coerceIn(-12.0f, 6.0f))
-            }
-        }
+    fun playTrack(
+        streamUrl: String,
+        trackLoudnessDb: Float? = null,
+        trackPeak: Float? = null,
+        userAgent: String = DEFAULT_WEB_UA,
+    ) {
+        applyHeadersForStream(streamUrl, userAgent)
+        currentGainSafe = computeSafeGain(trackLoudnessDb, trackPeak)
+        applyVolume(currentGainSafe)
         player.setMediaItem(Media3Item.fromUri(streamUrl))
         player.prepare()
         player.play()
     }
 
-    /** Queue next track immediately for sample-accurate gapless transitions */
-    fun queueNextGapless(nextStreamUrl: String) {
-        player.addMediaItem(Media3Item.fromUri(nextStreamUrl))
+    /** Queue or replace next track in-place without calling prepare() for native gapless transitions. */
+    fun queueNextGapless(nextStreamUrl: String, userAgent: String = activeUserAgent) {
+        applyHeadersForStream(nextStreamUrl, userAgent)
+        val item = Media3Item.fromUri(nextStreamUrl)
+        val nextIndex = player.currentMediaItemIndex + 1
+        if (nextIndex < player.mediaItemCount) {
+            player.replaceMediaItem(nextIndex, item)
+        } else {
+            player.addMediaItem(item)
+        }
     }
 
     fun pause() {
@@ -183,15 +223,17 @@ class MicaMedia3MusicEngine(private val context: Context) {
     }
 
     fun stop() {
+        rampRunnable?.let { mainHandler.removeCallbacks(it) }
+        rampRunnable = null
         player.stop()
     }
 
     fun release() {
+        rampRunnable?.let { mainHandler.removeCallbacks(it) }
+        rampRunnable = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             bitPerfect.clearBitPerfectPreference()
         }
-        runCatching { dynamicsProcessing?.release() }
-        dynamicsProcessing = null
         player.release()
     }
 }

@@ -1400,10 +1400,11 @@ fun MusicPlayerScreen(
         "Information" -> PlayerSidePanel("Track Info", { panel = null }) {
             val info = remember(item.uri, state.duration, state.audioTracks.size) { service.currentMediaDetailedInfo() }
             val bitrateVal = when {
-                (info?.overallBitrateKbps ?: 0) > 0 -> "${info?.overallBitrateKbps} kbps"
-                item.uri.contains("_320.mp4") || item.uri.contains("saavn") -> "320 kbps (High Fidelity)"
-                item.uri.contains("googlevideo") -> "160 kbps Opus (Studio Audio)"
-                else -> "320 kbps High Fidelity"
+                item.uri.contains(".flac", true) -> "FLAC Lossless"
+                item.uri.contains("saavn", true) || item.uri.contains("_320.mp4", true) -> "AAC • 320 kbps (JioSaavn)"
+                item.uri.contains("itag=251", true) || item.uri.contains("googlevideo", true) -> "Opus • ~160 kbps (YT Music)"
+                (info?.overallBitrateKbps ?: 0) > 0 -> "${info?.format?.ifBlank { "Audio" } ?: "Audio"} • ${info?.overallBitrateKbps} kbps"
+                else -> "${info?.format?.ifBlank { "AAC / M4A" } ?: "AAC / M4A"} • Streaming"
             }
             if (artist.isNotBlank() && artist != "Unknown Artist") {
                 Box(

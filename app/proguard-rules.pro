@@ -29,6 +29,28 @@
 -keep class app.mica.MicaQuickPlayTileService { *; }
 -keep class app.mica.MicaMedia3MusicEngine { *; }
 -keep class app.mica.BitPerfectAudioController { *; }
+-keep class app.mica.NewPipeAudioClient { *; }
+
+# Keep NewPipeExtractor (Rhino JS deobfuscation + protobuf + OkHttp)
+-keep class org.schabi.newpipe.extractor.** { *; }
+-keep class org.mozilla.javascript.** { *; }
+-keep class org.mozilla.classfile.ClassFileWriter
+-keep class com.google.protobuf.** { *; }
+-keep class org.ocpsoft.prettytime.i18n.** { *; }
+-dontwarn org.mozilla.javascript.**
+-dontwarn org.mozilla.classfile.**
+-dontwarn javax.script.**
+-dontwarn java.beans.**
+-dontwarn jdk.dynalink.**
+-dontwarn com.google.re2j.**
+-dontwarn org.jspecify.**
+-dontwarn javax.annotation.**
+-dontwarn edu.umd.cs.findbugs.annotations.**
+-dontwarn org.jsoup.**
+-dontwarn okhttp3.internal.platform.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
 -keep class app.mica.MicaMusicWidgetProvider { *; }
 -keep class app.mica.widget.** { *; }
 -keep class app.mica.config.** { *; }

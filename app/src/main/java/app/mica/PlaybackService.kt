@@ -2944,7 +2944,17 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 else -> "None"
             }
             val location = localFile?.parentFile?.absolutePath ?: current.folder.ifBlank { "Storage" }
-            val ext = PlaybackRules.containerExtensionHint(localFile?.name ?: current.title, null)
+            val ext = if (localFile != null) {
+                PlaybackRules.containerExtensionHint(localFile.name, null)
+            } else {
+                when {
+                    current.uri.contains("itag=251", true) || current.uri.contains(".opus", true) || current.uri.contains(".webm", true) -> "OPUS"
+                    current.uri.contains(".flac", true) -> "FLAC"
+                    current.uri.contains(".mp3", true) -> "MP3"
+                    current.uri.contains("saavn", true) || current.uri.contains(".m4a", true) || current.uri.contains(".mp4", true) -> "M4A"
+                    else -> null
+                }
+            }
             Library.buildDetailedInfo(
                 item = current,
                 location = location,

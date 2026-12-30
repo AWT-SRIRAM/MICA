@@ -4853,6 +4853,71 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                                 TextButton(onClick = { showFavSubLangs = true }) { Text("Choose", color = palette.accent) }
                             }
                             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.divider)
+                            val currentAudioSource = remember(epoch) {
+                                AudioSourceMode.fromPref(Store.prefs(activity).getString("audio_source_mode", "auto"))
+                            }
+                            val volumeLevelingOn = remember(epoch) {
+                                Store.prefs(activity).getBoolean("audio_volume_leveling", true)
+                            }
+                            Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                                Text("Audio Source", color = palette.textPrimary, fontSize = 14.5.sp)
+                                Text(
+                                    currentAudioSource.label,
+                                    color = palette.accentSecondary,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(top = 1.dp, bottom = 6.dp),
+                                )
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    AudioSourceMode.entries.forEach { mode ->
+                                        val selected = mode == currentAudioSource
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = {
+                                                Store.prefs(activity).edit().putString("audio_source_mode", mode.prefValue).apply()
+                                                AudioStreamResolver.clearCache()
+                                                epoch++
+                                                onSettingsChanged()
+                                            },
+                                            label = {
+                                                Text(
+                                                    when (mode) {
+                                                        AudioSourceMode.AUTO -> "Auto"
+                                                        AudioSourceMode.YT_OPUS -> "YT Opus"
+                                                        AudioSourceMode.JIOSAAVN -> "Saavn 320k"
+                                                    },
+                                                    fontSize = 11.5.sp,
+                                                    maxLines = 1,
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                                    Text("Auto Volume Leveling", color = palette.textPrimary, fontSize = 14.5.sp)
+                                    Text(
+                                        if (volumeLevelingOn) "ON (-14 LUFS attenuation-only, zero compressor)" else "OFF (unity gain, untouched dynamics)",
+                                        color = palette.textSecondary,
+                                        fontSize = 12.sp,
+                                    )
+                                }
+                                Switch(
+                                    checked = volumeLevelingOn,
+                                    onCheckedChange = { enabled ->
+                                        Store.prefs(activity).edit().putBoolean("audio_volume_leveling", enabled).apply()
+                                        epoch++
+                                        onSettingsChanged()
+                                    },
+                                )
+                            }
+                            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.divider)
                             Row(
                                 Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
