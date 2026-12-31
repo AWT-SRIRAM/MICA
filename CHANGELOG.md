@@ -3,9 +3,14 @@
 Simple, easy-to-read release notes for every MICA update.
 
 ## v1.2.0.1
+- Online music now plays through the clean Media3 audio engine (zero EQ/compressor, attenuation-only `-14 LUFS` leveling, and gapless next-track preloading)
+- Videos, local files, HLS streams, and live radio stay on LibVLC with automatic single-engine handoff
+- Switching Audio Source keeps your pause state, and expired preloaded URLs retry once automatically after Wi-Fi/4G switches
 - Added on-device YouTube Opus (`itag=251`) extraction with dubbed-track filtering
-- Removed EQ and compressor from the Media3 music engine for cleaner, attenuation-only `-14 LUFS` playback
 - Added Audio Source selector (`Auto`, `YT Opus`, `Saavn 320k`) and Auto Volume Leveling toggle in Settings
+- Fixed duplicate songs, podcast/lyric-video leaks, and compilation covers in Search and Home feeds
+- Aligned song thumbnails into uniform `1:1` squares without cropping dark covers, and fixed duplicate playing highlights
+- Added extra bottom scroll space so Home sections clear the mini-player and dock bar
 - Fixed Track Info showing wrong formats for song titles containing dots (like *O.M: Operation Mole*)
 - Fully removed YouTube `IOS` client from LibVLC stream resolution to stop `HTTP 403` loops (*Mutta Kalakki*, *Muththa Mazhai*, and other tracks)
 - Added *Top Tamil Hits* to the cover collage filter
