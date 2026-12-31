@@ -2,7 +2,7 @@
 
 Simple, easy-to-read release notes for every MICA update.
 
-## v1.1.0.83
+## v1.2.0.1
 - Added on-device YouTube Opus (`itag=251`) extraction with dubbed-track filtering
 - Removed EQ and compressor from the Media3 music engine for cleaner, attenuation-only `-14 LUFS` playback
 - Added Audio Source selector (`Auto`, `YT Opus`, `Saavn 320k`) and Auto Volume Leveling toggle in Settings
