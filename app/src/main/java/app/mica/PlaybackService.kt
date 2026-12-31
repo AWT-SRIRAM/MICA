@@ -2965,7 +2965,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 durationMs = state.value.duration.takeIf { it > 0 } ?: current.duration,
                 width = state.value.videoWidth.takeIf { it > 0 } ?: current.width,
                 height = state.value.videoHeight.takeIf { it > 0 } ?: current.height,
-                extHint = ext,
+                extHint = ext.orEmpty(),
                 subtitleSummary = subStatus,
             )
         } finally {

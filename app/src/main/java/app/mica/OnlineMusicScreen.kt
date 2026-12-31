@@ -1726,6 +1726,9 @@ fun OnlineMusicScreen(
 
         // Extra bottom clearance when mini-player sits above the dock bar so bottom rows scroll fully clear
         val effectiveBottomPadding = if (playerState.item != null) bottomPadding + 84.dp else bottomPadding + 16.dp
+        val homeTopPicks = remember(homeQuickPicks) {
+            YtMusicClient.dedupeTracksBySongAndArtist(homeQuickPicks).take(8)
+        }
 
         // Loading or Results
         if (isSearching && searchResults.isEmpty() && searchedPlaylists.isEmpty()) {
@@ -2092,10 +2095,7 @@ fun OnlineMusicScreen(
                         }
                     }
 
-                    val topPicks = remember(homeQuickPicks) {
-                        YtMusicClient.dedupeTracksBySongAndArtist(homeQuickPicks).take(8)
-                    }
-                    items(topPicks, key = { "pick_${it.videoId}" }, contentType = { "track_row" }) { track ->
+                    items(homeTopPicks, key = { "pick_${it.videoId}" }, contentType = { "track_row" }) { track ->
                         val dlProgress = activeDownloads[track.videoId]
                         val isPlaying = isTrackCurrentlyPlaying(playerState, track)
                         OnlineTrackRow(
