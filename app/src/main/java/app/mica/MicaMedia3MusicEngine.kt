@@ -9,15 +9,18 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem as Media3Item
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.pow
@@ -25,36 +28,60 @@ import kotlin.math.pow
 /**
  * Clean zero-grain music playback engine (ExoPlayer).
  * - Zero DynamicsProcessing, zero 3-band EQ, zero compressor, zero LoudnessEnhancer.
- * - Attenuation-only -14 LUFS leveling via player.volume = (duckMultiplier * gainSafe).coerceIn(0f, 1f)
+ * - Attenuation-only -14 LUFS leveling via player.volume = (duckMultiplier * gainSafe * sleepFade).coerceIn(0f, 1f)
  *   with a 30 ms ramp only when the gain jump exceeds 3 dB.
+ * - Per-item isolated HTTP headers so a preloaded YouTube track never overwrites a JioSaavn track's Referer/UA.
  * - Lossless masters (FLAC/ALAC/WAV/RAW): automatic Android 14+ USB-C DAC
  *   MIXER_BEHAVIOR_BIT_PERFECT when supported via BitPerfectAudioController.
  */
 @OptIn(UnstableApi::class)
-class MicaMedia3MusicEngine(private val context: Context) {
+class MicaMedia3MusicEngine(
+    private val context: Context,
+    private val callbacks: Callbacks? = null,
+) {
+
+    interface Callbacks {
+        fun onPlayingChanged(playing: Boolean) {}
+        fun onBufferingChanged(buffering: Boolean) {}
+        fun onMediaItemTransition(mediaId: String?, reason: Int) {}
+        fun onEnded() {}
+        fun onError(mediaId: String?, isHttp403: Boolean, error: PlaybackException) {}
+    }
+
+    data class QueuedTrackMeta(
+        val trackId: String,
+        val streamUrl: String,
+        val loudnessDb: Float? = null,
+        val peak: Float? = null,
+        val userAgent: String = DEFAULT_WEB_UA,
+        val resolvedAtMs: Long = System.currentTimeMillis(),
+    )
 
     companion object {
         private const val TAG = "MicaMedia3MusicEngine"
         private const val DEFAULT_WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
         private const val RAMP_DURATION_MS = 30L
         private const val RAMP_THRESHOLD_DB = 3.0f
+        const val PRELOAD_MAX_AGE_MS = 15L * 60_000L
     }
 
     private val bitPerfect = BitPerfectAudioController(context)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var rampRunnable: Runnable? = null
 
-    private var normalizationEnabled: Boolean = true
+    private var normalizationEnabled: Boolean =
+        Store.prefs(context).getBoolean("audio_volume_leveling", true)
     private var currentGainSafe: Float = 1.0f
     private var duckMultiplier: Float = 1.0f
+    private var sleepFadeMultiplier: Float = 1.0f
     private var isLosslessBypassActive: Boolean = false
     private var activeUserAgent: String = DEFAULT_WEB_UA
 
-    private val httpDataSourceFactory = DefaultHttpDataSource.Factory()
-        .setUserAgent(DEFAULT_WEB_UA)
-        .setConnectTimeoutMs(8_000)
-        .setReadTimeoutMs(10_000)
-        .setAllowCrossProtocolRedirects(true)
+    private val queuedMetaByMediaId = LinkedHashMap<String, QueuedTrackMeta>()
+    var preloadedTrackId: String? = null
+        private set
+    var preloadedResolvedAtMs: Long = 0L
+        private set
 
     private val renderersFactory = object : DefaultRenderersFactory(context) {
         override fun buildAudioSink(
@@ -71,7 +98,6 @@ class MicaMedia3MusicEngine(private val context: Context) {
     }
 
     val player: ExoPlayer = ExoPlayer.Builder(context, renderersFactory)
-        .setMediaSourceFactory(DefaultMediaSourceFactory(httpDataSourceFactory))
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -86,6 +112,50 @@ class MicaMedia3MusicEngine(private val context: Context) {
         player.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
                 inspectFormatForLosslessBypass(tracks)
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                callbacks?.onPlayingChanged(isPlaying)
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                when (playbackState) {
+                    Player.STATE_BUFFERING -> callbacks?.onBufferingChanged(true)
+                    Player.STATE_READY -> callbacks?.onBufferingChanged(false)
+                    Player.STATE_ENDED -> {
+                        callbacks?.onBufferingChanged(false)
+                        callbacks?.onEnded()
+                    }
+                    Player.STATE_IDLE -> callbacks?.onBufferingChanged(false)
+                }
+            }
+
+            override fun onMediaItemTransition(mediaItem: Media3Item?, reason: Int) {
+                val mediaId = mediaItem?.mediaId
+                val meta = if (mediaId != null) queuedMetaByMediaId[mediaId] else null
+                // Immediately re-apply target track's -14 LUFS gain on gapless auto-transition
+                // so track 2 never inherits track 1's attenuation level.
+                currentGainSafe = computeSafeGain(meta?.loudnessDb, meta?.peak)
+                sleepFadeMultiplier = 1.0f
+                applyVolume(currentGainSafe)
+                if (mediaId != null && mediaId == preloadedTrackId) {
+                    preloadedTrackId = null
+                    preloadedResolvedAtMs = 0L
+                }
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                    Log.i(TAG, "Gapless auto-transition to mediaId=$mediaId gainSafe=$currentGainSafe (norm=$normalizationEnabled)")
+                }
+                callbacks?.onMediaItemTransition(mediaId, reason)
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                val mediaId = player.currentMediaItem?.mediaId
+                val httpCause = error.cause as? HttpDataSource.InvalidResponseCodeException
+                val isHttp403 = httpCause?.responseCode == 403 ||
+                    (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                        error.message?.contains("403") == true)
+                Log.w(TAG, "Player error mediaId=$mediaId code=${error.errorCode} isHttp403=$isHttp403 msg=${error.message}")
+                callbacks?.onError(mediaId, isHttp403, error)
             }
         })
     }
@@ -104,7 +174,9 @@ class MicaMedia3MusicEngine(private val context: Context) {
 
     fun setNormalizationEnabled(enabled: Boolean) {
         normalizationEnabled = enabled
-        applyVolume(if (enabled) currentGainSafe else 1.0f)
+        val activeMeta = player.currentMediaItem?.mediaId?.let { queuedMetaByMediaId[it] }
+        currentGainSafe = computeSafeGain(activeMeta?.loudnessDb, activeMeta?.peak)
+        applyVolume(currentGainSafe)
     }
 
     fun setDuckMultiplier(multiplier: Float) {
@@ -112,8 +184,13 @@ class MicaMedia3MusicEngine(private val context: Context) {
         applyVolume(currentGainSafe, immediate = true)
     }
 
+    fun setSleepFadeMultiplier(multiplier: Float) {
+        sleepFadeMultiplier = multiplier.coerceIn(0f, 1f)
+        applyVolume(currentGainSafe, immediate = true)
+    }
+
     private fun applyVolume(targetGainSafe: Float, immediate: Boolean = false) {
-        val targetVol = (duckMultiplier * targetGainSafe).coerceIn(0f, 1f)
+        val targetVol = (duckMultiplier * targetGainSafe * sleepFadeMultiplier).coerceIn(0f, 1f)
         val currentVol = player.volume.coerceIn(0.0001f, 1f)
         rampRunnable?.let { mainHandler.removeCallbacks(it) }
         rampRunnable = null
@@ -146,10 +223,8 @@ class MicaMedia3MusicEngine(private val context: Context) {
         mainHandler.post(runnable)
     }
 
-    private fun applyHeadersForStream(streamUrl: String, userAgent: String) {
+    private fun buildMediaSource(mediaId: String, streamUrl: String, userAgent: String): MediaSource {
         val ua = userAgent.ifBlank { DEFAULT_WEB_UA }
-        activeUserAgent = ua
-        httpDataSourceFactory.setUserAgent(ua)
         val headers = when {
             streamUrl.contains("googlevideo", ignoreCase = true) ||
                 streamUrl.contains("youtube", ignoreCase = true) -> mapOf(
@@ -161,7 +236,17 @@ class MicaMedia3MusicEngine(private val context: Context) {
             )
             else -> emptyMap()
         }
-        httpDataSourceFactory.setDefaultRequestProperties(headers)
+        val factory = DefaultHttpDataSource.Factory()
+            .setUserAgent(ua)
+            .setDefaultRequestProperties(headers)
+            .setConnectTimeoutMs(8_000)
+            .setReadTimeoutMs(10_000)
+            .setAllowCrossProtocolRedirects(true)
+        val item = Media3Item.Builder()
+            .setMediaId(mediaId)
+            .setUri(streamUrl)
+            .build()
+        return DefaultMediaSourceFactory(factory).createMediaSource(item)
     }
 
     private fun inspectFormatForLosslessBypass(tracks: Tracks) {
@@ -189,26 +274,85 @@ class MicaMedia3MusicEngine(private val context: Context) {
         trackLoudnessDb: Float? = null,
         trackPeak: Float? = null,
         userAgent: String = DEFAULT_WEB_UA,
+        trackId: String = streamUrl,
+        startPositionMs: Long = 0L,
+        autoPlay: Boolean = true,
     ) {
-        applyHeadersForStream(streamUrl, userAgent)
+        val mediaId = trackId.ifBlank { streamUrl }
+        val ua = userAgent.ifBlank { DEFAULT_WEB_UA }
+        activeUserAgent = ua
+        queuedMetaByMediaId.clear()
+        queuedMetaByMediaId[mediaId] = QueuedTrackMeta(
+            trackId = mediaId,
+            streamUrl = streamUrl,
+            loudnessDb = trackLoudnessDb,
+            peak = trackPeak,
+            userAgent = ua,
+        )
+        preloadedTrackId = null
+        preloadedResolvedAtMs = 0L
+        sleepFadeMultiplier = 1.0f
         currentGainSafe = computeSafeGain(trackLoudnessDb, trackPeak)
-        applyVolume(currentGainSafe)
-        player.setMediaItem(Media3Item.fromUri(streamUrl))
+        applyVolume(currentGainSafe, immediate = true)
+        val source = buildMediaSource(mediaId, streamUrl, ua)
+        player.setMediaSource(source, startPositionMs.coerceAtLeast(0L))
+        player.playWhenReady = autoPlay
         player.prepare()
-        player.play()
     }
 
     /** Queue or replace next track in-place without calling prepare() for native gapless transitions. */
-    fun queueNextGapless(nextStreamUrl: String, userAgent: String = activeUserAgent) {
-        applyHeadersForStream(nextStreamUrl, userAgent)
-        val item = Media3Item.fromUri(nextStreamUrl)
+    fun queueNextGapless(
+        nextStreamUrl: String,
+        trackId: String = nextStreamUrl,
+        trackLoudnessDb: Float? = null,
+        trackPeak: Float? = null,
+        userAgent: String = activeUserAgent,
+        resolvedAtMs: Long = System.currentTimeMillis(),
+    ) {
+        if (player.mediaItemCount == 0 || nextStreamUrl.isBlank()) return
+        val mediaId = trackId.ifBlank { nextStreamUrl }
+        val ua = userAgent.ifBlank { DEFAULT_WEB_UA }
         val nextIndex = player.currentMediaItemIndex + 1
-        if (nextIndex < player.mediaItemCount) {
-            player.replaceMediaItem(nextIndex, item)
-        } else {
-            player.addMediaItem(item)
+        // Prune any stale items beyond the single preloaded slot
+        while (player.mediaItemCount > nextIndex) {
+            val staleId = player.getMediaItemAt(player.mediaItemCount - 1).mediaId
+            queuedMetaByMediaId.remove(staleId)
+            player.removeMediaItem(player.mediaItemCount - 1)
         }
+        queuedMetaByMediaId[mediaId] = QueuedTrackMeta(
+            trackId = mediaId,
+            streamUrl = nextStreamUrl,
+            loudnessDb = trackLoudnessDb,
+            peak = trackPeak,
+            userAgent = ua,
+            resolvedAtMs = resolvedAtMs,
+        )
+        preloadedTrackId = mediaId
+        preloadedResolvedAtMs = resolvedAtMs
+        player.addMediaSource(nextIndex, buildMediaSource(mediaId, nextStreamUrl, ua))
+        Log.i(TAG, "Gapless preload queued at idx=$nextIndex mediaId=$mediaId loudnessDb=$trackLoudnessDb")
     }
+
+    fun clearGaplessQueue() {
+        val nextIndex = (player.currentMediaItemIndex + 1).coerceAtLeast(0)
+        while (player.mediaItemCount > nextIndex) {
+            val staleId = player.getMediaItemAt(player.mediaItemCount - 1).mediaId
+            queuedMetaByMediaId.remove(staleId)
+            player.removeMediaItem(player.mediaItemCount - 1)
+        }
+        preloadedTrackId = null
+        preloadedResolvedAtMs = 0L
+    }
+
+    fun hasValidPreload(trackId: String, nowMs: Long = System.currentTimeMillis()): Boolean =
+        preloadedTrackId == trackId &&
+            preloadedResolvedAtMs > 0L &&
+            (nowMs - preloadedResolvedAtMs) <= PRELOAD_MAX_AGE_MS
+
+    fun isPlaying(): Boolean = player.isPlaying
+    fun currentPosition(): Long = player.currentPosition.coerceAtLeast(0L)
+    fun duration(): Long = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
+    fun isSeekable(): Boolean = player.isCurrentMediaItemSeekable
 
     fun pause() {
         player.pause()
@@ -225,7 +369,12 @@ class MicaMedia3MusicEngine(private val context: Context) {
     fun stop() {
         rampRunnable?.let { mainHandler.removeCallbacks(it) }
         rampRunnable = null
+        sleepFadeMultiplier = 1.0f
+        preloadedTrackId = null
+        preloadedResolvedAtMs = 0L
+        queuedMetaByMediaId.clear()
         player.stop()
+        player.clearMediaItems()
     }
 
     fun release() {

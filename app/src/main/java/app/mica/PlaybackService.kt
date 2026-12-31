@@ -292,6 +292,105 @@ class PlaybackService : MediaBrowserServiceCompat() {
     lateinit var player: MediaPlayer
         private set
 
+    private var musicEngine: MicaMedia3MusicEngine? = null
+    private var usingMusicEngine = false
+    private var activeTrackId: String = ""
+    private var preloadedTrackId: String? = null
+    private var preloadedResolvedAtMs: Long = 0L
+    private val preloadedRetried403Ids = mutableSetOf<String>()
+    private val resolvedLoudnessByTrackId = LinkedHashMap<String, Float>()
+    private var lastAudioSourcePref: String = "auto"
+
+    private fun extractTrackId(item: MediaItem): String =
+        extractVideoId(item).ifBlank { item.uri.trim() }
+
+    private fun isHlsOrLiveStream(item: MediaItem): Boolean =
+        item.uri.contains(".m3u8", ignoreCase = true) ||
+            item.uri.contains(".mpd", ignoreCase = true) ||
+            item.uri.startsWith("rtsp://", ignoreCase = true) ||
+            item.sourceVideoId.startsWith("radio_", ignoreCase = true) ||
+            item.sourceVideoId.startsWith("flac_", ignoreCase = true)
+
+    private fun shouldUseMusicEngine(item: MediaItem): Boolean =
+        item.audio &&
+            !isHlsOrLiveStream(item) &&
+            (PlaybackRules.isStreamUrl(item.uri) || isLazyOnlineUri(item.uri))
+
+    private fun activeIsPlaying(): Boolean =
+        if (usingMusicEngine) musicEngine?.isPlaying() == true else (::player.isInitialized && player.isPlaying)
+
+    private fun activePosition(): Long =
+        if (usingMusicEngine) musicEngine?.currentPosition() ?: 0L else nativePosition()
+
+    private fun activeDuration(): Long =
+        if (usingMusicEngine) musicEngine?.duration() ?: 0L else if (::player.isInitialized) player.length.coerceAtLeast(0L) else 0L
+
+    private fun activeIsSeekable(): Boolean =
+        if (usingMusicEngine) musicEngine?.isSeekable() == true else (::player.isInitialized && player.isSeekable)
+
+    private fun stopInactiveEngine(forMusicEngine: Boolean) {
+        if (forMusicEngine) {
+            pendingPlayback = false
+            Library.videoPlaybackActive.value = false
+            if (::player.isInitialized) {
+                runCatching { if (player.isPlaying) player.pause() }
+                val fd = activeDescriptor
+                activeDescriptor = null
+                scope.launch(Dispatchers.IO) {
+                    vlcMutex.withLock {
+                        if (!released) runCatching { player.stop() }
+                        runCatching { fd?.close() }
+                    }
+                }
+            }
+            usingMusicEngine = true
+        } else {
+            musicEngine?.clearGaplessQueue()
+            musicEngine?.stop()
+            preloadedTrackId = null
+            preloadedResolvedAtMs = 0L
+            usingMusicEngine = false
+        }
+    }
+
+    private fun invalidateGaplessPreload() {
+        preResolveJob?.cancel()
+        preloadedTrackId = null
+        preloadedResolvedAtMs = 0L
+        musicEngine?.clearGaplessQueue()
+    }
+
+    private val prefChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+        if (released) return@OnSharedPreferenceChangeListener
+        when (key) {
+            "audio_volume_leveling" -> {
+                val enabled = prefs.getBoolean("audio_volume_leveling", true)
+                scope.launch(Dispatchers.Main) {
+                    musicEngine?.setNormalizationEnabled(enabled)
+                }
+            }
+            "audio_source_mode" -> {
+                val nextMode = prefs.getString("audio_source_mode", "auto") ?: "auto"
+                if (nextMode != lastAudioSourcePref) {
+                    lastAudioSourcePref = nextMode
+                    scope.launch(Dispatchers.Main) {
+                        invalidateGaplessPreload()
+                        AudioStreamResolver.clearCache()
+                        val cur = state.value.item
+                        if (usingMusicEngine && cur != null && cur.audio && !isHlsOrLiveStream(cur)) {
+                            val wasPlaying = activeIsPlaying()
+                            val resumePos = activePosition()
+                            retried = false
+                            preloadedRetried403Ids.remove(extractTrackId(cur))
+                            // Preserve playWhenReady / pause state when switching Audio Source
+                            openCurrent(resumePos, restore = false, autoPlay = wasPlaying, forceReResolve = true)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private lateinit var session: MediaSessionCompat
     val mediaSessionToken: MediaSessionCompat.Token
         get() = session.sessionToken
@@ -339,7 +438,14 @@ class PlaybackService : MediaBrowserServiceCompat() {
         return volumePercent().also { volumeLevel.value = it }
     }
     private fun effectiveVolume(): Int = if (ducked) boostedVolume / 4 else boostedVolume
-    private fun applyVolume() { if (!released && !sleepFadeActive) player.volume = effectiveVolume() }
+    private fun applyVolume() {
+        if (released || sleepFadeActive) return
+        if (usingMusicEngine) {
+            musicEngine?.setDuckMultiplier(if (ducked) 0.25f else 1.0f)
+        } else {
+            player.volume = effectiveVolume()
+        }
+    }
     fun cancelSleepTimer() {
         sleepEndAtElapsed = null
         sleepStopOnEndOfTrack = false
@@ -441,6 +547,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
             else -> "off"
         }
         setRepeat(next)
+        invalidateGaplessPreload()
         updateSession(forceState = true)
         updateNotification()
     }
@@ -449,6 +556,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         shuffleEnabled.value = !shuffleEnabled.value
         playedShuffleHistory.clear()
         playedShuffleHistory.add(index)
+        invalidateGaplessPreload()
         session.setShuffleMode(if (shuffleEnabled.value) PlaybackStateCompat.SHUFFLE_MODE_ALL else PlaybackStateCompat.SHUFFLE_MODE_NONE)
         updateSession(forceState = true)
         updateDynamicIsland()
@@ -571,9 +679,12 @@ class PlaybackService : MediaBrowserServiceCompat() {
             }
         }
         if (toAdd.isNotEmpty()) {
+            val prevNextId = queue.getOrNull(index + 1)?.let { extractTrackId(it) }
             queue = queue + toAdd
             queueItems.value = queue
             autoQueueActive.value = true
+            val newNextId = queue.getOrNull(index + 1)?.let { extractTrackId(it) }
+            if (prevNextId != newNextId) invalidateGaplessPreload()
             preResolveNextTrack()
         }
     }
@@ -664,9 +775,37 @@ class PlaybackService : MediaBrowserServiceCompat() {
     }
 
     private fun preResolveNextTrack() {
+        if (released || shuffleEnabled.value) return
+        val seedItem = state.value.item ?: return
+        val requestSeedTrackId = activeTrackId
         val nextIdx = index + 1
         val nextItem = queue.getOrNull(nextIdx) ?: return
-        if (!nextItem.audio || !isLazyOnlineUri(nextItem.uri)) return
+        if (!nextItem.audio || isHlsOrLiveStream(nextItem)) return
+        val nextTrackId = extractTrackId(nextItem)
+        val nowMs = System.currentTimeMillis()
+        if (preloadedTrackId == nextTrackId &&
+            preloadedResolvedAtMs > 0L &&
+            (nowMs - preloadedResolvedAtMs) <= MicaMedia3MusicEngine.PRELOAD_MAX_AGE_MS &&
+            (!usingMusicEngine || musicEngine?.hasValidPreload(nextTrackId, nowMs) == true)
+        ) {
+            return
+        }
+        // If next item already has a direct HTTP URL and isn't stale, queue it directly for gapless handoff
+        if (!isLazyOnlineUri(nextItem.uri) && PlaybackRules.isStreamUrl(nextItem.uri)) {
+            if (usingMusicEngine && shouldUseMusicEngine(seedItem)) {
+                val loudDb = resolvedLoudnessByTrackId[nextTrackId]
+                musicEngine?.queueNextGapless(
+                    nextStreamUrl = nextItem.uri,
+                    trackId = nextTrackId,
+                    trackLoudnessDb = loudDb,
+                    userAgent = nextItem.streamUserAgent,
+                    resolvedAtMs = nowMs,
+                )
+                preloadedTrackId = nextTrackId
+                preloadedResolvedAtMs = nowMs
+            }
+            return
+        }
         preResolveJob?.cancel()
         preResolveJob = scope.launch(Dispatchers.IO) {
             try {
@@ -681,8 +820,10 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 )
                 if (resolved != null && resolved.streamUrl.isNotBlank()) {
                     withContext(Dispatchers.Main) {
+                        if (released || activeTrackId != requestSeedTrackId) return@withContext
                         val currentAtIdx = queue.getOrNull(nextIdx)
-                        if (currentAtIdx != null && currentAtIdx.uri == nextItem.uri) {
+                        if (currentAtIdx != null && extractTrackId(currentAtIdx) == nextTrackId) {
+                            resolved.loudnessDb?.let { resolvedLoudnessByTrackId[nextTrackId] = it }
                             val updated = currentAtIdx.copy(
                                 uri = resolved.streamUrl,
                                 thumbUri = resolved.hdThumbUrl.ifBlank { currentAtIdx.thumbUri ?: "" },
@@ -692,6 +833,17 @@ class PlaybackService : MediaBrowserServiceCompat() {
                             mutable[nextIdx] = updated
                             queue = mutable
                             queueItems.value = queue
+                            if (usingMusicEngine && shouldUseMusicEngine(seedItem)) {
+                                musicEngine?.queueNextGapless(
+                                    nextStreamUrl = resolved.streamUrl,
+                                    trackId = nextTrackId,
+                                    trackLoudnessDb = resolved.loudnessDb,
+                                    userAgent = resolved.userAgent,
+                                    resolvedAtMs = resolved.resolvedAtMs,
+                                )
+                                preloadedTrackId = nextTrackId
+                                preloadedResolvedAtMs = resolved.resolvedAtMs
+                            }
                         }
                     }
                 }
@@ -705,7 +857,13 @@ class PlaybackService : MediaBrowserServiceCompat() {
         val next = queue.indexOfFirst {
             it.uri == item.uri || (item.sourceVideoId.isNotBlank() && it.sourceVideoId == item.sourceVideoId)
         }
-        if (next >= 0) { savePosition(); index = next; retried = false; openCurrent(null) }
+        if (next >= 0) {
+            savePosition()
+            invalidateGaplessPreload()
+            index = next
+            retried = false
+            openCurrent(null)
+        }
     }
     fun markAB() {
         val time = player.time.coerceAtLeast(0)
@@ -1155,7 +1313,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     focusHeld = false
                 }
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                    resumeOnFocus = player.isPlaying
+                    resumeOnFocus = activeIsPlaying()
                     pause(false)
                 }
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> { ducked = true; endTemporarySpeed(); applyVolume() }
@@ -1216,6 +1374,167 @@ class PlaybackService : MediaBrowserServiceCompat() {
         effectSettings.value = initialEffects
         vlc = createVlc(initialEffects)
         player = MediaPlayer(vlc).apply { setUseOrientationFromBounds(true) }
+        val prefs = Store.prefs(this)
+        lastAudioSourcePref = prefs.getString("audio_source_mode", "auto") ?: "auto"
+        prefs.registerOnSharedPreferenceChangeListener(prefChangeListener)
+        musicEngine = MicaMedia3MusicEngine(
+            context = this,
+            callbacks = object : MicaMedia3MusicEngine.Callbacks {
+                override fun onPlayingChanged(playing: Boolean) {
+                    if (released || !usingMusicEngine) return
+                    updateQuickTileState(playing)
+                    if (playing) {
+                        acquirePlaybackWakeLock()
+                        bufferingWatchdog?.cancel()
+                    } else {
+                        releasePlaybackWakeLock()
+                    }
+                    state.value = state.value.copy(
+                        playing = playing,
+                        buffering = if (playing) false else state.value.buffering,
+                        error = if (playing) null else state.value.error,
+                    )
+                    updateSession(forceState = true)
+                    updateNotification()
+                }
+
+                override fun onBufferingChanged(buffering: Boolean) {
+                    if (released || !usingMusicEngine || requestedPause) return
+                    state.value = state.value.copy(buffering = buffering)
+                }
+
+                override fun onMediaItemTransition(mediaId: String?, reason: Int) {
+                    if (released || !usingMusicEngine || reason != androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) return
+                    val matchedIdx = if (!mediaId.isNullOrBlank()) {
+                        queue.indexOfFirst { extractTrackId(it) == mediaId }
+                    } else -1
+                    val nextIdx = if (matchedIdx >= 0) matchedIdx else (index + 1)
+                    val nextItem = queue.getOrNull(nextIdx) ?: return
+                    if (sleepStopOnEndOfTrack) {
+                        cancelSleepTimer()
+                        musicEngine?.pause()
+                        state.value = state.value.copy(playing = false, position = state.value.duration)
+                        timeline.value = PlaybackTimeline(state.value.duration, state.value.duration, state.value.seekable)
+                        updateNotification()
+                        abandonFocus()
+                        stopForeground(STOP_FOREGROUND_DETACH)
+                        return
+                    }
+                    savePosition(true)
+                    index = nextIdx
+                    activeTrackId = extractTrackId(nextItem)
+                    preloadedTrackId = null
+                    preloadedResolvedAtMs = 0L
+                    retried = false
+                    finished = false
+                    trackPlayStartTime = SystemClock.elapsedRealtime()
+                    val dur = activeDuration().takeIf { it > 0L } ?: nextItem.duration
+                    state.value = PlayerState(
+                        item = nextItem,
+                        playing = musicEngine?.isPlaying() == true,
+                        buffering = false,
+                        position = 0L,
+                        duration = dur,
+                        seekable = activeIsSeekable(),
+                        decoder = "Media3",
+                    )
+                    timeline.value = PlaybackTimeline(0L, dur, state.value.seekable)
+                    LastPlaybackStore.save(applicationContext, nextItem, 0L)
+                    scope.launch(Dispatchers.IO) {
+                        val historyTitle = if (nextItem.artist.isNotBlank()) "${nextItem.title} • ${nextItem.artist}" else nextItem.title
+                        Store.db(this@PlaybackService).dao().save(SavedMedia().apply {
+                            this.uri = nextItem.uri
+                            this.title = historyTitle
+                            this.position = 0L
+                            this.updated = System.currentTimeMillis()
+                            this.watched = false
+                        })
+                    }
+                    loadNotificationArtwork(nextItem)
+                    updateSession(forceMetadata = true, forceState = true)
+                    updateNotification()
+                    triggerAutoQueueIfNeeded(nextItem)
+                }
+
+                override fun onEnded() {
+                    if (released || !usingMusicEngine) return
+                    updateQuickTileState(false)
+                    val durMs = activeDuration().takeIf { it > 0L } ?: state.value.duration
+                    if (durMs > 0L) {
+                        state.value = state.value.copy(position = durMs, duration = durMs)
+                        timeline.value = PlaybackTimeline(durMs, durMs, state.value.seekable)
+                    }
+                    finished = true
+                    savePosition(true)
+                    if (sleepStopOnEndOfTrack) {
+                        cancelSleepTimer()
+                        state.value = state.value.copy(playing = false, position = durMs)
+                        updateNotification()
+                        abandonFocus()
+                        stopForeground(STOP_FOREGROUND_DETACH)
+                        return
+                    }
+                    val mode = repeatMode.value.ifBlank {
+                        Store.prefs(this@PlaybackService).getString("repeat", "off") ?: "off"
+                    }
+                    if (shuffleEnabled.value && queue.size > 1 && mode != "one") {
+                        next()
+                        return
+                    }
+                    when (mode) {
+                        "one" -> {
+                            retried = false
+                            openCurrent(0L, restore = false, autoPlay = true)
+                        }
+                        "all" -> {
+                            index = (index + 1) % queue.size.coerceAtLeast(1)
+                            retried = false
+                            openCurrent(0L, restore = false, autoPlay = true)
+                        }
+                        else -> if (index + 1 < queue.size) {
+                            index++
+                            retried = false
+                            openCurrent(0L, restore = false, autoPlay = true)
+                        } else {
+                            state.value = state.value.copy(playing = false, position = durMs)
+                            updateNotification()
+                            abandonFocus()
+                            stopForeground(STOP_FOREGROUND_DETACH)
+                        }
+                    }
+                }
+
+                override fun onError(mediaId: String?, isHttp403: Boolean, error: androidx.media3.common.PlaybackException) {
+                    if (released || !usingMusicEngine) return
+                    updateQuickTileState(false)
+                    val currentItem = state.value.item ?: return
+                    val tid = extractTrackId(currentItem)
+                    if (isHttp403 && tid !in preloadedRetried403Ids) {
+                        preloadedRetried403Ids.add(tid)
+                        android.util.Log.w("MSPlayer", "HTTP 403 on Media3 stream (possible Wi-Fi/4G IP switch) — evicting & re-resolving once for ${currentItem.title}")
+                        AudioStreamResolver.invalidate(currentItem.title, currentItem.artist, extractVideoId(currentItem))
+                        invalidateGaplessPreload()
+                        val resumePos = activePosition()
+                        openCurrent(resumePos, restore = false, autoPlay = !requestedPause, forceReResolve = true)
+                        return
+                    }
+                    AudioStreamResolver.invalidate(currentItem.title, currentItem.artist, extractVideoId(currentItem))
+                    if (!retried) {
+                        handleOnlineAudioFallback(currentItem)
+                    } else {
+                        val pos = activePosition()
+                        state.value = state.value.copy(
+                            playing = false,
+                            buffering = false,
+                            error = "Connection interrupted — tap Play to retry",
+                        )
+                        timeline.value = PlaybackTimeline(pos, state.value.duration, state.value.seekable)
+                        updateSession(forceState = true)
+                        updateNotification()
+                    }
+                }
+            },
+        )
         audioManager = getSystemService(AudioManager::class.java)
         audioManager.registerAudioDeviceCallback(routeCallback, Handler(Looper.getMainLooper()))
         repeatMode.value = Store.prefs(this).getString("repeat", "off") ?: "off"
@@ -1336,19 +1655,25 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 var lastDiagAt = 0L
                 var lastSaveAt = SystemClock.elapsedRealtime()
                 while (isActive) {
-                    val hasSubOverlay = (selectedSubTracks.isNotEmpty() || parsedCues.isNotEmpty() || legacyFolderCues.isNotEmpty())
-                    delay(if (hasSubOverlay && player.isPlaying) 16L else 48L)
+                    val hasSubOverlay = !usingMusicEngine && (selectedSubTracks.isNotEmpty() || parsedCues.isNotEmpty() || legacyFolderCues.isNotEmpty())
+                    val isPlayingNow = activeIsPlaying()
+                    delay(if (hasSubOverlay && isPlayingNow) 16L else 48L)
                     val now = SystemClock.elapsedRealtime()
                     val sleepEndAt = sleepEndAtElapsed
                     if (sleepEndAt != null) {
                         val rem = sleepEndAt - now
                         if (rem <= 0L) {
                             cancelSleepTimer()
-                            if (player.isPlaying) pause()
+                            if (activeIsPlaying()) pause()
                         } else {
-                            if (rem <= 5000L && player.isPlaying) {
+                            if (rem <= 5000L && activeIsPlaying()) {
                                 sleepFadeActive = true
-                                player.volume = kotlin.math.round(effectiveVolume() * (rem / 5000f)).toInt().coerceAtLeast(0)
+                                val frac = (rem / 5000f).coerceIn(0f, 1f)
+                                if (usingMusicEngine) {
+                                    musicEngine?.setSleepFadeMultiplier(frac)
+                                } else {
+                                    player.volume = kotlin.math.round(effectiveVolume() * frac).toInt().coerceAtLeast(0)
+                                }
                             }
                             if (now - lastTimelineAt >= 450L) {
                                 sleepTimerRemainingMs.value = rem
@@ -1356,9 +1681,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
                         }
                     }
                     if (state.value.item != null && !finished) {
-                        val posNow = nativePosition()
+                        val posNow = activePosition()
                         // A-B repeat is checked on every tick, not the slower timeline update.
-                        if (player.isPlaying) PlaybackRules.abLoopTarget(posNow, repeatA, repeatB)?.let { seek(it, false) }
+                        if (!usingMusicEngine && activeIsPlaying()) PlaybackRules.abLoopTarget(posNow, repeatA, repeatB)?.let { seek(it, false) }
                         if (hasSubOverlay) {
                             updateSubtitleTextAt(posNow)
                         } else if (activeSubtitleText.value != null || dualSubtitleLines.value.primary != null || dualSubtitleLines.value.secondary != null) {
@@ -1367,20 +1692,26 @@ class PlaybackService : MediaBrowserServiceCompat() {
                         }
                         if (now - lastTimelineAt >= 250L) {
                             lastTimelineAt = now
-                            if (state.value.videoWidth == 0 && state.value.item?.audio == false) {
+                            if (!usingMusicEngine && state.value.videoWidth == 0 && state.value.item?.audio == false) {
                                 player.currentVideoTrack?.let { video ->
                                     val dimensions = metadataDimensions ?: PlaybackRules.displayDimensions(video.width, video.height, video.orientation, video.sarNum, video.sarDen)
-                                    state.value = state.value.copy(videoWidth = dimensions.first, videoHeight = dimensions.second)
+                                    if (dimensions.first > 0 && dimensions.second > 0) {
+                                        state.value = state.value.copy(videoWidth = dimensions.first, videoHeight = dimensions.second)
+                                    }
                                 }
                             }
+                            val durNow = activeDuration()
                             state.value =
                                 state.value.copy(
                                     position = posNow,
-                                    duration = player.length.coerceAtLeast(0),
-                                    seekable = player.isSeekable,
+                                    duration = durNow,
+                                    seekable = activeIsSeekable(),
                                 )
                             timeline.value = PlaybackTimeline(state.value.position, state.value.duration, state.value.seekable, seekTarget != null)
-                            Library.videoPlaybackActive.value = videoAttached && state.value.item?.audio == false
+                            Library.videoPlaybackActive.value = !usingMusicEngine && videoAttached && state.value.item?.audio == false
+                            if (usingMusicEngine && durNow > 10_000L && durNow - posNow <= 20_000L) {
+                                preResolveNextTrack()
+                            }
                             updateSession()
                             if (!appInForeground && state.value.item?.audio == true && now - lastIslandTickAt >= 500L) {
                                 lastIslandTickAt = now
@@ -1391,7 +1722,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                                 MicaMusicWidgetProvider.updateTimeline(this@PlaybackService, posNow, state.value.duration)
                             }
                         }
-                        if (now - lastDiagAt >= 1000L) {
+                        if (now - lastDiagAt >= 1000L && !usingMusicEngine) {
                             lastDiagAt = now
                             diagnostics.sample(player, state.value)
                         }
@@ -1536,7 +1867,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     refreshTracks()
                     player.currentVideoTrack?.let { video ->
                         val dimensions = metadataDimensions ?: PlaybackRules.displayDimensions(video.width, video.height, video.orientation, video.sarNum, video.sarDen)
-                        state.value = state.value.copy(videoWidth = dimensions.first, videoHeight = dimensions.second)
+                        if (dimensions.first > 0 && dimensions.second > 0) {
+                            state.value = state.value.copy(videoWidth = dimensions.first, videoHeight = dimensions.second)
+                        }
                     }
                     setAspectMode(aspectMode.value, persistFolder = false)
                     updateSubtitlePlacement(controlsVisible)
@@ -1883,7 +2216,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
         resetBoost()
         savePosition()
         autoQueueJob?.cancel()
-        preResolveJob?.cancel()
+        invalidateGaplessPreload()
+        preloadedRetried403Ids.clear()
         autoQueueActive.value = false
         autoQueueLoading.value = false
         autoQueueSeedTitle.value = null
@@ -1899,13 +2233,22 @@ class PlaybackService : MediaBrowserServiceCompat() {
         openCurrent(startPosition, autoPlay = autoPlay)
     }
 
-    private fun openCurrent(position: Long?, restore: Boolean = true, keepSubtitleChoice: Boolean = false, autoPlay: Boolean = true) {
+    private fun openCurrent(
+        position: Long?,
+        restore: Boolean = true,
+        keepSubtitleChoice: Boolean = false,
+        autoPlay: Boolean = true,
+        forceReResolve: Boolean = false,
+    ) {
         trackPlayStartTime = SystemClock.elapsedRealtime()
         endTemporarySpeed()
         sleepFadeActive = false
+        musicEngine?.setSleepFadeMultiplier(1.0f)
         if (::player.isInitialized && !released) player.volume = effectiveVolume()
         repeatA = null; repeatB = null; abPoints.value = null to null
         val item = queue.getOrNull(index) ?: return
+        val requestTrackId = extractTrackId(item)
+        activeTrackId = requestTrackId
         if (item.audio) {
             LastPlaybackStore.save(applicationContext, item, position?.coerceAtLeast(0L) ?: 0L)
         }
@@ -2150,14 +2493,21 @@ class PlaybackService : MediaBrowserServiceCompat() {
             scope.launch {
                 var activeItem = item
                 val currentIdx = index
-                if (activeItem.audio && isLazyOnlineUri(activeItem.uri)) {
-                    // Stop the previous track synchronously before resolving the next song
-                    withContext(Dispatchers.IO) {
-                        vlcMutex.withLock {
-                            if (!released) runCatching { player.stop() }
+                var resolvedLoudnessDb: Float? = resolvedLoudnessByTrackId[requestTrackId]
+                val needsResolve = activeItem.audio && (isLazyOnlineUri(activeItem.uri) || (forceReResolve && !isHlsOrLiveStream(activeItem)))
+                if (needsResolve) {
+                    // Stop the inactive engine immediately before resolving the next song
+                    if (shouldUseMusicEngine(activeItem)) {
+                        stopInactiveEngine(forMusicEngine = true)
+                    } else {
+                        stopInactiveEngine(forMusicEngine = false)
+                        withContext(Dispatchers.IO) {
+                            vlcMutex.withLock {
+                                if (!released) runCatching { player.stop() }
+                            }
                         }
                     }
-                    state.value = PlayerState(item = activeItem, buffering = true, decoder = decoderMode)
+                    state.value = PlayerState(item = activeItem, buffering = true, decoder = if (usingMusicEngine) "Media3" else decoderMode)
                     timeline.value = PlaybackTimeline(0L, activeItem.duration, false)
                     loadNotificationArtwork(activeItem)
                     updateSession(forceMetadata = true, forceState = true)
@@ -2194,6 +2544,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
                         directStreamUrl = "",
                         context = this@PlaybackService,
                     )
+                    // Discard stale async resolution if user already switched tracks
+                    if (released || activeTrackId != requestTrackId) return@launch
                     if (resolved == null || resolved.streamUrl.isBlank()) {
                         if (currentIdx + 1 < queue.size) {
                             index = currentIdx + 1
@@ -2205,6 +2557,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
                         }
                         return@launch
                     }
+                    resolvedLoudnessDb = resolved.loudnessDb
+                    resolved.loudnessDb?.let { resolvedLoudnessByTrackId[requestTrackId] = it }
                     activeItem = activeItem.copy(
                         title = searchTitle,
                         artist = searchArtist.ifBlank { activeItem.artist },
@@ -2293,6 +2647,57 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     foreground()
                     scheduleMediaNotificationSync()
                     val hasFocus = requestFocus()
+                    val routeToMedia3 = shouldUseMusicEngine(activeItem) && musicEngine != null
+                    if (released || activeTrackId != requestTrackId) return@launch
+                    if (routeToMedia3) {
+                        stopInactiveEngine(forMusicEngine = true)
+                        requestedPause = !autoPlay
+                        val engine = musicEngine!!
+                        engine.setNormalizationEnabled(Store.prefs(this@PlaybackService).getBoolean("audio_volume_leveling", true))
+                        engine.setDuckMultiplier(if (ducked) 0.25f else 1.0f)
+                        engine.setSleepFadeMultiplier(1.0f)
+                        state.value = state.value.copy(decoder = "Media3")
+                        if (hasFocus) {
+                            engine.playTrack(
+                                streamUrl = activeItem.uri,
+                                trackLoudnessDb = resolvedLoudnessDb,
+                                userAgent = activeItem.streamUserAgent,
+                                trackId = requestTrackId,
+                                startPositionMs = start,
+                                autoPlay = autoPlay,
+                            )
+                            if (!autoPlay) {
+                                state.value = state.value.copy(playing = false, buffering = false)
+                            }
+                        } else {
+                            state.value = state.value.copy(
+                                buffering = false,
+                                error = "Audio focus is currently unavailable. Tap play to retry.",
+                            )
+                        }
+                        scope.launch(Dispatchers.IO) {
+                            val historyTitle = if (activeItem.artist.isNotBlank()) "${activeItem.title} • ${activeItem.artist}" else activeItem.title
+                            Store.db(this@PlaybackService).dao().save(SavedMedia().apply {
+                                this.uri = activeItem.uri
+                                this.title = historyTitle
+                                this.position = start
+                                this.updated = System.currentTimeMillis()
+                                this.watched = false
+                            })
+                        }
+                        bufferingWatchdog?.cancel()
+                        bufferingWatchdog = scope.launch {
+                            delay(5500)
+                            if (usingMusicEngine && activeTrackId == requestTrackId && state.value.buffering && !state.value.playing && !requestedPause) {
+                                android.util.Log.w("MSPlayer", "Buffering timeout >5.5s on Media3 audio, triggering fallback from ${activeItem.uri}")
+                                handleOnlineAudioFallback(activeItem)
+                            }
+                        }
+                        triggerAutoQueueIfNeeded(activeItem)
+                        preResolveNextTrack()
+                        return@launch
+                    }
+                    stopInactiveEngine(forMusicEngine = false)
                     val startedOnVlc = withContext(Dispatchers.IO) {
                         vlcMutex.withLock {
                             if (released || !kotlinx.coroutines.currentCoroutineContext().isActive) {
@@ -2417,7 +2822,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                         delay(2000)
                         if (!activeItem.audio && state.value.videoWidth == 0) {
                             val dimensions = Library.videoDimensions(this@PlaybackService, activeItem.uri)
-                            if (state.value.item?.uri == activeItem.uri && dimensions != null) {
+                            if (state.value.item?.uri == activeItem.uri && dimensions != null && dimensions.first > 0 && dimensions.second > 0) {
                                 metadataDimensions = dimensions
                                 state.value = state.value.copy(videoWidth = dimensions.first, videoHeight = dimensions.second)
                             }
@@ -2535,7 +2940,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
             return
         }
         foreground()
-        if (requestFocus()) player.play()
+        if (requestFocus()) {
+            if (usingMusicEngine) musicEngine?.resume() else player.play()
+        }
     }
 
     private fun playColdStartFallbackHit() {
@@ -2576,17 +2983,22 @@ class PlaybackService : MediaBrowserServiceCompat() {
         Library.videoPlaybackActive.value = videoAttached && state.value.item?.audio == false
         requestedPause = true
         pendingStyleRestore = pendingStyleRestore?.copy(playing = false)
-        if (player.isPlaying) player.pause()
+        if (usingMusicEngine) {
+            if (musicEngine?.isPlaying() == true) musicEngine?.pause()
+        } else if (player.isPlaying) {
+            player.pause()
+        }
         state.value = state.value.copy(buffering = false)
         savePosition()
         if (abandon) abandonFocus()
     }
 
     fun toggle() {
-        if (player.isPlaying) pause() else play()
+        if (activeIsPlaying()) pause() else play()
     }
 
     fun next() {
+        invalidateGaplessPreload()
         if (shuffleEnabled.value && queue.size > 1) {
             savePosition()
             val unplayed = queue.indices.filter { it !in playedShuffleHistory && it != index }
@@ -2614,9 +3026,10 @@ class PlaybackService : MediaBrowserServiceCompat() {
     }
 
     fun previous() {
-        if (player.time > 3000 && player.isSeekable) seek(0)
+        if (activePosition() > 3000 && activeIsSeekable()) seek(0)
         else if (index > 0) {
             savePosition()
+            invalidateGaplessPreload()
             index--
             retried = false
             openCurrent(null)
@@ -2624,7 +3037,20 @@ class PlaybackService : MediaBrowserServiceCompat() {
     }
 
     fun seek(position: Long, fast: Boolean = Store.prefs(this).getBoolean("fast_seek", true)): Boolean {
-        if (released || !player.isSeekable || player.length <= 0) return false
+        if (released) return false
+        if (usingMusicEngine) {
+            val dur = activeDuration()
+            if (!activeIsSeekable() || dur <= 0L) return false
+            val target = PlaybackRules.safeSeek(position, dur)
+            musicEngine?.seekTo(target)
+            state.value = state.value.copy(position = target, duration = dur)
+            timeline.value = PlaybackTimeline(target, dur, true, false)
+            MicaMusicWidgetProvider.updateTimeline(this@PlaybackService, target, dur)
+            if (dur > 10_000L && dur - target <= 20_000L) preResolveNextTrack()
+            updateSession()
+            return true
+        }
+        if (!player.isSeekable || player.length <= 0) return false
         resumeAnchor = null
         seekCorrection?.cancel()
         val target = PlaybackRules.safeSeek(position, player.length)
@@ -2771,7 +3197,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
     fun refreshTracks(restore: Boolean = true) {
         player.currentVideoTrack?.let { video ->
             val dimensions = metadataDimensions ?: PlaybackRules.displayDimensions(video.width, video.height, video.orientation, video.sarNum, video.sarDen)
-            state.value = state.value.copy(videoWidth = dimensions.first, videoHeight = dimensions.second)
+            if (dimensions.first > 0 && dimensions.second > 0) {
+                state.value = state.value.copy(videoWidth = dimensions.first, videoHeight = dimensions.second)
+            }
         }
         val media = player.media
         val nativeTextIds = try {
@@ -4007,7 +4435,11 @@ class PlaybackService : MediaBrowserServiceCompat() {
         notifSyncJob?.cancel()
         bufferingWatchdog?.cancel()
         autoQueueJob?.cancel()
-        preResolveJob?.cancel()
+        invalidateGaplessPreload()
+        musicEngine?.stop()
+        usingMusicEngine = false
+        activeTrackId = ""
+        preloadedRetried403Ids.clear()
         autoQueueActive.value = false
         autoQueueLoading.value = false
         autoQueueSeedTitle.value = null
@@ -4062,7 +4494,12 @@ class PlaybackService : MediaBrowserServiceCompat() {
         if (released) return
         endTemporarySpeed()
         released = true
+        runCatching { Store.prefs(this).unregisterOnSharedPreferenceChangeListener(prefChangeListener) }
         audioManager.unregisterAudioDeviceCallback(routeCallback)
+        invalidateGaplessPreload()
+        musicEngine?.release()
+        musicEngine = null
+        usingMusicEngine = false
         Library.videoPlaybackActive.value = false
         opening?.cancel()
         pendingStyleRestore = null
@@ -4161,6 +4598,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
         state.value = state.value.copy(buffering = true, error = null)
         val failedIndex = index
         val failedUri = currentItem.uri
+        val requestTrackId = activeTrackId
+        val wasPlaying = !requestedPause
         scope.launch(Dispatchers.IO) {
             val fallback = AudioStreamResolver.resolveAlternateStream(
                 title = currentItem.title,
@@ -4170,8 +4609,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 excludeUrl = failedUri,
             )
             withContext(Dispatchers.Main) {
-                if (state.value.item?.title != currentItem.title) return@withContext
+                if (released || activeTrackId != requestTrackId) return@withContext
                 if (fallback != null && fallback.streamUrl.isNotBlank() && fallback.streamUrl != failedUri) {
+                    fallback.loudnessDb?.let { resolvedLoudnessByTrackId[requestTrackId] = it }
                     val updated = currentItem.copy(
                         uri = fallback.streamUrl,
                         thumbUri = fallback.hdThumbUrl.ifBlank { currentItem.thumbUri ?: "" },
@@ -4186,7 +4626,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                         index = 0
                     }
                     queueItems.value = queue
-                    openCurrent(0L, restore = false, autoPlay = true)
+                    openCurrent(0L, restore = false, autoPlay = wasPlaying)
                 } else if (index + 1 < queue.size) {
                     next()
                 } else {
