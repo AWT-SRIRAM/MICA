@@ -46,6 +46,7 @@ class MicaMedia3MusicEngine(
         fun onMediaItemTransition(mediaId: String?, reason: Int) {}
         fun onEnded() {}
         fun onError(mediaId: String?, isHttp403: Boolean, error: PlaybackException) {}
+        fun onAudioFormatChanged(info: ActiveAudioFormatInfo?) {}
     }
 
     data class QueuedTrackMeta(
@@ -78,6 +79,8 @@ class MicaMedia3MusicEngine(
     private var activeUserAgent: String = DEFAULT_WEB_UA
 
     private val queuedMetaByMediaId = LinkedHashMap<String, QueuedTrackMeta>()
+    @Volatile
+    private var activeAudioFormatSnapshot: ActiveAudioFormatInfo? = null
     var preloadedTrackId: String? = null
         private set
     var preloadedResolvedAtMs: Long = 0L
@@ -112,6 +115,7 @@ class MicaMedia3MusicEngine(
         player.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
                 inspectFormatForLosslessBypass(tracks)
+                publishAudioFormatSnapshot()
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -121,7 +125,10 @@ class MicaMedia3MusicEngine(
             override fun onPlaybackStateChanged(playbackState: Int) {
                 when (playbackState) {
                     Player.STATE_BUFFERING -> callbacks?.onBufferingChanged(true)
-                    Player.STATE_READY -> callbacks?.onBufferingChanged(false)
+                    Player.STATE_READY -> {
+                        publishAudioFormatSnapshot()
+                        callbacks?.onBufferingChanged(false)
+                    }
                     Player.STATE_ENDED -> {
                         callbacks?.onBufferingChanged(false)
                         callbacks?.onEnded()
@@ -142,6 +149,7 @@ class MicaMedia3MusicEngine(
                     preloadedTrackId = null
                     preloadedResolvedAtMs = 0L
                 }
+                publishAudioFormatSnapshot()
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                     Log.i(TAG, "Gapless auto-transition to mediaId=$mediaId gainSafe=$currentGainSafe (norm=$normalizationEnabled)")
                 }
@@ -349,6 +357,38 @@ class MicaMedia3MusicEngine(
             preloadedResolvedAtMs > 0L &&
             (nowMs - preloadedResolvedAtMs) <= PRELOAD_MAX_AGE_MS
 
+    data class ActiveAudioFormatInfo(
+        val streamUrl: String,
+        val sampleMimeType: String,
+        val sampleRate: Int,
+        val bitrateBps: Int,
+        val channelCount: Int,
+    )
+
+    /** Called strictly on ExoPlayer's main looper to update the @Volatile format snapshot safely. */
+    private fun publishAudioFormatSnapshot() {
+        val fmt = player.audioFormat
+        val url = player.currentMediaItem?.localConfiguration?.uri?.toString().orEmpty()
+        val next = if (fmt == null && url.isBlank()) {
+            null
+        } else {
+            ActiveAudioFormatInfo(
+                streamUrl = url,
+                sampleMimeType = fmt?.sampleMimeType.orEmpty(),
+                sampleRate = fmt?.sampleRate?.takeIf { it > 0 } ?: 0,
+                bitrateBps = fmt?.bitrate?.takeIf { it > 0 } ?: 0,
+                channelCount = fmt?.channelCount?.takeIf { it > 0 } ?: 0,
+            )
+        }
+        if (next != activeAudioFormatSnapshot) {
+            activeAudioFormatSnapshot = next
+            callbacks?.onAudioFormatChanged(next)
+        }
+    }
+
+    /** Safe to read from any thread (returns latest @Volatile snapshot from ExoPlayer main looper). */
+    fun activeAudioFormatInfo(): ActiveAudioFormatInfo? = activeAudioFormatSnapshot
+
     fun isPlaying(): Boolean = player.isPlaying
     fun currentPosition(): Long = player.currentPosition.coerceAtLeast(0L)
     fun duration(): Long = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
@@ -373,6 +413,7 @@ class MicaMedia3MusicEngine(
         preloadedTrackId = null
         preloadedResolvedAtMs = 0L
         queuedMetaByMediaId.clear()
+        activeAudioFormatSnapshot = null
         player.stop()
         player.clearMediaItems()
     }
@@ -380,6 +421,7 @@ class MicaMedia3MusicEngine(
     fun release() {
         rampRunnable?.let { mainHandler.removeCallbacks(it) }
         rampRunnable = null
+        activeAudioFormatSnapshot = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             bitPerfect.clearBitPerfectPreference()
         }

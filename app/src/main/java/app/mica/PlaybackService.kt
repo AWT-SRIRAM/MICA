@@ -60,6 +60,7 @@ data class PlayerState(
     val subtitleDelay: Long = 0,
     val videoCodec: String = "",
     val hasPrimaryHwSubtitle: Boolean = false,
+    val audioFormatRevision: Int = 0,
 )
 
 data class SavedLastPlayback(
@@ -567,6 +568,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
     val autoQueueSeedTitle = MutableStateFlow<String?>(null)
     private var autoQueueJob: Job? = null
     private var preResolveJob: Job? = null
+    private var coldStartResolveJob: Job? = null
     private var lastAutoQueueSeedKey: String? = null
 
     private fun isLazyOnlineUri(uri: String): Boolean =
@@ -1504,6 +1506,11 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     }
                 }
 
+                override fun onAudioFormatChanged(info: MicaMedia3MusicEngine.ActiveAudioFormatInfo?) {
+                    if (released || !usingMusicEngine) return
+                    state.value = state.value.copy(audioFormatRevision = state.value.audioFormatRevision + 1)
+                }
+
                 override fun onError(mediaId: String?, isHttp403: Boolean, error: androidx.media3.common.PlaybackException) {
                     if (released || !usingMusicEngine) return
                     updateQuickTileState(false)
@@ -1741,6 +1748,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
             "--audio-time-stretch",
             "--aout=android_audiotrack",
             "--file-caching=300",
+            "--no-mkv-preload-local-dir",
+            "--no-sub-autodetect-file",
             "--network-caching=2500",
             "--live-caching=1500",
             "--http-reconnect",
@@ -2212,6 +2221,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
     }
 
     fun open(items: List<MediaItem>, selected: MediaItem, autoPlay: Boolean = true, startPosition: Long? = null) {
+        coldStartResolveJob?.cancel()
+        coldStartResolveJob = null
         endTemporarySpeed()
         resetBoost()
         savePosition()
@@ -2284,6 +2295,15 @@ class PlaybackService : MediaBrowserServiceCompat() {
         subtitleCuesRevision.value++
         demuxJob = scope.launch(Dispatchers.IO) {
             try {
+                // Defer disk-heavy sniffing/container parsing on local videos until LibVLC gets
+                // initial read bandwidth for frame 1 (critical on 2-4 GB MKV/MP4 files).
+                if (!item.audio) {
+                    val waitStart = SystemClock.elapsedRealtime()
+                    while (isActive && !state.value.playing && SystemClock.elapsedRealtime() - waitStart < 700L) {
+                        delay(80L)
+                    }
+                }
+                if (!isActive) return@launch
                 runCatching {
                     val uri = Uri.parse(item.uri)
                     val localFile = resolveLocalFile(uri)
@@ -2766,7 +2786,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
                                 }
                                 m.addOption(":http-user-agent=$streamUa")
                             } else {
-                                m.addOption(":file-caching=${app.mica.config.MicaRemoteConfig.current.localFileCachingMs}")
+                                val leanFileCachingMs = app.mica.config.MicaRemoteConfig.current.localFileCachingMs.coerceIn(150, 300)
+                                m.addOption(":file-caching=$leanFileCachingMs")
                                 m.addOption(":clock-jitter=0")
                                 m.addOption(":clock-synchro=0")
                             }
@@ -2884,7 +2905,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
             val savedLast = LastPlaybackStore.load(this)
             if (savedLast != null) {
                 ensureForegroundForColdStart()
-                scope.launch {
+                coldStartResolveJob?.cancel()
+                coldStartResolveJob = scope.launch {
                     val isOnlineStream = savedLast.sourceVideoId.isNotBlank() ||
                         savedLast.uri.startsWith("http://") ||
                         savedLast.uri.startsWith("https://") ||
@@ -2893,21 +2915,32 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     var resolvedThumb = savedLast.thumbUri
                     var resolvedUa = savedLast.streamUserAgent
                     if (isOnlineStream) {
-                        val refreshed = runCatching {
-                            AudioStreamResolver.resolveBestStream(
-                                title = savedLast.title,
-                                artist = savedLast.artist,
-                                ytVideoId = savedLast.sourceVideoId,
-                                rawThumbUrl = savedLast.thumbUri.orEmpty(),
-                                directStreamUrl = if (savedLast.uri.startsWith("http")) savedLast.uri else ""
-                            )
-                        }.getOrNull()
+                        // Resolve on Dispatchers.IO without passing stale signed URLs as directStreamUrl
+                        // so expired YT/Saavn links always refresh cleanly before starting MicaMedia3MusicEngine.
+                        val refreshed = withContext(Dispatchers.IO) {
+                            runCatching {
+                                AudioStreamResolver.resolveBestStream(
+                                    title = savedLast.title,
+                                    artist = savedLast.artist,
+                                    ytVideoId = savedLast.sourceVideoId,
+                                    rawThumbUrl = savedLast.thumbUri.orEmpty(),
+                                    directStreamUrl = "",
+                                    context = this@PlaybackService,
+                                )
+                            }.getOrNull()
+                        }
+                        if (!isActive || released) return@launch
                         if (refreshed != null && refreshed.streamUrl.isNotBlank()) {
                             resolvedUrl = refreshed.streamUrl
                             resolvedThumb = refreshed.hdThumbUrl.ifBlank { savedLast.thumbUri.orEmpty() }
                             resolvedUa = refreshed.userAgent.ifBlank { savedLast.streamUserAgent }
+                            refreshed.loudnessDb?.let {
+                                val key = savedLast.sourceVideoId.ifBlank { resolvedUrl }
+                                resolvedLoudnessByTrackId[key] = it
+                            }
                         }
                     }
+                    if (!isActive || released) return@launch
                     if (resolvedUrl.isNotBlank() && !isLazyOnlineUri(resolvedUrl)) {
                         val resumedItem = MediaItem(
                             uri = resolvedUrl,
@@ -2974,6 +3007,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
     }
 
     fun pause(abandon: Boolean = true) {
+        coldStartResolveJob?.cancel()
+        coldStartResolveJob = null
         endTemporarySpeed()
         if (released) return
         if (state.value.item?.audio == true) {
@@ -3356,12 +3391,17 @@ class PlaybackService : MediaBrowserServiceCompat() {
     fun currentLocalMediaFile(): java.io.File? =
         state.value.item?.uri?.let { runCatching { resolveLocalFile(Uri.parse(it)) }.getOrNull() }
 
+    fun activeAudioFormatInfo(): MicaMedia3MusicEngine.ActiveAudioFormatInfo? =
+        if (usingMusicEngine) musicEngine?.activeAudioFormatInfo() else null
+
     fun currentMediaDetailedInfo(): MediaDetailedInfo? {
         val current = state.value.item ?: return null
         val uri = Uri.parse(current.uri)
         val localFile = runCatching { resolveLocalFile(uri) }.getOrNull()
-        val media = if (::player.isInitialized && !released) player.media else null
+        val media = if (!usingMusicEngine && ::player.isInitialized && !released) player.media else null
         return try {
+            val activeAudioFmt = activeAudioFormatInfo()
+            val effectiveUri = activeAudioFmt?.streamUrl?.ifBlank { current.uri } ?: current.uri
             val vlcTracks = media?.let { m -> (0 until m.trackCount).mapNotNull { m.getTrack(it) } }.orEmpty()
             val encodedBy = media?.getMeta(org.videolan.libvlc.interfaces.IMedia.Meta.EncodedBy).orEmpty()
             val subStatus = when {
@@ -3371,19 +3411,28 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     embeddedTracks.values.any { it.type == 17 } -> "Embedded subtitle"
                 else -> "None"
             }
-            val location = localFile?.parentFile?.absolutePath ?: current.folder.ifBlank { "Storage" }
+            val location = localFile?.parentFile?.absolutePath ?: when {
+                effectiveUri.contains("googlevideo.com", true) || effectiveUri.contains("youtube", true) -> "YouTube Music"
+                effectiveUri.contains("saavncdn.com", true) || effectiveUri.contains("jiosaavn", true) -> "JioSaavn"
+                else -> current.folder.ifBlank { "Storage" }
+            }
             val ext = if (localFile != null) {
                 PlaybackRules.containerExtensionHint(localFile.name, null)
             } else {
                 when {
-                    current.uri.contains("itag=251", true) || current.uri.contains(".opus", true) || current.uri.contains(".webm", true) -> "OPUS"
-                    current.uri.contains(".flac", true) -> "FLAC"
-                    current.uri.contains(".mp3", true) -> "MP3"
-                    current.uri.contains("saavn", true) || current.uri.contains(".m4a", true) || current.uri.contains(".mp4", true) -> "M4A"
+                    activeAudioFmt?.sampleMimeType?.contains("opus", true) == true -> "OPUS"
+                    activeAudioFmt?.sampleMimeType?.contains("flac", true) == true -> "FLAC"
+                    activeAudioFmt?.sampleMimeType?.contains("mpeg", true) == true -> "MP3"
+                    activeAudioFmt?.sampleMimeType?.contains("mp4a", true) == true ||
+                        activeAudioFmt?.sampleMimeType?.contains("aac", true) == true -> "M4A"
+                    effectiveUri.contains(".opus", true) || effectiveUri.contains(".webm", true) -> "OPUS"
+                    effectiveUri.contains(".flac", true) -> "FLAC"
+                    effectiveUri.contains(".mp3", true) -> "MP3"
+                    effectiveUri.contains("saavn", true) || effectiveUri.contains(".m4a", true) || effectiveUri.contains(".mp4", true) -> "M4A"
                     else -> null
                 }
             }
-            Library.buildDetailedInfo(
+            val built = Library.buildDetailedInfo(
                 item = current,
                 location = location,
                 resolvedFile = localFile,
@@ -3396,6 +3445,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 extHint = ext.orEmpty(),
                 subtitleSummary = subStatus,
             )
+            if (activeAudioFmt != null && activeAudioFmt.bitrateBps > 0 && built.overallBitrateKbps <= 0) {
+                built.copy(overallBitrateKbps = (activeAudioFmt.bitrateBps + 500) / 1000)
+            } else built
         } finally {
             media?.release()
         }
@@ -4435,6 +4487,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
         notifSyncJob?.cancel()
         bufferingWatchdog?.cancel()
         autoQueueJob?.cancel()
+        coldStartResolveJob?.cancel()
+        coldStartResolveJob = null
         invalidateGaplessPreload()
         musicEngine?.stop()
         usingMusicEngine = false
@@ -4494,6 +4548,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
         if (released) return
         endTemporarySpeed()
         released = true
+        coldStartResolveJob?.cancel()
+        coldStartResolveJob = null
         runCatching { Store.prefs(this).unregisterOnSharedPreferenceChangeListener(prefChangeListener) }
         audioManager.unregisterAudioDeviceCallback(routeCallback)
         invalidateGaplessPreload()
@@ -4576,16 +4632,85 @@ class PlaybackService : MediaBrowserServiceCompat() {
         }
     }
 
+    private fun trimNotificationDarkBorders(src: Bitmap): Bitmap {
+        if (Build.VERSION.SDK_INT >= 26 && src.config == Bitmap.Config.HARDWARE) return src
+        val w = src.width
+        val h = src.height
+        if (w < 32 || h < 32) return src
+
+        fun isSolidDarkLine(isRow: Boolean, fixedIdx: Int): Boolean {
+            val len = if (isRow) w else h
+            val step = (len / 16).coerceAtLeast(1)
+            var sum = 0L
+            var sumSq = 0L
+            var minLum = 255
+            var maxLum = 0
+            var count = 0
+            var i = 0
+            while (i < len) {
+                val px = if (isRow) src.getPixel(i, fixedIdx) else src.getPixel(fixedIdx, i)
+                val lum = (((px shr 16) and 0xFF) * 3 + ((px shr 8) and 0xFF) * 6 + (px and 0xFF)) / 10
+                sum += lum
+                sumSq += lum.toLong() * lum.toLong()
+                if (lum < minLum) minLum = lum
+                if (lum > maxLum) maxLum = lum
+                count++
+                i += step
+            }
+            if (count == 0) return false
+            val mean = sum.toDouble() / count
+            if (mean >= 18.0) return false
+            val variance = (sumSq.toDouble() / count) - (mean * mean)
+            return variance <= 25.0 && (maxLum - minLum) <= 20
+        }
+
+        val maxTrimY = (h * 0.22f).toInt()
+        val maxTrimX = (w * 0.22f).toInt()
+        var top = 0
+        while (top < maxTrimY && isSolidDarkLine(true, top)) top++
+        var bottom = h - 1
+        while (bottom > h - 1 - maxTrimY && isSolidDarkLine(true, bottom)) bottom--
+        var left = 0
+        while (left < maxTrimX && isSolidDarkLine(false, left)) left++
+        var right = w - 1
+        while (right > w - 1 - maxTrimX && isSolidDarkLine(false, right)) right--
+        if (top < 4 && (h - 1 - bottom) < 4 && left < 4 && (w - 1 - right) < 4) return src
+        val newW = (right - left + 1).coerceAtLeast(1)
+        val newH = (bottom - top + 1).coerceAtLeast(1)
+        if (newW < w / 2 || newH < h / 2) return src
+        return runCatching { Bitmap.createBitmap(src, left, top, newW, newH) }.getOrDefault(src)
+    }
+
+    /**
+     * Produces a crisp 1:1 square notification / MediaSession bitmap safely under Android's 1 MB Binder IPC cap:
+     * - Trims solid dark letterbox/pillarbox borders (low-variance guard protects dark covers)
+     * - Center-crops to exact 1:1 square
+     * - Bilinear scales to 512x512 RGB_565 (524 KB) or 384x384 ARGB_8888 (589 KB) if alpha is needed
+     */
     private fun scaleForNotification(source: Bitmap): Bitmap {
-        val maxDim = 256
-        val w = source.width
-        val h = source.height
-        if (w <= 0 || h <= 0) return source
-        if (w <= maxDim && h <= maxDim) return source
-        val scale = maxDim.toFloat() / maxOf(w, h).toFloat()
-        val nw = (w * scale).toInt().coerceAtLeast(1)
-        val nh = (h * scale).toInt().coerceAtLeast(1)
-        return runCatching { Bitmap.createScaledBitmap(source, nw, nh, true) }.getOrDefault(source)
+        if (source.width <= 0 || source.height <= 0) return source
+        val trimmed = trimNotificationDarkBorders(source)
+        val side = minOf(trimmed.width, trimmed.height)
+        val cropX = ((trimmed.width - side) / 2).coerceAtLeast(0)
+        val cropY = ((trimmed.height - side) / 2).coerceAtLeast(0)
+        val square = if (trimmed.width == trimmed.height) trimmed else {
+            runCatching { Bitmap.createBitmap(trimmed, cropX, cropY, side, side) }.getOrDefault(trimmed)
+        }
+        val useAlpha = square.hasAlpha()
+        val targetDim = if (useAlpha) 384 else 512
+        val targetConfig = if (useAlpha) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
+        return runCatching {
+            val scaled = if (square.width == targetDim && square.height == targetDim) {
+                square
+            } else {
+                Bitmap.createScaledBitmap(square, targetDim, targetDim, /* filter = */ true)
+            }
+            if (scaled.config != targetConfig) {
+                scaled.copy(targetConfig, false) ?: scaled
+            } else {
+                scaled
+            }
+        }.getOrDefault(square)
     }
 
     private fun handleOnlineAudioFallback(currentItem: MediaItem) {
@@ -4649,12 +4774,13 @@ class PlaybackService : MediaBrowserServiceCompat() {
         artworkJob?.cancel()
         sessionArtKey = targetKey
 
-        // 0ms instant RAM cache check (skip if current thumb is a compilation collage so we upgrade it)
+        // 0ms instant RAM cache check — reject small (<300px) list-row thumbnails so notifications stay crisp
         val needsOstUpgrade = targetItem.audio && ArtworkSanitizer.isCompilationArtworkUrl(targetItem.thumbUri, targetItem.title)
-        val instantBmp = if (needsOstUpgrade) null else {
+        val instantCandidate = if (needsOstUpgrade) null else {
             targetItem.thumbUri?.takeIf { it.isNotBlank() }?.let { OnlineImageCache.get(it) }
                 ?: OnlineImageCache.get("libart::${targetItem.uri}::${targetItem.title}".lowercase())
         }
+        val instantBmp = instantCandidate?.takeIf { minOf(it.width, it.height) >= 300 }
         if (instantBmp != null) {
             val scaled = scaleForNotification(instantBmp)
             sessionArtworkBitmap = scaled

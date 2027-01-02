@@ -2,6 +2,7 @@ package app.mica
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -75,6 +76,40 @@ class MicaMediaLibraryService : MediaLibraryService() {
             return runCatching { MediaSessionCompat.Token.fromToken(platformToken) }.getOrNull()
         }
 
+        @Volatile private var lastEncodedArtKey: String = ""
+        @Volatile private var lastEncodedArtBytes: ByteArray? = null
+
+        private fun encodeArtwork512Jpeg(src: Bitmap): ByteArray? = runCatching {
+            val readable = if (android.os.Build.VERSION.SDK_INT >= 26 && src.config == Bitmap.Config.HARDWARE) {
+                src.copy(Bitmap.Config.ARGB_8888, false) ?: return null
+            } else {
+                src
+            }
+            val side = minOf(readable.width, readable.height)
+            if (side <= 0) return null
+            val cropX = ((readable.width - side) / 2).coerceAtLeast(0)
+            val cropY = ((readable.height - side) / 2).coerceAtLeast(0)
+            val square = if (readable.width == readable.height) readable else Bitmap.createBitmap(readable, cropX, cropY, side, side)
+            val scaled = if (square.width == 512 && square.height == 512) square else Bitmap.createScaledBitmap(square, 512, 512, true)
+            java.io.ByteArrayOutputStream().use { out ->
+                scaled.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                out.toByteArray()
+            }
+        }.getOrNull()
+
+        private fun cachedArtwork512Jpeg(cacheKey: String, src: Bitmap): ByteArray? {
+            val fullKey = "$cacheKey#${src.generationId}#${src.width}x${src.height}"
+            if (fullKey == lastEncodedArtKey && lastEncodedArtBytes != null) {
+                return lastEncodedArtBytes
+            }
+            val encoded = encodeArtwork512Jpeg(src)
+            if (encoded != null && encoded.isNotEmpty()) {
+                lastEncodedArtKey = fullKey
+                lastEncodedArtBytes = encoded
+            }
+            return encoded
+        }
+
         fun syncFromPlaybackService(
             title: String,
             artist: String,
@@ -86,6 +121,7 @@ class MicaMediaLibraryService : MediaLibraryService() {
             durationMs: Long,
             playing: Boolean,
             buffering: Boolean,
+            artworkBitmap: Bitmap? = null,
         ) {
             val update = Runnable {
                 val svc = activeInstance ?: return@Runnable
@@ -95,6 +131,11 @@ class MicaMediaLibraryService : MediaLibraryService() {
                     .setAlbumTitle(album.ifBlank { "MICA" })
                     .setIsBrowsable(false)
                     .setIsPlayable(true)
+                val artCacheKey = "${mediaId.ifBlank { uri }}::${thumbUri.orEmpty()}"
+                val jpegBytes = artworkBitmap?.let { cachedArtwork512Jpeg(artCacheKey, it) }
+                if (jpegBytes != null && jpegBytes.isNotEmpty()) {
+                    metaBuilder.setArtworkData(jpegBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                }
                 if (!thumbUri.isNullOrBlank()) {
                     runCatching { Uri.parse(thumbUri) }.getOrNull()?.let {
                         metaBuilder.setArtworkUri(it)
@@ -332,6 +373,16 @@ class MicaMediaLibraryService : MediaLibraryService() {
         if (!saved.thumbUri.isNullOrBlank()) {
             runCatching { Uri.parse(saved.thumbUri) }.getOrNull()?.let {
                 metaBuilder.setArtworkUri(it)
+            }
+        }
+        runCatching {
+            val meta = TrackArtworkStore.findMeta(applicationContext, saved.uri, saved.title)
+            val coverFile = meta?.localCoverPath?.takeIf { it.isNotBlank() }?.let { java.io.File(it) }
+            if (coverFile != null && coverFile.exists() && coverFile.length() > 512) {
+                val bmp = android.graphics.BitmapFactory.decodeFile(coverFile.absolutePath)
+                bmp?.let(::encodeArtwork512Jpeg)?.takeIf { it.isNotEmpty() }?.let { bytes ->
+                    metaBuilder.setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                }
             }
         }
         return Media3Item.Builder()

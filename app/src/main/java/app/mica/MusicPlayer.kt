@@ -823,19 +823,8 @@ fun MusicPlayerScreen(
 
             Spacer(Modifier.height(14.dp))
 
-            // 4. Liquid Flow Glass Seek Bar (expands & lifts on drag with pure GPU scaleY)
+            // 4. Clean Fixed-Size Seek Bar (normal size & thumb stay steady on tap, long-press, and drag)
             var targetSeek by remember(item.uri) { mutableStateOf<Long?>(null) }
-            val isSeeking = targetSeek != null
-            val seekScaleY by animateFloatAsState(
-                targetValue = if (isSeeking) 1.75f else 1f,
-                animationSpec = MicaMotion.DockIconPopSpring,
-                label = "liquidSeekScaleY",
-            )
-            val thumbScale by animateFloatAsState(
-                targetValue = if (isSeeking) 1.38f else 1f,
-                animationSpec = MicaMotion.DockIconPopSpring,
-                label = "liquidSeekThumbScale",
-            )
             val currentPos = targetSeek ?: timeline.position
             val totalDur = timeline.duration.coerceAtLeast(1L)
             val progressFraction = (currentPos.toFloat() / totalDur.toFloat()).coerceIn(0f, 1f)
@@ -856,7 +845,6 @@ fun MusicPlayerScreen(
                     Modifier
                         .fillMaxWidth()
                         .height(4.dp)
-                        .graphicsLayer { scaleY = seekScaleY }
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.20f))
                         .border(0.6.dp, Color.White.copy(alpha = 0.24f), CircleShape)
@@ -867,12 +855,11 @@ fun MusicPlayerScreen(
                     Modifier
                         .fillMaxWidth(progressFraction)
                         .height(4.dp)
-                        .graphicsLayer { scaleY = seekScaleY }
                         .clip(CircleShape)
                         .background(seekFillBrush)
                 )
 
-                // Refractive glass circular thumb dot (scales cleanly while dragging)
+                // Circular thumb dot (remains normal size during tap, long-press, and drag)
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -889,13 +876,9 @@ fun MusicPlayerScreen(
                             Box(
                                 Modifier
                                     .size(13.dp)
-                                    .graphicsLayer {
-                                        scaleX = thumbScale
-                                        scaleY = thumbScale
-                                    }
                                     .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = if (isSeeking) 0.90f else 1f))
-                                    .border(if (isSeeking) 2.dp else 1.5.dp, Color(0xFF38BDF8), CircleShape)
+                                    .background(Color.White)
+                                    .border(1.5.dp, Color(0xFF38BDF8), CircleShape)
                             )
                         }
                     }
@@ -1398,13 +1381,49 @@ fun MusicPlayerScreen(
             }
         }
         "Information" -> PlayerSidePanel("Track Info", { panel = null }) {
-            val info = remember(item.uri, state.duration, state.audioTracks.size) { service.currentMediaDetailedInfo() }
+            val activeAudioFmt = remember(item.uri, state.duration, state.playing, state.decoder, state.audioFormatRevision) {
+                service.activeAudioFormatInfo()
+            }
+            val info = remember(item.uri, state.duration, state.audioTracks.size, activeAudioFmt) {
+                service.currentMediaDetailedInfo()
+            }
+            val effectiveStreamUrl = activeAudioFmt?.streamUrl?.ifBlank { item.uri } ?: item.uri
+            val realCodecLabel = when {
+                activeAudioFmt?.sampleMimeType?.contains("opus", true) == true -> "Opus"
+                activeAudioFmt?.sampleMimeType?.contains("flac", true) == true -> "FLAC"
+                activeAudioFmt?.sampleMimeType?.contains("mpeg", true) == true -> "MP3"
+                activeAudioFmt?.sampleMimeType?.contains("mp4a", true) == true ||
+                    activeAudioFmt?.sampleMimeType?.contains("aac", true) == true -> "AAC"
+                effectiveStreamUrl.contains(".flac", true) -> "FLAC"
+                effectiveStreamUrl.contains(".opus", true) || effectiveStreamUrl.contains(".webm", true) -> "Opus"
+                effectiveStreamUrl.contains(".mp3", true) -> "MP3"
+                effectiveStreamUrl.contains("saavn", true) || effectiveStreamUrl.contains(".m4a", true) || effectiveStreamUrl.contains(".mp4", true) -> "AAC"
+                else -> info?.format?.ifBlank { "Audio" } ?: "Audio"
+            }
+            val realHostLabel = when {
+                effectiveStreamUrl.contains("googlevideo.com", true) || effectiveStreamUrl.contains("youtube", true) -> "YT Music"
+                effectiveStreamUrl.contains("saavncdn.com", true) || effectiveStreamUrl.contains("jiosaavn", true) -> "JioSaavn"
+                else -> ""
+            }
+            val realBitrateKbps = when {
+                (activeAudioFmt?.bitrateBps ?: 0) > 0 -> (activeAudioFmt!!.bitrateBps + 500) / 1000
+                (info?.overallBitrateKbps ?: 0) > 0 -> info!!.overallBitrateKbps
+                else -> 0
+            }
+            val sampleRateKhz = activeAudioFmt?.sampleRate?.takeIf { it > 0 }?.let {
+                if (it % 1000 == 0) "${it / 1000} kHz" else "${"%.1f".format(it / 1000f)} kHz"
+            }
             val bitrateVal = when {
-                item.uri.contains(".flac", true) -> "FLAC Lossless"
-                item.uri.contains("saavn", true) || item.uri.contains("_320.mp4", true) -> "AAC • 320 kbps (JioSaavn)"
-                item.uri.contains("itag=251", true) || item.uri.contains("googlevideo", true) -> "Opus • ~160 kbps (YT Music)"
-                (info?.overallBitrateKbps ?: 0) > 0 -> "${info?.format?.ifBlank { "Audio" } ?: "Audio"} • ${info?.overallBitrateKbps} kbps"
-                else -> "${info?.format?.ifBlank { "AAC / M4A" } ?: "AAC / M4A"} • Streaming"
+                realCodecLabel == "FLAC" -> listOfNotNull("FLAC Lossless", sampleRateKhz).joinToString(" • ")
+                realBitrateKbps > 0 -> {
+                    val base = "$realCodecLabel • $realBitrateKbps kbps"
+                    val withRate = if (sampleRateKhz != null) "$base • $sampleRateKhz" else base
+                    if (realHostLabel.isNotBlank()) "$withRate ($realHostLabel)" else withRate
+                }
+                else -> {
+                    val base = if (sampleRateKhz != null) "$realCodecLabel • $sampleRateKhz" else "$realCodecLabel • Streaming"
+                    if (realHostLabel.isNotBlank()) "$base ($realHostLabel)" else base
+                }
             }
             if (artist.isNotBlank() && artist != "Unknown Artist") {
                 Box(
