@@ -537,6 +537,7 @@ fun OnlineMusicScreen(
                         ytVideoId = track.videoId,
                         rawThumbUrl = track.thumbUrl,
                         excludeUrl = track.directStreamUrl,
+                        context = context,
                     )
                 }
                 if (loadingTrackId != requestId) return@launch
@@ -609,7 +610,7 @@ fun OnlineMusicScreen(
                     )
                 }
                 val resolved = AudioStreamResolver.resolveBestStream(
-                    first.title, first.artist, first.videoId, first.thumbUrl, first.directStreamUrl
+                    first.title, first.artist, first.videoId, first.thumbUrl, first.directStreamUrl, context = context
                 )
                 if (resolved != null) {
                     val playable = items.toMutableList()
@@ -962,7 +963,7 @@ fun OnlineMusicScreen(
                 // High-speed pre-resolution of top 3 tracks in background for instant 0ms tap start
                 activity.lifecycleScope.launch(Dispatchers.IO) {
                     results.take(3).forEach { track ->
-                        AudioStreamResolver.resolveBestStream(track.title, track.artist, track.videoId, track.thumbUrl, track.directStreamUrl)
+                        AudioStreamResolver.resolveBestStream(track.title, track.artist, track.videoId, track.thumbUrl, track.directStreamUrl, context = context)
                     }
                 }
             }

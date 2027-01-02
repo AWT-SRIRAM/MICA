@@ -623,6 +623,7 @@ fun SearchHubScreen(
                                                 ytVideoId = track.videoId,
                                                 rawThumbUrl = track.thumbUrl,
                                                 excludeUrl = track.directStreamUrl,
+                                                context = context,
                                             )
                                         }
                                         if (resolved != null && service != null) {

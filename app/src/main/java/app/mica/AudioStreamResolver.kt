@@ -39,8 +39,8 @@ object AudioStreamResolver {
     private const val DEFAULT_WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
     private val resolutionCache = LruCache<String, ResolvedAudio>(200)
 
-    private fun cacheKey(title: String, artist: String, ytVideoId: String): String =
-        "$title::$artist::$ytVideoId".lowercase()
+    private fun cacheKey(title: String, artist: String, ytVideoId: String, mode: AudioSourceMode = AudioSourceMode.AUTO): String =
+        "${mode.prefValue}::$title::$artist::$ytVideoId".lowercase()
 
     fun clearCache() {
         resolutionCache.evictAll()
@@ -48,14 +48,20 @@ object AudioStreamResolver {
     }
 
     fun invalidate(title: String, artist: String, ytVideoId: String = "") {
-        resolutionCache.remove(cacheKey(title, artist, ytVideoId))
-        resolutionCache.remove(cacheKey(title, artist, ""))
+        AudioSourceMode.entries.forEach { mode ->
+            resolutionCache.remove(cacheKey(title, artist, ytVideoId, mode))
+            resolutionCache.remove(cacheKey(title, artist, "", mode))
+        }
         val cleanYtId = if (ytVideoId.startsWith("saavn_")) "" else ytVideoId
         if (cleanYtId.isNotBlank()) {
             NewPipeAudioClient.invalidate(cleanYtId)
             YtMusicClient.invalidateStreamCache(cleanYtId)
         }
     }
+
+    private fun readSourceMode(context: Context?): AudioSourceMode = context?.let {
+        runCatching { AudioSourceMode.fromPref(Store.prefs(it).getString("audio_source_mode", "auto")) }.getOrNull()
+    } ?: AudioSourceMode.AUTO
 
     private fun isStreamReachable(streamUrl: String): Boolean {
         if (!streamUrl.contains("saavn", ignoreCase = true)) return true
@@ -104,18 +110,31 @@ object AudioStreamResolver {
                 )
             }
         }
+        val sourceMode = readSourceMode(context)
         if (directStreamUrl.isNotBlank() && directStreamUrl.startsWith("http")) {
             val isSaavn = directStreamUrl.contains("saavn", ignoreCase = true)
-            if (!isSaavn || isStreamReachable(directStreamUrl)) {
+            val isYt = directStreamUrl.contains("googlevideo", ignoreCase = true) ||
+                directStreamUrl.contains("youtube", ignoreCase = true)
+            val isFlac = directStreamUrl.contains("flac", ignoreCase = true) || title.contains("FLAC", ignoreCase = true)
+            val matchesMode = when (sourceMode) {
+                AudioSourceMode.YT_OPUS -> isYt || isFlac
+                AudioSourceMode.JIOSAAVN -> isSaavn || isFlac
+                AudioSourceMode.AUTO -> true
+            }
+            if (matchesMode && (!isSaavn || isStreamReachable(directStreamUrl))) {
                 return@withContext ResolvedAudio(
                     streamUrl = directStreamUrl,
-                    sourceQuality = if (directStreamUrl.contains("flac", ignoreCase = true) || title.contains("FLAC", ignoreCase = true)) "Lossless FLAC" else "JioSaavn 320kbps AAC",
+                    sourceQuality = when {
+                        isFlac -> "Lossless FLAC"
+                        isYt -> "YouTube Music Opus"
+                        else -> "JioSaavn 320kbps AAC"
+                    },
                     hdThumbUrl = if (rawThumbUrl.isNotBlank()) rawThumbUrl else YtMusicClient.boostThumbResolution(rawThumbUrl, ytVideoId),
                     userAgent = DEFAULT_WEB_UA,
                 )
             }
         }
-        val key = cacheKey(title, artist, ytVideoId)
+        val key = cacheKey(title, artist, ytVideoId, sourceMode)
         val now = System.currentTimeMillis()
         resolutionCache.get(key)?.let { cached ->
             if (now - cached.resolvedAtMs < CACHE_TTL_MS) {
@@ -134,10 +153,6 @@ object AudioStreamResolver {
         val explicitOtherLang = listOf("hindi", "kannada", "telugu", "malayalam", "punjabi", "bengali", "marathi")
             .firstOrNull { lowerTitleArtist.contains(it) }
 
-        val sourceMode = context?.let {
-            runCatching { AudioSourceMode.fromPref(Store.prefs(it).getString("audio_source_mode", "auto")) }.getOrNull()
-        } ?: AudioSourceMode.AUTO
-
         // Fast concurrent race when a valid YouTube ID or title is present
         if (cleanYtId.isNotBlank() || title.isNotBlank()) {
             val jioDeferred = async {
@@ -154,13 +169,22 @@ object AudioStreamResolver {
             }
             val ytDeferred = async {
                 if (sourceMode == AudioSourceMode.JIOSAAVN) return@async null
-                withTimeoutOrNull(6000) {
-                    try {
-                        val vid = cleanYtId.ifBlank {
-                            val cleanTitle = title.replace(Regex("""\(.*?\)|\[.*?\]"""), "").trim()
-                            YtMusicClient.searchSongs("$cleanTitle $artist").firstOrNull()?.videoId.orEmpty()
-                        }
-                        if (vid.isBlank()) return@withTimeoutOrNull null
+                val searchTimeout = if (sourceMode == AudioSourceMode.YT_OPUS) 4500L else 3000L
+                val extractTimeout = if (sourceMode == AudioSourceMode.YT_OPUS) 12_000L else 6000L
+                try {
+                    val vid = cleanYtId.ifBlank {
+                        val cleanTitle = title.replace(Regex("""\(.*?\)|\[.*?\]"""), "").trim()
+                        val primaryArtist = artist.substringBefore(",").trim()
+                        withTimeoutOrNull(searchTimeout) {
+                            YtMusicClient.searchSongs("$cleanTitle $primaryArtist").firstOrNull()?.videoId
+                                ?: YtMusicClient.searchSongs("$cleanTitle $artist").firstOrNull()?.videoId
+                        }.orEmpty()
+                    }
+                    if (vid.isBlank()) {
+                        Log.w(TAG, "YouTube videoId lookup returned blank for title='$title' artist='$artist' [$sourceMode]")
+                        return@async null
+                    }
+                    withTimeoutOrNull(extractTimeout) {
                         // 1. Primary on-device extractor: NewPipeExtractor (itag=251 Opus, rejects DUBBED)
                         val np = NewPipeAudioClient.resolveStream(vid)
                         if (np != null && np.url.isNotBlank()) {
@@ -175,17 +199,18 @@ object AudioStreamResolver {
                         }
                         // 2. Fallback: existing InnerTube client resolver
                         YtMusicClient.resolveStreamUrlWithUa(vid)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "YouTube resolve failed [$sourceMode] title='$title': ${e.javaClass.simpleName}: ${e.message}")
+                    null
                 }
             }
 
             if (sourceMode == AudioSourceMode.AUTO || sourceMode == AudioSourceMode.YT_OPUS) {
-                // AUTO / YT_OPUS: Prefer YouTube Music itag=251 Opus first (2.5s budget in AUTO)
-                val ytBudget = if (sourceMode == AudioSourceMode.AUTO) 2500L else 6000L
+                // AUTO waits 4.5s for on-device NewPipe/Rhino; explicit YT_OPUS waits full search+extract budget.
+                val ytBudget = if (sourceMode == AudioSourceMode.AUTO) 4500L else 17_000L
                 val ytStream = withTimeoutOrNull(ytBudget) { ytDeferred.await() }
                 if (ytStream != null && ytStream.url.isNotBlank()) {
                     val resolved = ResolvedAudio(
@@ -198,10 +223,11 @@ object AudioStreamResolver {
                         bitrateKbps = ytStream.bitrateKbps,
                     )
                     resolutionCache.put(key, resolved)
-                    Log.d(TAG, "Audio resolved [$sourceMode]: source=YouTube itag=${ytStream.itag} codec=${ytStream.codec} bitrate=${ytStream.bitrateKbps}kbps loudnessDb=${ytStream.loudnessDb} title=$title")
+                    Log.i(TAG, "Audio resolved [$sourceMode]: source=YouTube itag=${ytStream.itag} codec=${ytStream.codec} bitrate=${ytStream.bitrateKbps}kbps loudnessDb=${ytStream.loudnessDb} title=$title")
                     return@withContext resolved
                 }
                 if (sourceMode == AudioSourceMode.YT_OPUS) {
+                    Log.w(TAG, "Forced YT_OPUS failed for title='$title' artist='$artist' (no fallback to JioSaavn)")
                     return@withContext null
                 }
             }
@@ -226,7 +252,7 @@ object AudioStreamResolver {
                     bitrateKbps = 320,
                 )
                 resolutionCache.put(key, resolved)
-                Log.d(TAG, "Audio resolved [$sourceMode]: source=JioSaavn codec=aac bitrate=320kbps loudnessDb=null title=${jio.title}")
+                Log.i(TAG, "Audio resolved [$sourceMode]: source=JioSaavn codec=aac bitrate=320kbps loudnessDb=null title=${jio.title}")
                 return@withContext resolved
             }
 
@@ -330,24 +356,30 @@ object AudioStreamResolver {
         ytVideoId: String = "",
         rawThumbUrl: String = "",
         excludeUrl: String,
+        context: Context? = null,
     ): ResolvedAudio? = withContext(Dispatchers.IO) {
         invalidate(title, artist, ytVideoId)
         val isLiveFlac = ytVideoId.startsWith("flac_") || excludeUrl.contains("flac", ignoreCase = true) || excludeUrl.contains("motherearth", ignoreCase = true)
         if (isLiveFlac) return@withContext null
 
+        val sourceMode = readSourceMode(context)
         val failedWasSaavn = excludeUrl.contains("saavn", ignoreCase = true)
         val cleanYtId = if (ytVideoId.startsWith("saavn_")) "" else ytVideoId
         val cleanTitle = title.replace(Regex("""\(.*?\)|\[.*?\]"""), "").trim()
 
-        if (failedWasSaavn) {
-            // Try YouTube Music first since JioSaavn failed
-            val yt = withTimeoutOrNull(5500) {
+        if (sourceMode == AudioSourceMode.YT_OPUS || failedWasSaavn) {
+            // Try YouTube Music first since JioSaavn failed or YT Opus is explicitly locked
+            val failedClient = Regex("""[?&]c=([A-Z0-9_]+)""").find(excludeUrl)?.groupValues?.getOrNull(1)
+            val excluded = if (!failedClient.isNullOrBlank()) setOf(failedClient) else emptySet()
+            val yt = withTimeoutOrNull(if (sourceMode == AudioSourceMode.YT_OPUS) 14_000L else 5500L) {
                 val vid = cleanYtId.ifBlank {
-                    YtMusicClient.searchSongs("$cleanTitle $artist").firstOrNull()?.videoId ?: ""
+                    val primaryArtist = artist.substringBefore(",").trim()
+                    YtMusicClient.searchSongs("$cleanTitle $primaryArtist").firstOrNull()?.videoId
+                        ?: YtMusicClient.searchSongs("$cleanTitle $artist").firstOrNull()?.videoId.orEmpty()
                 }
                 if (vid.isNotBlank()) {
                     val np = NewPipeAudioClient.resolveStream(vid, forceRefresh = true)
-                    if (np != null && np.url.isNotBlank()) {
+                    if (np != null && np.url.isNotBlank() && np.url != excludeUrl) {
                         YtResolvedStream(
                             url = np.url,
                             userAgent = np.userAgent,
@@ -357,19 +389,26 @@ object AudioStreamResolver {
                             loudnessDb = np.loudnessDb,
                         )
                     } else {
-                        YtMusicClient.resolveStreamUrlWithUa(vid, forceRefresh = true)
+                        YtMusicClient.resolveStreamUrlWithUa(vid, forceRefresh = true, excludeClients = excluded)
                     }
                 } else null
             }
             if (yt != null && yt.url.isNotBlank() && yt.url != excludeUrl) {
                 val resolved = ResolvedAudio(
                     streamUrl = yt.url,
-                    sourceQuality = "YouTube Music 160kbps Opus",
+                    sourceQuality = if (yt.codec == "opus") "YouTube Music 160kbps Opus" else "YouTube Music ${yt.bitrateKbps.coerceAtLeast(128)}kbps AAC",
                     hdThumbUrl = YtMusicClient.boostThumbResolution(rawThumbUrl, cleanYtId),
                     userAgent = yt.userAgent,
+                    loudnessDb = yt.loudnessDb,
+                    codec = yt.codec,
+                    bitrateKbps = yt.bitrateKbps,
                 )
-                resolutionCache.put(cacheKey(title, artist, ytVideoId), resolved)
+                resolutionCache.put(cacheKey(title, artist, ytVideoId, sourceMode), resolved)
                 return@withContext resolved
+            }
+            if (sourceMode == AudioSourceMode.YT_OPUS) {
+                Log.w(TAG, "Alternate resolve refused JioSaavn fallback because audio_source_mode=yt_opus")
+                return@withContext null
             }
         } else {
             // Try JioSaavn first since YouTube failed
@@ -383,7 +422,7 @@ object AudioStreamResolver {
                     hdThumbUrl = if (jio.thumbUrl.isNotBlank()) jio.thumbUrl else YtMusicClient.boostThumbResolution(rawThumbUrl, cleanYtId),
                     userAgent = DEFAULT_WEB_UA,
                 )
-                resolutionCache.put(cacheKey(title, artist, ytVideoId), resolved)
+                resolutionCache.put(cacheKey(title, artist, ytVideoId, sourceMode), resolved)
                 return@withContext resolved
             }
             // Retry YouTube while blacklisting the exact InnerTube client (e.g. c=IOS) that returned HTTP 403 in LibVLC
@@ -402,7 +441,7 @@ object AudioStreamResolver {
                     hdThumbUrl = YtMusicClient.boostThumbResolution(rawThumbUrl, cleanYtId),
                     userAgent = ytFresh.userAgent,
                 )
-                resolutionCache.put(cacheKey(title, artist, ytVideoId), resolved)
+                resolutionCache.put(cacheKey(title, artist, ytVideoId, sourceMode), resolved)
                 return@withContext resolved
             }
         }

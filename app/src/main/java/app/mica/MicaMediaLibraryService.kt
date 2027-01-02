@@ -268,12 +268,13 @@ class MicaMediaLibraryService : MediaLibraryService() {
                             UnsupportedOperationException("No saved Mica playback state")
                         )
                     val item = toMedia3Item(saved)
+                    // Never fake STATE_PLAYING before PlaybackService starts an active AudioTrack.
                     bridgePlayer?.updateLiveState(
                         item = item,
                         positionMs = saved.positionMs,
                         durationMs = 0L,
-                        playing = true,
-                        buffering = false,
+                        playing = false,
+                        buffering = true,
                     )
                     dispatchPlaybackCommand(applicationContext, "play", foreground = true)
                     return Futures.immediateFuture(
@@ -298,22 +299,35 @@ class MicaMediaLibraryService : MediaLibraryService() {
                     }
                     if (event?.action == KeyEvent.ACTION_DOWN) {
                         when (event.keyCode) {
-                            KeyEvent.KEYCODE_MEDIA_PLAY,
-                            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-                            KeyEvent.KEYCODE_HEADSETHOOK -> {
-                                Log.i(TAG, "onMediaButtonEvent(${event.keyCode}) -> forwarding to PlaybackService")
-                                if (LastPlaybackStore.load(applicationContext) != null) {
+                            KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                                Log.i(TAG, "onMediaButtonEvent(PLAY) -> forwarding to PlaybackService")
+                                if (LastPlaybackStore.load(applicationContext) != null || PlaybackService.isServiceRunning) {
+                                    bridgePlayer?.markBuffering(true)
                                     dispatchPlaybackCommand(applicationContext, "play", foreground = true)
                                 }
+                                return true
+                            }
+                            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                            KeyEvent.KEYCODE_HEADSETHOOK -> {
+                                val cmd = if (PlaybackService.isCurrentlyPlaying) "pause" else "play"
+                                Log.i(TAG, "onMediaButtonEvent(${event.keyCode}) -> forwarding '$cmd' to PlaybackService")
+                                if (cmd == "pause" || LastPlaybackStore.load(applicationContext) != null || PlaybackService.isServiceRunning) {
+                                    if (cmd == "play") bridgePlayer?.markBuffering(true)
+                                    dispatchPlaybackCommand(applicationContext, cmd, foreground = (cmd == "play"))
+                                }
+                                return true
                             }
                             KeyEvent.KEYCODE_MEDIA_PAUSE -> {
                                 dispatchPlaybackCommand(applicationContext, "pause", foreground = false)
+                                return true
                             }
                             KeyEvent.KEYCODE_MEDIA_NEXT -> {
                                 dispatchPlaybackCommand(applicationContext, "next", foreground = true)
+                                return true
                             }
                             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
                                 dispatchPlaybackCommand(applicationContext, "previous", foreground = true)
+                                return true
                             }
                         }
                     }
@@ -322,6 +336,7 @@ class MicaMediaLibraryService : MediaLibraryService() {
             }
         ).build()
         mediaLibrarySession?.setCustomLayout(buildCustomLayout(currentLiked, currentShuffle))
+        PlaybackService.onMedia3SessionReady()
     }
 
     private fun buildCustomLayout(liked: Boolean, shuffle: Boolean): ImmutableList<CommandButton> {
@@ -421,12 +436,19 @@ class MicaMediaLibraryService : MediaLibraryService() {
             playing: Boolean,
             buffering: Boolean,
         ) {
-            if (item != null) currentItem = item
+            currentItem = item
             currentPositionMs = positionMs.coerceAtLeast(0L)
-            if (durationMs > 0L) currentDurationMs = durationMs
+            currentDurationMs = if (item == null) 0L else if (durationMs > 0L) durationMs else currentDurationMs
             isPlayingNow = playing
             isBufferingNow = buffering
             invalidateState()
+        }
+
+        fun markBuffering(buffering: Boolean) {
+            if (!isPlayingNow) {
+                isBufferingNow = buffering
+                invalidateState()
+            }
         }
 
         override fun getState(): State {
@@ -481,7 +503,14 @@ class MicaMediaLibraryService : MediaLibraryService() {
         }
 
         override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
-            isPlayingNow = playWhenReady
+            // Never optimistically report STATE_PLAYING until PlaybackService opens an active AudioTrack.
+            if (playWhenReady) {
+                isPlayingNow = false
+                isBufferingNow = true
+            } else {
+                isPlayingNow = false
+                isBufferingNow = false
+            }
             Log.i(TAG, "handleSetPlayWhenReady($playWhenReady)")
             dispatchPlaybackCommand(
                 appContext,

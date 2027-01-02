@@ -312,6 +312,29 @@ class PlaybackService : MediaBrowserServiceCompat() {
             item.sourceVideoId.startsWith("radio_", ignoreCase = true) ||
             item.sourceVideoId.startsWith("flac_", ignoreCase = true)
 
+    private fun currentAudioSourceMode(): AudioSourceMode =
+        AudioSourceMode.fromPref(Store.prefs(this).getString("audio_source_mode", "auto"))
+
+    private fun streamMismatchesSourceMode(uri: String, mode: AudioSourceMode): Boolean {
+        if (!PlaybackRules.isStreamUrl(uri)) return false
+        val isSaavn = uri.contains("saavn", ignoreCase = true)
+        val isYt = uri.contains("googlevideo", ignoreCase = true) || uri.contains("youtube", ignoreCase = true)
+        return when (mode) {
+            AudioSourceMode.YT_OPUS -> isSaavn
+            AudioSourceMode.JIOSAAVN -> isYt
+            AudioSourceMode.AUTO -> false
+        }
+    }
+
+    private fun lazyUriForTrack(item: MediaItem): String {
+        val vid = extractVideoId(item)
+        return when {
+            vid.startsWith("saavn_") -> vid
+            vid.isNotBlank() -> "yt_$vid"
+            else -> "resolve://audio/${item.title}::${item.artist}"
+        }
+    }
+
     private fun shouldUseMusicEngine(item: MediaItem): Boolean =
         item.audio &&
             !isHlsOrLiveStream(item) &&
@@ -377,6 +400,16 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     scope.launch(Dispatchers.Main) {
                         invalidateGaplessPreload()
                         AudioStreamResolver.clearCache()
+                        // Reset pre-populated future queue URLs so Next/gapless resolves under the new Audio Source.
+                        if (queue.isNotEmpty() && index + 1 < queue.size) {
+                            val resetQueue = queue.mapIndexed { idx, qItem ->
+                                if (idx > index && qItem.audio && !isHlsOrLiveStream(qItem) && PlaybackRules.isStreamUrl(qItem.uri)) {
+                                    qItem.copy(uri = lazyUriForTrack(qItem))
+                                } else qItem
+                            }
+                            queue = resetQueue
+                            queueItems.value = queue
+                        }
                         val cur = state.value.item
                         if (usingMusicEngine && cur != null && cur.audio && !isHlsOrLiveStream(cur)) {
                             val wasPlaying = activeIsPlaying()
@@ -594,9 +627,22 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
     companion object {
         private const val RECENT_MEDIA_ROOT_ID = "mica_recent_root"
+        @Volatile private var activeService: PlaybackService? = null
         @Volatile var isServiceRunning = false
         @Volatile var isCurrentlyPlaying = false
             private set
+
+        fun onMedia3SessionReady() {
+            val svc = activeService ?: return
+            svc.scope.launch(Dispatchers.Main) {
+                if (!svc.released && svc::session.isInitialized) {
+                    svc.session.isActive = false
+                    if (svc.state.value.item != null) {
+                        svc.updateSession(forceMetadata = true, forceState = true)
+                    }
+                }
+            }
+        }
         @Volatile var liveTrackTitle: String? = null
         @Volatile var liveTrackArtist: String? = null
         @Volatile var liveTrackUri: String? = null
@@ -792,8 +838,12 @@ class PlaybackService : MediaBrowserServiceCompat() {
         ) {
             return
         }
-        // If next item already has a direct HTTP URL and isn't stale, queue it directly for gapless handoff
-        if (!isLazyOnlineUri(nextItem.uri) && PlaybackRules.isStreamUrl(nextItem.uri)) {
+        // If next item already has a direct HTTP URL matching the active Audio Source, queue it directly
+        val sourceMode = currentAudioSourceMode()
+        if (!isLazyOnlineUri(nextItem.uri) &&
+            PlaybackRules.isStreamUrl(nextItem.uri) &&
+            !streamMismatchesSourceMode(nextItem.uri, sourceMode)
+        ) {
             if (usingMusicEngine && shouldUseMusicEngine(seedItem)) {
                 val loudDb = resolvedLoudnessByTrackId[nextTrackId]
                 musicEngine?.queueNextGapless(
@@ -1332,6 +1382,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
     override fun onCreate() {
         super.onCreate()
+        activeService = this
         isServiceRunning = true
         app.mica.config.MicaRemoteConfig.initFromCache(this)
         val nm = getSystemService(NotificationManager::class.java)
@@ -1402,7 +1453,10 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
                 override fun onBufferingChanged(buffering: Boolean) {
                     if (released || !usingMusicEngine || requestedPause) return
-                    state.value = state.value.copy(buffering = buffering)
+                    if (state.value.buffering != buffering) {
+                        state.value = state.value.copy(buffering = buffering)
+                        updateSession(forceState = true)
+                    }
                 }
 
                 override fun onMediaItemTransition(mediaId: String?, reason: Int) {
@@ -2199,7 +2253,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
                             artist = selectedTrack.artist,
                             ytVideoId = selectedTrack.videoId,
                             rawThumbUrl = selectedTrack.thumbUrl,
-                            directStreamUrl = selectedTrack.directStreamUrl
+                            directStreamUrl = selectedTrack.directStreamUrl,
+                            context = this@PlaybackService,
                         )
                         if (resolved != null) {
                             val item = MediaItem(
@@ -2514,7 +2569,12 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 var activeItem = item
                 val currentIdx = index
                 var resolvedLoudnessDb: Float? = resolvedLoudnessByTrackId[requestTrackId]
-                val needsResolve = activeItem.audio && (isLazyOnlineUri(activeItem.uri) || (forceReResolve && !isHlsOrLiveStream(activeItem)))
+                val sourceMode = currentAudioSourceMode()
+                val needsResolve = activeItem.audio && !isHlsOrLiveStream(activeItem) && (
+                    isLazyOnlineUri(activeItem.uri) ||
+                    forceReResolve ||
+                    streamMismatchesSourceMode(activeItem.uri, sourceMode)
+                )
                 if (needsResolve) {
                     // Stop the inactive engine immediately before resolving the next song
                     if (shouldUseMusicEngine(activeItem)) {
@@ -2567,6 +2627,22 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     // Discard stale async resolution if user already switched tracks
                     if (released || activeTrackId != requestTrackId) return@launch
                     if (resolved == null || resolved.streamUrl.isBlank()) {
+                        if (sourceMode == AudioSourceMode.YT_OPUS) {
+                            bufferingWatchdog?.cancel()
+                            requestedPause = true
+                            state.value = PlayerState(
+                                item = activeItem,
+                                playing = false,
+                                buffering = false,
+                                position = position ?: 0L,
+                                duration = activeItem.duration,
+                                error = "YouTube Opus stream unavailable right now. Switch to Auto or JioSaavn in Settings.",
+                            )
+                            updateSession(forceMetadata = true, forceState = true)
+                            updateNotification()
+                            stopForeground(STOP_FOREGROUND_DETACH)
+                            return@launch
+                        }
                         if (currentIdx + 1 < queue.size) {
                             index = currentIdx + 1
                             retried = false
@@ -2987,7 +3063,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 artist = firstHit.artist,
                 ytVideoId = firstHit.videoId,
                 rawThumbUrl = firstHit.thumbUrl,
-                directStreamUrl = firstHit.directStreamUrl
+                directStreamUrl = firstHit.directStreamUrl,
+                context = this@PlaybackService,
             )
             val sUrl = resolved?.streamUrl ?: firstHit.directStreamUrl
             if (sUrl.isNotBlank()) {
@@ -3445,7 +3522,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 extHint = ext.orEmpty(),
                 subtitleSummary = subStatus,
             )
-            if (activeAudioFmt != null && activeAudioFmt.bitrateBps > 0 && built.overallBitrateKbps <= 0) {
+            if (activeAudioFmt != null && activeAudioFmt.bitrateBps > 0) {
                 built.copy(overallBitrateKbps = (activeAudioFmt.bitrateBps + 500) / 1000)
             } else built
         } finally {
@@ -4732,6 +4809,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 ytVideoId = extractVideoId(currentItem),
                 rawThumbUrl = currentItem.thumbUri ?: "",
                 excludeUrl = failedUri,
+                context = this@PlaybackService,
             )
             withContext(Dispatchers.Main) {
                 if (released || activeTrackId != requestTrackId) return@withContext
@@ -4766,6 +4844,11 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 }
             }
         }
+    }
+
+    fun currentSessionArtwork(item: MediaItem): Bitmap? {
+        val key = "${item.uri}::${item.title}"
+        return if (sessionArtKey == key) sessionArtworkBitmap else null
     }
 
     private fun loadNotificationArtwork(targetItem: MediaItem) {
@@ -4907,7 +4990,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
             )
             .setStyle(
                 CompatMediaStyle()
-                    .setMediaSession(session.sessionToken)
+                    .setMediaSession(MicaMediaLibraryService.activeCompatToken() ?: session.sessionToken)
                     .setShowActionsInCompactView(1, 2, 3)
             )
         sessionArtworkBitmap?.let { builder.setLargeIcon(it) }
@@ -4933,6 +5016,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
             } else {
                 startForeground(10, notification())
             }
+        }.onFailure { err ->
+            android.util.Log.e("MSPlayer", "startForeground failed on cold start", err)
         }
     }
 
@@ -4951,7 +5036,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
             if (::dynamicIsland.isInitialized) dynamicIsland.hide()
             return
         }
-        session.isActive = false
+        val media3Ready = MicaMediaLibraryService.activeCompatToken() != null
+        session.isActive = !media3Ready
         if (Build.VERSION.SDK_INT >= 29)
             startForeground(
                 10,
@@ -5133,8 +5219,12 @@ class PlaybackService : MediaBrowserServiceCompat() {
     private fun updateSession(forceMetadata: Boolean = false, forceState: Boolean = false) {
         val value = state.value
         val curItem = value.item
-        if (curItem?.audio == true && !session.isActive) {
-            session.isActive = true
+        // Single-session guarantee (never 2, never 0): keep legacy MediaSessionCompat active
+        // ONLY while Media3's MicaMediaLibraryService isn't attached yet; once attached, hand off cleanly.
+        val media3Ready = MicaMediaLibraryService.activeCompatToken() != null
+        val wantLegacyActive = !media3Ready && curItem != null
+        if (session.isActive != wantLegacyActive) {
+            session.isActive = wantLegacyActive
         }
         val title = curItem?.title?.takeIf { it.isNotBlank() } ?: "MICA"
         val artist = curItem?.artist?.takeIf { it.isNotBlank() && !it.equals("Unknown", true) && !it.equals("Unknown Artist", true) }
@@ -5193,9 +5283,6 @@ class PlaybackService : MediaBrowserServiceCompat() {
         )
             return
         session.setShuffleMode(if (shuffleEnabled.value) PlaybackStateCompat.SHUFFLE_MODE_ALL else PlaybackStateCompat.SHUFFLE_MODE_NONE)
-        if (curItem != null && !session.isActive) {
-            session.isActive = true
-        }
         val repMode = when (repeatMode.value) {
             "one" -> PlaybackStateCompat.REPEAT_MODE_ONE
             "all" -> PlaybackStateCompat.REPEAT_MODE_ALL
@@ -5237,9 +5324,19 @@ class PlaybackService : MediaBrowserServiceCompat() {
         sessionRate = value.rate
         sessionSentAt = now
         sessionPosition = value.position
-        // Keep PlaybackService.session (app.mica/MICA) as the sole active MediaSession while playing
-        // so OriginOS 7 / Android 13+ SystemUI never hijacks the media card onto the empty Media3
-        // session (which strips the Like (+) and Loop/Shuffle icons).
+        MicaMediaLibraryService.syncFromPlaybackService(
+            title = if (curItem != null) title else "MICA",
+            artist = if (curItem != null) artist else "",
+            album = if (curItem != null) album else "",
+            uri = curItem?.uri.orEmpty(),
+            mediaId = if (curItem != null) extractTrackId(curItem) else "",
+            thumbUri = curItem?.thumbUri,
+            positionMs = value.position.coerceAtLeast(0L),
+            durationMs = dur,
+            playing = curItem != null && status == PlaybackStateCompat.STATE_PLAYING,
+            buffering = curItem != null && status == PlaybackStateCompat.STATE_BUFFERING,
+            artworkBitmap = if (curItem != null) art else null,
+        )
         MicaMediaLibraryService.updateCustomActions(currentTrackLiked, shuffleEnabled.value)
     }
 
@@ -5283,6 +5380,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
     }
 
     override fun onDestroy() {
+        if (activeService === this) activeService = null
         isServiceRunning = false
         updateQuickTileState(false)
         releasePlaybackWakeLock()

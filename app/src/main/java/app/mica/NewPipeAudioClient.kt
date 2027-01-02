@@ -115,6 +115,7 @@ object NewPipeAudioClient {
                     }
                 }
             }
+            val startedAtMs = System.currentTimeMillis()
             runCatching {
                 ensureInit()
                 val info = runInterruptible {
@@ -147,10 +148,10 @@ object NewPipeAudioClient {
                     resolvedAtMs = now,
                 )
                 cache.put(cleanId, result)
-                Log.i(TAG, "Resolved on-device via NewPipe: vid=$cleanId itag=${result.itag} codec=$codecName kbps=$kbps")
+                Log.i(TAG, "Resolved on-device via NewPipe in ${System.currentTimeMillis() - startedAtMs}ms: vid=$cleanId itag=${result.itag} codec=$codecName kbps=$kbps")
                 result
             }.onFailure { err ->
-                Log.w(TAG, "NewPipe extract failed for vid=$cleanId: ${err.javaClass.simpleName}: ${err.message}")
+                Log.w(TAG, "NewPipe extract failed in ${System.currentTimeMillis() - startedAtMs}ms for vid=$cleanId: ${err.javaClass.simpleName}: ${err.message}")
             }.getOrNull()
         }
 

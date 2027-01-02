@@ -855,6 +855,7 @@ class MainActivity : ComponentActivity() {
                                 "",
                                 deepResult.thumbUri,
                                 "",
+                                context = this@MainActivity,
                             )
                         }
                         if (resolved != null) {
@@ -912,7 +913,7 @@ class MainActivity : ComponentActivity() {
                     val hit = withContext(Dispatchers.IO) { runCatching { YtMusicClient.searchSongs(query).firstOrNull() }.getOrNull() }
                     val resolved = if (hit != null) {
                         withContext(Dispatchers.IO) {
-                            AudioStreamResolver.resolveBestStream(hit.title, hit.artist, hit.videoId, hit.thumbUrl, hit.directStreamUrl)
+                            AudioStreamResolver.resolveBestStream(hit.title, hit.artist, hit.videoId, hit.thumbUrl, hit.directStreamUrl, context = this@MainActivity)
                         }
                     } else null
                     if (hit != null && resolved != null) {
@@ -4519,6 +4520,11 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    var expandedAppearance by remember { mutableStateOf(false) }
+    var expandedNotifs by remember { mutableStateOf(false) }
+    var expandedLanguages by remember { mutableStateOf(false) }
+    var expandedWebStreaming by remember { mutableStateOf(false) }
+    var expandedCloudAi by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     key(epoch) {
         LazyColumn(
@@ -4533,7 +4539,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
         ) {
             item(key = "appearance") {
                 SettingsGlassCard(palette) {
-                    var expandedAppearance by remember { mutableStateOf(false) }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -4622,7 +4627,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                 }
                 val warnColor = if (palette.isLight) Color(0xFFB45309) else Color(0xFFFBBF24)
                 SettingsGlassCard(palette) {
-                    var expandedNotifs by remember { mutableStateOf(false) }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -4789,7 +4793,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                 }
             }
             item(key = "languages") {
-                var expandedLanguages by remember { mutableStateOf(false) }
                 val favAudioLangs = Store.favoriteAudioLanguages(activity)
                 val favAudioSummary = favAudioLangs.mapNotNull { SubtitleTranslator.findLanguage(it)?.label }
                     .ifEmpty { listOf("Tamil") }
@@ -4941,7 +4944,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
             }
             item(key = "web_streaming") {
                 SettingsGlassCard(palette) {
-                    var expandedWebStreaming by remember { mutableStateOf(false) }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -5056,7 +5058,6 @@ fun SettingsScreen(activity: MainActivity, onSettingsChanged: () -> Unit = {}) {
                 }
             }
             item(key = "cloud_ai_access") {
-                var expandedCloudAi by remember { mutableStateOf(false) }
                 var aiUnlocked by remember(epoch) { mutableStateOf(AiAccessGate.isUnlocked(activity)) }
                 var totpInput by remember { mutableStateOf("") }
                 var totpError by remember { mutableStateOf<String?>(null) }

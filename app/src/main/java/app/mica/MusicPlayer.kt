@@ -176,12 +176,13 @@ fun MusicPlayerScreen(
         }
     }
 
-    LaunchedEffect(item.uri) {
+    LaunchedEffect(item.uri, item.thumbUri) {
         withContext(Dispatchers.IO) {
             val isLocal = item.uri.startsWith("content://") || item.uri.startsWith("file://") || item.uri.startsWith("/")
             var cover: android.graphics.Bitmap? = null
             var t: String? = null
             var a: String? = null
+            var resolvedThumbUrl = item.thumbUri?.takeIf { it.isNotBlank() }.orEmpty()
 
             if (isLocal) {
                 val retriever = MediaMetadataRetriever()
@@ -204,13 +205,28 @@ fun MusicPlayerScreen(
                     }
                 } catch (e: CancellationException) { throw e } catch (_: Exception) {} finally { retriever.release() }
             } else {
-                // Online stream or lazy resolve track
+                // Online stream or lazy resolve track — use the exact same OST-sanitized pipeline as notification art.
                 t = item.title
                 a = item.artist.ifBlank { "YouTube Music" }
-                val directThumb = item.thumbUri?.takeIf { it.startsWith("http") }
-                if (directThumb != null) {
+                val needsOstUpgrade = item.audio && ArtworkSanitizer.isCompilationArtworkUrl(resolvedThumbUrl, item.title)
+                if (!needsOstUpgrade) {
+                    cover = service.currentSessionArtwork(item)
+                }
+                if (cover == null && needsOstUpgrade) {
+                    val upgraded = ArtworkSanitizer.fetchOfficialOstThumb(
+                        trackTitle = item.title,
+                        artist = item.artist,
+                        currentThumbUrl = resolvedThumbUrl,
+                    )
+                    if (!upgraded.isNullOrBlank()) {
+                        resolvedThumbUrl = upgraded
+                    }
+                }
+                val canUseDirect = resolvedThumbUrl.startsWith("http") &&
+                    !(item.audio && ArtworkSanitizer.isCompilationArtworkUrl(resolvedThumbUrl, item.title))
+                if (cover == null && canUseDirect) {
                     cover = runCatching {
-                        val conn = java.net.URL(directThumb).openConnection() as java.net.HttpURLConnection
+                        val conn = java.net.URL(resolvedThumbUrl).openConnection() as java.net.HttpURLConnection
                         conn.connectTimeout = 4000
                         conn.readTimeout = 4000
                         conn.setRequestProperty("Connection", "keep-alive")
@@ -219,12 +235,17 @@ fun MusicPlayerScreen(
                 }
                 if (cover == null) {
                     val meta = TrackArtworkStore.findMeta(activity, item.uri, item.title)
-                    val thumb = item.thumbUri?.takeIf { it.isNotBlank() } ?: meta?.thumbUrl
-                    val localCover = meta?.localCoverPath?.takeIf { it.isNotBlank() && java.io.File(it).exists() }
+                    val metaIsCompilation = meta?.thumbUrl?.let { ArtworkSanitizer.isCompilationArtworkUrl(it, item.title) } == true
+                    val localCover = if (!metaIsCompilation) {
+                        meta?.localCoverPath?.takeIf { it.isNotBlank() && java.io.File(it).exists() }
+                    } else null
                     if (localCover != null) {
                         cover = runCatching { android.graphics.BitmapFactory.decodeFile(localCover) }.getOrNull()
                     }
+                    val thumb = resolvedThumbUrl.takeIf { it.isNotBlank() && !(item.audio && ArtworkSanitizer.isCompilationArtworkUrl(it, item.title)) }
+                        ?: meta?.thumbUrl?.takeIf { it.isNotBlank() && !metaIsCompilation }
                     if (cover == null && !thumb.isNullOrBlank()) {
+                        resolvedThumbUrl = thumb
                         cover = runCatching {
                             val conn = java.net.URL(thumb).openConnection() as java.net.HttpURLConnection
                             conn.connectTimeout = 4000
@@ -239,24 +260,25 @@ fun MusicPlayerScreen(
             val resolvedTitle = ArtworkSanitizer.cleanTrackTitleForDisplay(t?.takeIf { it.isNotBlank() } ?: item.title)
             val resolvedArtist = a?.takeIf { it.isNotBlank() } ?: (item.artist.takeIf { it.isNotBlank() } ?: "Unknown artist")
 
-            // Auto-resolve & cache HD artwork if embeddedPicture or direct thumb was missing (e.g. downloaded offline tracks)
+            // Auto-resolve & cache HD artwork if missing or compilation art was rejected
             if (cover == null) {
                 cover = TrackArtworkStore.resolveAndCacheCover(
                     context = activity,
                     uri = item.uri,
                     title = resolvedTitle,
                     artist = resolvedArtist,
-                    existingThumbUri = item.thumbUri,
+                    existingThumbUri = resolvedThumbUrl.takeIf { !(item.audio && ArtworkSanitizer.isCompilationArtworkUrl(it, resolvedTitle)) },
                 )
             }
 
             val extractedMood = extractAdaptiveMoodColors(cover)
-            // Persist track artwork & artist metadata so Liked Songs & My Top 50 always show HD thumbnails
+            val safeThumbToSave = resolvedThumbUrl.takeIf { !(item.audio && ArtworkSanitizer.isCompilationArtworkUrl(it, resolvedTitle)) }.orEmpty()
+            // Persist track artwork & artist metadata so Liked Songs & My Top 50 always show HD single/OST thumbnails
             val coverBmp = cover
             if (coverBmp != null) {
-                TrackArtworkStore.saveBitmap(activity, item.uri, resolvedTitle, resolvedArtist, coverBmp, item.thumbUri ?: "")
-            } else if (!item.thumbUri.isNullOrBlank()) {
-                TrackArtworkStore.saveMeta(activity, item.uri, resolvedTitle, resolvedArtist, item.thumbUri)
+                TrackArtworkStore.saveBitmap(activity, item.uri, resolvedTitle, resolvedArtist, coverBmp, safeThumbToSave)
+            } else if (safeThumbToSave.isNotBlank()) {
+                TrackArtworkStore.saveMeta(activity, item.uri, resolvedTitle, resolvedArtist, safeThumbToSave)
             }
             withContext(Dispatchers.Main) {
                 title = resolvedTitle
